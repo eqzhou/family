@@ -21,7 +21,8 @@ release="family-learning:${revision}-$(date +%s)-$$"
 
 (cd play-together-early-learning/web && pnpm build)
 # Send a fresh Docker context. Prior bundles, private config and runtime data stay out of it.
-COPYFILE_DISABLE=1 tar --exclude __pycache__ --exclude '*.pyc' -czf - \
+COPYFILE_DISABLE=1 tar --format=ustar --no-xattrs --no-acls \
+  --exclude __pycache__ --exclude '*.pyc' -czf - \
   Dockerfile .dockerignore pyproject.toml uv.lock \
   qinzi-hub-internal-platform/{pyproject.toml,src} \
   play-together-early-learning/backend/{pyproject.toml,src} \
