@@ -13,9 +13,16 @@ from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 
 
+class RoleplayHistoryTurn(BaseModel):
+    role: str = Field(default="child", max_length=16)
+    text: str = Field(default="", max_length=160)
+
+
 class RoleplayReplyReq(BaseModel):
     scenario_id: str
     child_utterance: str = Field(min_length=1, max_length=160)
+    act_number: int = Field(default=1, ge=1, le=4)
+    history: list[RoleplayHistoryTurn] = Field(default_factory=list, max_length=12)
 
 
 class RecordEnglishLabReq(BaseModel):
@@ -46,6 +53,8 @@ def build_english_router(
                 scenario_id=req.scenario_id,
                 child_utterance=req.child_utterance,
                 child_name=child.display_name,
+                act_number=req.act_number,
+                history=[(h.role, h.text) for h in req.history[-6:]],
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

@@ -286,6 +286,10 @@ export const apiClient = {
     childId: string,
     scenarioId: string,
     childUtterance: string,
+    options?: {
+      actNumber?: number;
+      history?: Array<{ role: "host" | "child"; text: string }>;
+    },
   ): Promise<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }> {
     return requestJson<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }>(
       `/api/english/${childId}/roleplay/reply`,
@@ -294,6 +298,8 @@ export const apiClient = {
         body: JSON.stringify({
           scenario_id: scenarioId,
           child_utterance: childUtterance,
+          act_number: options?.actNumber ?? 1,
+          history: options?.history ?? [],
         }),
       },
     );

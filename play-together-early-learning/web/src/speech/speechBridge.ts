@@ -13,16 +13,20 @@ import {
   hasActivePlayback,
   playAudioBlob,
   type SpeechLang,
+  type SpeechVoiceOptions,
   speakWithBrowserFallback,
 } from "./speechPlayback";
 
 export { canUseMicrophone };
 export type { SpeechLang };
+export type { SpeechVoiceOptions } from "./speechPlayback";
 export type SpeechMode = "replace" | "queue";
 
 interface QueueItem {
   text: string;
   lang: SpeechLang;
+  voice?: string;
+  speed?: number;
   epoch: number;
   resolve: (completed: boolean) => void;
 }
@@ -71,12 +75,13 @@ async function runSingleUtterance(
   text: string,
   lang: SpeechLang,
   myEpoch: number,
+  voiceOpts?: SpeechVoiceOptions,
 ): Promise<boolean> {
   const isCurrent = () => myEpoch === speechEpoch;
   if (!isCurrent()) return false;
   notifySpeaking(true);
 
-  const blob = await fetchTtsBlob(text, lang, isCurrent);
+  const blob = await fetchTtsBlob(text, lang, isCurrent, voiceOpts);
   if (!isCurrent()) return false;
 
   if (blob) {
@@ -100,7 +105,7 @@ async function drainQueue(): Promise<void> {
         next.resolve(false);
         continue;
       }
-      const completed = await runSingleUtterance(next.text, next.lang, next.epoch);
+      const completed = await runSingleUtterance(next.text, next.lang, next.epoch, next);
       next.resolve(completed && next.epoch === speechEpoch);
     }
   } finally {
@@ -114,13 +119,13 @@ async function drainQueue(): Promise<void> {
 export function speakText(
   text: string,
   lang: SpeechLang = "zh-CN",
-  options?: { mode?: SpeechMode },
+  options?: { mode?: SpeechMode; voice?: string; speed?: number },
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return Promise.resolve(false);
 
   const mode = options?.mode ?? "replace";
-  const dedupKey = `${lang}|${trimmed}`;
+  const dedupKey = `${lang}|${options?.voice?.trim() || ""}|${options?.speed ?? ""}|${trimmed}`;
   const now = Date.now();
 
   if (
@@ -143,18 +148,26 @@ export function speakText(
   lastStartedAt = now;
 
   return new Promise<boolean>((resolve) => {
-    speechQueue.push({ text: trimmed, lang, epoch: myEpoch, resolve });
+    speechQueue.push({
+      text: trimmed, lang, voice: options?.voice, speed: options?.speed, epoch: myEpoch, resolve,
+    });
     void drainQueue();
   });
 }
 
-export function enqueueSpeech(text: string, lang: SpeechLang = "zh-CN"): Promise<boolean> {
-  return speakText(text, lang, { mode: "queue" });
+export function enqueueSpeech(
+  text: string,
+  lang: SpeechLang = "zh-CN",
+  options?: { voice?: string; speed?: number },
+): Promise<boolean> {
+  return speakText(text, lang, { ...options, mode: "queue" });
 }
 
-export function speakSequence(items: Array<{ text: string; lang: SpeechLang }>): Promise<boolean> {
+export function speakSequence(
+  items: Array<{ text: string; lang: SpeechLang; voice?: string; speed?: number }>,
+): Promise<boolean> {
   const clean = items
-    .map((item) => ({ text: item.text.trim(), lang: item.lang }))
+    .map((item) => ({ ...item, text: item.text.trim() }))
     .filter((item) => item.text.length > 0);
   if (clean.length === 0) return Promise.resolve(false);
 
@@ -162,13 +175,13 @@ export function speakSequence(items: Array<{ text: string; lang: SpeechLang }>):
   flushQueue();
   cleanupActivePlayback();
   const myEpoch = speechEpoch;
-  lastStartedKey = `${clean[0].lang}|${clean[0].text}`;
+  lastStartedKey = `${clean[0].lang}|${clean[0].voice?.trim() || ""}|${clean[0].speed ?? ""}|${clean[0].text}`;
   lastStartedAt = Date.now();
 
   const promises = clean.map(
     (item) =>
       new Promise<boolean>((resolve) => {
-        speechQueue.push({ text: item.text, lang: item.lang, epoch: myEpoch, resolve });
+        speechQueue.push({ ...item, epoch: myEpoch, resolve });
       }),
   );
   void drainQueue();

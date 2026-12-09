@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from early_learning.api.app import create_app
+from early_learning.api.schemas import ALLOWED_TTS_VOICES
 from early_learning.english_engine.director_english_deck import (
     _LIVING_ROOM_ENGLISH_DECK,
     sample_living_room_english_cards,
@@ -56,16 +57,73 @@ def test_forest_theater_and_english_lab_api_endpoints(tmp_path: Path) -> None:
     res_list = client.get("/api/english/roleplay/scenarios")
     assert res_list.status_code == 200
     scenarios = res_list.json()["scenarios"]
-    assert len(scenarios) == 4
-
-    res_reply = client.post(
-        "/api/english/sister/roleplay/reply",
-        json={"scenario_id": "fruit_shop", "child_utterance": "red apple"},
+    assert len(scenarios) == 8
+    illustrations_dir = (
+        Path(__file__).resolve().parents[2] / "web" / "public" / "illustrations"
     )
-    assert res_reply.status_code == 200
-    body = res_reply.json()
+    for sc in scenarios:
+        assert len(sc["acts"]) == 3
+        assert sc["host_voice"] in ALLOWED_TTS_VOICES
+        assert sc["co_star_voice"] in ALLOWED_TTS_VOICES
+        assert (illustrations_dir / f"{sc['host_icon']}.webp").is_file()
+        assert (illustrations_dir / f"{sc['co_star_icon']}.webp").is_file()
+        for act in sc["acts"]:
+            assert len(act["quick_replies"]) == 4
+            for qr in act["quick_replies"]:
+                assert (illustrations_dir / f"{qr['icon_key']}.webp").is_file()
+                assert (illustrations_dir / f"{qr['prop_icon']}.webp").is_file()
+
+    # Full 3-act progression + Encore improvisation
+    act1 = client.post(
+        "/api/english/sister/roleplay/reply",
+        json={"scenario_id": "fruit_shop", "child_utterance": "red apple", "act_number": 1},
+    )
+    assert act1.status_code == 200
+    body = act1.json()
     assert "red apple" in body["reply"]["recast_sentence_en"].lower()
+    assert body["reply"]["stage_prop_icon"] == "apple"
+    assert body["reply"]["next_act_number"] == 2
+    assert body["reply"]["show_completed"] is False
     assert body["mastery"]["skill_id"] == "roleplay_theater"
+
+    act2 = client.post(
+        "/api/english/sister/roleplay/reply",
+        json={
+            "scenario_id": "fruit_shop",
+            "child_utterance": "Milk for my family!",
+            "act_number": 2,
+            "history": [{"role": "child", "text": "red apple"}],
+        },
+    )
+    assert act2.status_code == 200
+    r2 = act2.json()["reply"]
+    assert r2["next_act_number"] == 3
+    assert r2["stage_prop_icon"] == "milk"
+    assert r2["co_star_line_en"] != ""
+    assert r2["show_completed"] is False
+
+    act3 = client.post(
+        "/api/english/sister/roleplay/reply",
+        json={"scenario_id": "fruit_shop", "child_utterance": "Thank you, Benny!", "act_number": 3},
+    )
+    assert act3.status_code == 200
+    r3 = act3.json()["reply"]
+    assert r3["show_completed"] is True
+    assert r3["host_emotion"] == "proud"
+
+    encore = client.post(
+        "/api/english/sister/roleplay/reply",
+        json={
+            "scenario_id": "dino_picnic",
+            "child_utterance": "I see a watermelon!",
+            "act_number": 4,
+        },
+    )
+    assert encore.status_code == 200
+    r4 = encore.json()["reply"]
+    assert r4["show_completed"] is False
+    assert r4["next_act_number"] == 4
+    assert r4["stage_prop_icon"] == "watermelon"
 
     # Unknown child or unknown scenario -> 404
     assert (

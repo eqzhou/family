@@ -40,7 +40,7 @@ export function ChildSubjectHub({
     groupRows.push({
       heading: "亲子互动工坊",
       ids: isToddler
-        ? ["toddler_play", "toddler_english"]
+        ? ["toddler_play", "toddler_english", "forest_theater"]
         : ["math_lab", "phonics_lab", "spatial_time", "forest_theater"],
     });
   } else {

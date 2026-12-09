@@ -102,9 +102,9 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
     forest_theater: {
       id: "forest_theater",
       title: "森林小剧场",
-      voiceLabel: "森林英语小剧场！和小熊小兔聊天，可以开口说，也可以点图画卡回答！",
-      subtitle: "AI 情景英语对话 · 可开口可点图 · 温柔扩句",
-      badge: "情景开口",
+      voiceLabel: "森林童话剧场！八部三幕英语舞台剧，拉开红丝绒大幕，和小动物一起演戏收集道具吧！",
+      subtitle: "8 部三幕英语舞台剧 · 角色多声线 · 集道具谢幕",
+      badge: "8 部舞台剧",
       artIcon: "bear",
       cardBg: "bg-[#FFF9F0] hover:bg-[#FEF1DC]",
       badgeBg: "bg-[#FDE6D4] text-[#9C441F]",

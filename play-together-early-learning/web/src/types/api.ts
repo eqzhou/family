@@ -294,28 +294,12 @@ export interface PrintableWorksheetDTO {
   offline_game_tip_zh: string;
 }
 
-export interface RoleplayQuickReply {
-  id: string;
-  label_en: string;
-  icon_key: string;
-  color_hex: string;
-}
-
-export interface RoleplayScenario {
-  id: string;
-  title_zh: string;
-  title_en: string;
-  host_name_zh: string;
-  host_icon: string;
-  setting_bg: string;
-  opening_line_en: string;
-  parent_hint_zh: string;
-  quick_replies: RoleplayQuickReply[];
-}
-
-export interface RoleplayTurnResponse {
-  reply_en: string;
-  recast_sentence_en: string;
-  praise_zh: string;
-  next_prompt_en: string;
-}
+export type {
+  HostEmotion,
+  RoleplayQuickReply,
+  RoleplayScenario,
+  RoleplayTurnResponse,
+  TheaterAct,
+  TheaterCategory,
+  TheaterStageTheme,
+} from "./theater";

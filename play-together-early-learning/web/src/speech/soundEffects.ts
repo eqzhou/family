@@ -88,3 +88,22 @@ export function playFanfare(): void {
     playTone(hz, i === notes.length - 1 ? 0.45 : 0.16, i * 0.09, 0.14, "triangle");
   });
 }
+
+/** Five warm plucks rise as the theater curtains part, with soft shimmering overtones. */
+export function playCurtainOpen(): void {
+  [261.63, 329.63, 392.0, 523.25, 659.25].forEach((hz, i) => {
+    playTone(hz, 0.65, i * 0.12, 0.075, "triangle");
+    playTone(hz * 2, 0.45, i * 0.12 + 0.025, 0.022, "sine");
+  });
+}
+
+/** A gentle F-major to C-major curtain call, crowned with a playful sparkle. */
+export function playApplauseChime(): void {
+  [349.23, 440.0, 523.25].forEach((hz) => playTone(hz, 0.5, 0, 0.045, "triangle"));
+  [261.63, 329.63, 392.0, 523.25].forEach((hz) => {
+    playTone(hz, 0.8, 0.38, 0.045, "sine");
+  });
+  [1046.5, 1318.51, 1567.98, 2093.0].forEach((hz, i) => {
+    playTone(hz, 0.3, 0.48 + i * 0.09, 0.035, "sine");
+  });
+}
