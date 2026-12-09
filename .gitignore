@@ -1,0 +1,26 @@
+# Secrets & Environment
+.env
+.env.*
+!.env.example
+*.local.*
+*.log
+scripts/deploy_ty*.sh
+scripts/deploy_*.local.sh
+
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Local runtime data & generated stickers
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Node / Frontend
+node_modules/
+play-together-early-learning/web/dist/
+.DS_Store

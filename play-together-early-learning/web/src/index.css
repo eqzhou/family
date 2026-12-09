@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+:root {
+  --paper-bg: #faf5eb;
+  --paper-surface: #fffdf8;
+  --paper-warm: #f3ead8;
+  --ink-primary: #2b241e;
+  --ink-secondary: #68594b;
+  --ink-border: rgba(43, 36, 30, 0.14);
+  --accent-terracotta: #d96b43;
+  --accent-sage: #388660;
+  --accent-honey: #d89216;
+  --accent-sky: #2f72b0;
+}
+
+html,
+body {
+  background-color: var(--paper-bg);
+  background-image:
+    radial-gradient(ellipse 85% 48% at 50% -6%, rgba(252, 232, 178, 0.34), transparent 72%),
+    radial-gradient(circle at 12% 88%, rgba(221, 242, 229, 0.28), transparent 44%),
+    radial-gradient(circle at 88% 82%, rgba(253, 230, 212, 0.24), transparent 46%);
+  background-attachment: fixed;
+  color: var(--ink-primary);
+  font-family:
+    "PingFang SC", "Hiragino Sans GB", "Rounded Mplus 1c", ui-rounded, system-ui, -apple-system,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+button {
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background-color: #f6d58e;
+  color: #2b241e;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(104, 89, 75, 0.22);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(104, 89, 75, 0.38);
+}
+
+*:focus-visible {
+  outline: 3px solid var(--accent-terracotta);
+  outline-offset: 3px;
+}
+
+/* Artisanal cotton-paper surface & wooden-block tactile push buttons */
+.paper-card {
+  background-color: var(--paper-surface);
+  border: 1.5px solid var(--ink-border);
+  box-shadow:
+    0 10px 28px -10px rgba(74, 52, 30, 0.12),
+    0 2px 6px rgba(74, 52, 30, 0.05);
+}
+
+.tactile-btn {
+  border-width: 2px;
+  border-bottom-width: 4px;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 140ms ease,
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.tactile-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  border-bottom-width: 2px;
+}
+
+@keyframes gentle-pop {
+  0% {
+    transform: scale(0.93);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes star-bump {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.18) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes gentle-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes gentle-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-6px);
+  }
+  75% {
+    transform: translateX(6px);
+  }
+}
+
+@keyframes frog-bounce {
+  0%,
+  100% {
+    transform: translate(-50%, 0);
+  }
+  45% {
+    transform: translate(-50%, -12px) scale(1.06);
+  }
+}
+
+@keyframes burst-float {
+  0% {
+    transform: translate(0, 0) scale(0.5) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx, 0px), var(--dy, -70px)) scale(1.15) rotate(var(--rot, 140deg));
+    opacity: 0;
+  }
+}
+
+@keyframes shrink-timer {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-pop {
+  animation: gentle-pop 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-star-bump {
+  animation: star-bump 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-float-slow {
+  animation: gentle-float 4.2s ease-in-out infinite;
+}
+
+.animate-shake {
+  animation: gentle-shake 280ms ease-in-out;
+}
+
+.animate-frog-hop {
+  animation: frog-bounce 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-burst {
+  animation: burst-float 920ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-shrink-timer {
+  transform-origin: left center;
+  animation: shrink-timer var(--flash-dur, 1800ms) linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-float-slow,
+  .animate-pop,
+  .animate-star-bump {
+    animation: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

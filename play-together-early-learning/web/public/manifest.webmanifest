@@ -1,0 +1,18 @@
+{
+  "name": "一起玩 · 家庭数学与双语绘本工坊",
+  "short_name": "一起玩启蒙",
+  "description": "家庭零基础数学思维、双语听说拼读与 AI 水彩绘本工坊",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF6EE",
+  "theme_color": "#FAF6EE",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

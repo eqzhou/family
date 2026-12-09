@@ -1,0 +1,40 @@
+[project]
+name = "family-workspace"
+version = "0.1.0"
+description = "Family AI Early Learning & Companion Monorepo"
+requires-python = ">=3.12"
+dependencies = [
+    "qinzi-hub",
+    "early-learning",
+]
+
+[tool.uv.sources]
+qinzi-hub = { workspace = true }
+early-learning = { workspace = true }
+
+[tool.uv.workspace]
+members = [
+    "qinzi-hub-internal-platform",
+    "play-together-early-learning/backend",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "httpx>=0.28.0",
+    "ruff>=0.9.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = [
+    "qinzi-hub-internal-platform/tests",
+    "play-together-early-learning/backend/tests",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]

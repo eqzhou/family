@@ -1,0 +1,268 @@
+"""Four single-responsibility pedagogical agents with OpenAI Structured Outputs & offline fallbacks."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from early_learning.curriculum.catalog import (
+    CORE_VOCAB,
+    MATH_SKILL_TITLES_ZH,
+    MATH_SKILLS_BY_STAGE,
+    STAGE_UNLOCK_ORDER_ENGLISH,
+    STAGE_UNLOCK_ORDER_MATH,
+    VOCAB_BY_ID,
+)
+from early_learning.english_engine.generator import (
+    StoryPageDTO,
+    WordSelection,
+    build_default_story_pages,
+)
+from early_learning.math_engine.models import MathProblem
+from pydantic import BaseModel, Field
+from qinzi_hub.domain.models import ChildProfile, MasteryRecord, ParentReport
+from qinzi_hub.gateway.llm_gateway import LLMGateway
+from qinzi_hub.safety.guardrails import sanitize_tutor_hint
+
+
+class _HintSchema(BaseModel):
+    hint_zh: str
+
+
+class _StoryPageItem(BaseModel):
+    english_text: str
+    highlight_word: str
+    icon_key: str
+
+
+class _MicroStorySchema(BaseModel):
+    pages: list[_StoryPageItem] = Field(min_length=4, max_length=4)
+
+
+class _ParentReportSchema(BaseModel):
+    summary_headline: str
+    strengths: list[str] = Field(min_length=1, max_length=3)
+    focus_points: list[str] = Field(min_length=1, max_length=3)
+    dinner_table_prompts: list[str] = Field(min_length=3, max_length=3)
+
+
+class PlannerAgent:
+    """Curriculum planner that adapts math/english stages and prioritizes review skills."""
+
+    def compute_stage_upgrades(
+        self, child: ChildProfile, mastery: list[MasteryRecord]
+    ) -> tuple[str, str]:
+        math_map = {m.skill_id: m for m in mastery if m.domain == "math"}
+        eng_Mastered = [m for m in mastery if m.domain == "english" and m.level >= 1]
+
+        cur_math = child.math_stage
+        stage_skills = MATH_SKILLS_BY_STAGE.get(cur_math, [])
+        mastered_in_stage = sum(
+            1 for sid in stage_skills if sid in math_map and math_map[sid].level >= 1
+        )
+        if stage_skills and mastered_in_stage >= max(2, len(stage_skills) - 1):
+            idx = STAGE_UNLOCK_ORDER_MATH.index(cur_math)  # type: ignore[arg-type]
+            if idx + 1 < len(STAGE_UNLOCK_ORDER_MATH):
+                cur_math = STAGE_UNLOCK_ORDER_MATH[idx + 1]
+
+        cur_eng = child.english_stage
+        thresholds = {"E0": 6, "E1": 14, "E2": 24}
+        if cur_eng in thresholds and len(eng_Mastered) >= thresholds[cur_eng]:
+            idx_e = STAGE_UNLOCK_ORDER_ENGLISH.index(cur_eng)  # type: ignore[arg-type]
+            if idx_e + 1 < len(STAGE_UNLOCK_ORDER_ENGLISH):
+                cur_eng = STAGE_UNLOCK_ORDER_ENGLISH[idx_e + 1]
+
+        return cur_math, cur_eng
+
+    def select_today_math_skills(
+        self, math_stage: str, mastery: list[MasteryRecord], count: int = 2
+    ) -> list[str]:
+        supported_skills = {sid for pool in MATH_SKILLS_BY_STAGE.values() for sid in pool}
+        review_first = [
+            m.skill_id
+            for m in mastery
+            if m.domain == "math" and m.needs_review and m.skill_id in supported_skills
+        ]
+        stage_pool = MATH_SKILLS_BY_STAGE.get(math_stage, ["count_1_5", "subitize_5"])
+        ordered: list[str] = []
+        for sid in [*review_first, *stage_pool]:
+            if sid not in ordered:
+                ordered.append(sid)
+            if len(ordered) >= count:
+                break
+        while len(ordered) < count:
+            ordered.append(stage_pool[len(ordered) % len(stage_pool)])
+        return ordered
+
+
+class MathCoachAgent:
+    """Socratic math tutor that NEVER reveals answers on early attempts."""
+
+    def __init__(self, gateway: LLMGateway) -> None:
+        self._gateway = gateway
+
+    def generate_socratic_hint(
+        self,
+        problem: MathProblem,
+        wrong_answer: str,
+        attempt_number: int,
+        child: ChildProfile,
+    ) -> str:
+        idx = min(max(0, attempt_number - 1), len(problem.socratic_hints) - 1)
+        fallback = problem.socratic_hints[idx]
+
+        if attempt_number >= 3:
+            return fallback
+
+        interest = child.interests[0] if child.interests else "小星星"
+        sys_prompt = (
+            "你是一位温柔的儿童苏格拉底数学启蒙导师，面对零基础的6岁孩子。"
+            "孩子答错了，请用1-2句温暖、口语化、不超38个汉字的话启发ta观察画面（十格阵/分合树/天平）。"
+            f"绝对禁止在回复中直接说出或写出正确答案（严禁出现：{', '.join(problem.forbidden_spoiler_tokens)}）！"
+        )
+        usr_prompt = (
+            f"孩子昵称：{child.display_name}（喜欢{interest}）。题目：{problem.prompt_zh} "
+            f"（算式 {problem.equation_display}）。孩子刚才答了：{wrong_answer}（第 {attempt_number} 次尝试）。"
+        )
+        llm_res = self._gateway.complete_structured(
+            tier="fast",
+            system_prompt=sys_prompt,
+            user_prompt=usr_prompt,
+            response_model=_HintSchema,
+        )
+        if llm_res is None:
+            return fallback
+
+        return sanitize_tutor_hint(
+            hint_text=llm_res.hint_zh,
+            forbidden_tokens=set(problem.forbidden_spoiler_tokens),
+            attempt_number=attempt_number,
+            fallback_hint=fallback,
+        )
+
+
+class EnglishBuddyAgent:
+    """Bilingual storybook & TPR coach strictly constrained to i+1 vocabulary."""
+
+    def __init__(self, gateway: LLMGateway) -> None:
+        self._gateway = gateway
+
+    def build_story_pages(self, words: WordSelection, child: ChildProfile) -> list[StoryPageDTO]:
+        fallback = build_default_story_pages(words)
+        valid_icons = {w.icon_key for w in CORE_VOCAB}
+        word_list = ", ".join(w.word for w in words.target_words)
+
+        sys_prompt = (
+            "You write 4-page ultra-simple English micro-storybooks for a zero-foundation 6-year-old. "
+            "Each page MUST have 3 to 7 simple English words ONLY, warm & rhythmic, zero Chinese. "
+            f"Use ONLY icons from this set: {sorted(valid_icons)}."
+        )
+        usr_prompt = (
+            f"Target words to weave in: {word_list}. "
+            "Return exactly 4 pages with english_text, highlight_word, and icon_key."
+        )
+        llm_res = self._gateway.complete_structured(
+            tier="fast",
+            system_prompt=sys_prompt,
+            user_prompt=usr_prompt,
+            response_model=_MicroStorySchema,
+        )
+        if llm_res is None or len(llm_res.pages) != 4:
+            return fallback
+
+        pages: list[StoryPageDTO] = []
+        colors = ["#F59E0B", "#EF4444", "#10B981", "#3B82F6"]
+        for idx, item in enumerate(llm_res.pages):
+            icon = item.icon_key if item.icon_key in valid_icons else fallback[idx].icon_key
+            pages.append(
+                StoryPageDTO(
+                    page_number=idx + 1,
+                    english_text=item.english_text.strip()[:60] or fallback[idx].english_text,
+                    highlight_word=item.highlight_word.strip().lower()
+                    or fallback[idx].highlight_word,
+                    icon_key=icon,
+                    accent_color=colors[idx % len(colors)],
+                )
+            )
+        return pages
+
+
+class ParentCopilotAgent:
+    """Synthesizes 30-second battle report & 3 real-world dinner-table follow-ups for parents."""
+
+    def __init__(self, gateway: LLMGateway) -> None:
+        self._gateway = gateway
+
+    def generate_report(
+        self,
+        child: ChildProfile,
+        practiced_skills: list[str],
+        struggled_skills: list[str],
+        english_words: list[str],
+    ) -> ParentReport:
+        today_str = date.today().isoformat()
+        skill_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in practiced_skills]
+        struggle_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in struggled_skills]
+        word_notes = [
+            f"{w}（{VOCAB_BY_ID[w].parent_note_zh}）" if w in VOCAB_BY_ID else w
+            for w in english_words[:4]
+        ]
+
+        if skill_names and word_notes:
+            headline = f"{child.display_name}今日完成数学与英语双科微闯关，表现很棒！"
+        elif skill_names:
+            headline = f"{child.display_name}今日完成数学思维专训，算理直觉越来越稳！"
+        elif word_notes:
+            headline = f"{child.display_name}今日完成英语听说专训，小耳朵越来越灵！"
+        else:
+            headline = f"{child.display_name}今日完成了开心启蒙探索，专注力表现很棒！"
+
+        default_strengths: list[str] = []
+        if skill_names:
+            default_strengths.append(f"顺利体验了数学【{'、'.join(skill_names[:2])}】")
+        if word_notes:
+            default_strengths.append(f"磨耳朵并接触了英语词：{', '.join(word_notes)}")
+        if not default_strengths:
+            default_strengths.append("保持了轻松积极的探索状态与手眼协调互动")
+
+        default_report = ParentReport(
+            child_id=child.id,
+            report_date=today_str,
+            summary_headline=headline,
+            strengths=default_strengths,
+            focus_points=(
+                [f"【{struggle_names[0]}】今天借助了图形提示，建议生活中用实物再摆一摆"]
+                if struggle_names
+                else ["节奏轻松自然，顺着孩子兴趣每天玩一会儿就好"]
+            ),
+            dinner_table_prompts=[
+                "🍽️ 晚饭摆碗筷时：请孩子帮忙数一数全家一共需要几双筷子、还差几把勺子（具象分合数感）。",
+                f"🍎 吃水果或收拾玩具时：指着对应颜色实物自然说出英文（如 {english_words[0] if english_words else 'apple'}），跟孩子击掌，不考中文意思。",
+                "🤖 睡前闲聊 1 分钟：让孩子把今天发现的小规律或小故事讲给爸妈听（费曼输出）。",
+            ],
+        )
+
+        sys_prompt = (
+            "你是家庭教育副驾驶智能体。请把孩子今天的学习记录浓缩成给父母看的30秒极简战报，"
+            "最重要是给出3条今晚在餐桌、散步或陪姐弟玩时能顺口聊的零压力实景互动建议（简体中文）。"
+        )
+        usr_prompt = (
+            f"孩子：{child.display_name}（{child.age_years}岁，模式：{child.mode}）。"
+            f"今日练习数学：{skill_names or '未涉及'}；曾卡壳项：{struggle_names or '无'}；今日英语词：{word_notes or '未涉及'}。"
+        )
+        llm_res = self._gateway.complete_structured(
+            tier="fast",
+            system_prompt=sys_prompt,
+            user_prompt=usr_prompt,
+            response_model=_ParentReportSchema,
+        )
+        if llm_res is None:
+            return default_report
+
+        return ParentReport(
+            child_id=child.id,
+            report_date=today_str,
+            summary_headline=llm_res.summary_headline,
+            strengths=llm_res.strengths,
+            focus_points=llm_res.focus_points,
+            dinner_table_prompts=llm_res.dinner_table_prompts,
+        )

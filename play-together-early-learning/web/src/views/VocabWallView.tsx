@@ -1,0 +1,199 @@
+import { ArrowLeft, Star, Volume2 } from "lucide-react";
+import { type ReactElement, useEffect, useState } from "react";
+import { apiClient } from "../services/apiClient";
+import { speakText, stopSpeaking } from "../speech/speechBridge";
+import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
+import type { ChildProfile, VocabWallItem } from "../types/api";
+import { InlineRetryCard } from "../visualizers/InlineRetryCard";
+import { TokenIllustration } from "../visualizers/SvgIcons";
+
+interface Props {
+  child: ChildProfile;
+  onBack: () => void;
+  onStartEnglishQuiz: () => void;
+}
+
+const CATEGORIES: Array<{ id: string; label: string; icon: string }> = [
+  { id: "all", label: "全部", icon: "star" },
+  { id: "color", label: "颜色", icon: "color_red" },
+  { id: "number", label: "数字", icon: "num_3" },
+  { id: "animal", label: "动物", icon: "duck" },
+  { id: "food", label: "食物", icon: "apple" },
+  { id: "action", label: "动作", icon: "jump" },
+];
+
+export function VocabWallView({
+  child,
+  onBack,
+  onStartEnglishQuiz,
+}: Props): ReactElement {
+  const [words, setWords] = useState<VocabWallItem[]>([]);
+  const [activeCat, setActiveCat] = useState<string>("all");
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [reloadSeq, setReloadSeq] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadError("");
+    apiClient
+      .getVocabWall(child.id)
+      .then((res) => {
+        if (!cancelled) setWords(res.words);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "词典加载失败，请重试");
+        }
+      });
+    return () => {
+      cancelled = true;
+      stopSpeaking();
+    };
+  }, [child.id, reloadSeq]);
+
+  const filtered = words.filter((w) =>
+    activeCat === "all"
+      ? true
+      : activeCat === "action"
+        ? w.category === "action" || w.category === "body_family"
+        : w.category === activeCat,
+  );
+
+  const handleTapWord = async (item: VocabWallItem) => {
+    playMarimbaStep(item.practiced_count % 6);
+    setSpeakingId(item.id);
+    void apiClient
+      .practiceVocabWord(child.id, item.id)
+      .then((res) => {
+        setWords((prev) =>
+          prev.map((w) =>
+            w.id === item.id
+              ? {
+                  ...w,
+                  mastery_level: res.mastery.level,
+                  practiced_count: res.mastery.total_attempts,
+                }
+              : w,
+          ),
+        );
+      })
+      .catch(() => undefined);
+    await speakText(item.word, "en-US");
+    setSpeakingId((cur) => (cur === item.id ? null : cur));
+  };
+
+  const masteredTotal = words.filter((w) => w.practiced_count > 0).length;
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 py-6 sm:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] px-4 py-2 text-sm font-bold text-[#2B241E] hover:bg-[#F3EAD8]"
+        >
+          <ArrowLeft className="h-4 w-4" /> 返回分科工坊
+        </button>
+
+        <button
+          type="button"
+          onClick={onStartEnglishQuiz}
+          className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-5 py-2 text-sm font-extrabold text-white shadow-sm transition hover:scale-105"
+        >
+          去玩听音辨图闯关 →
+        </button>
+      </header>
+
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] px-6 py-5">
+        <div>
+          <h1 className="text-2xl font-extrabold text-[#2B241E]">
+            {child.display_name}的有声图画词典（先点读认识，再闯关）
+          </h1>
+          <p className="mt-1 text-sm text-[#68594B]">
+            点任意图卡即可听纯正发音并点亮熟练星标 · 全程零中文干扰建立英语直觉
+          </p>
+        </div>
+        <div className="rounded-2xl bg-[#FEF6E0] px-4 py-2 text-sm font-extrabold text-[#2B241E]">
+          已点读认识 {masteredTotal} / {words.length || 48} 词
+        </div>
+      </section>
+
+      <nav className="flex flex-wrap gap-2">
+        {CATEGORIES.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            onClick={() => {
+              playTapPop();
+              setActiveCat(cat.id);
+            }}
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-3.5 py-1.5 text-sm font-extrabold transition active:scale-95 ${
+              activeCat === cat.id ? "bg-[#F6D58E] text-[#2B241E]" : "bg-[#FFFDF8] text-[#68594B]"
+            }`}
+          >
+            <TokenIllustration iconKey={cat.icon} size={22} />
+            {cat.label}
+          </button>
+        ))}
+      </nav>
+
+      {loadError ? (
+        <InlineRetryCard
+          message={loadError}
+          onRetry={() => setReloadSeq((n) => n + 1)}
+          retryLabel="重新加载图画词典"
+        />
+      ) : (
+        <main className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          {filtered.map((item) => {
+            const isSpeaking = speakingId === item.id;
+            const stars = Math.max(item.practiced_count > 0 ? 1 : 0, item.mastery_level);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => void handleTapWord(item)}
+                className={`flex flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-4 text-center transition hover:-translate-y-1 ${
+                  isSpeaking
+                    ? "border-[#388660] bg-[#EBF7F0] scale-103"
+                    : "border-[#2B241E] bg-[#FFFDF8] hover:bg-[#FFF9EB]"
+                }`}
+              >
+                <div className="flex w-full items-center justify-between">
+                  <span className="rounded-md bg-[#FAF6EE] px-2 py-0.5 text-[11px] font-bold text-[#68594B]">
+                    {item.stage}
+                  </span>
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3].map((idx) => (
+                      <Star
+                        key={idx}
+                        className={`h-3.5 w-3.5 ${
+                          idx <= stars
+                            ? "fill-[#D89216] text-[#D89216]"
+                            : "text-[#2B241E]/20"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <TokenIllustration iconKey={item.icon_key} size={84} tintHex={item.color_hex} />
+
+                <div>
+                  <div className="inline-flex items-center gap-1.5 text-xl font-extrabold text-[#2B241E]">
+                    <span>{item.word}</span>
+                    <Volume2
+                      className={`h-4 w-4 ${isSpeaking ? "animate-pulse text-[#388660]" : "text-[#68594B]"}`}
+                    />
+                  </div>
+                  <p className="text-xs font-semibold text-[#68594B]">{item.phonics_sound}</p>
+                </div>
+              </button>
+            );
+          })}
+        </main>
+      )}
+    </div>
+  );
+}

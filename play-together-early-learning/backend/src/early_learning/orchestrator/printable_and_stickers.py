@@ -1,0 +1,205 @@
+"""Storybook Drawing Studio persistence and printable A4 worksheet builder."""
+
+from __future__ import annotations
+
+import base64
+import uuid
+from datetime import date, datetime
+from pathlib import Path
+
+from early_learning.agents.tutor_agents import PlannerAgent
+from early_learning.curriculum.catalog import VOCAB_BY_ID
+from early_learning.english_engine.generator import select_i_plus_one_words
+from early_learning.math_engine.generator import build_problem
+from early_learning.orchestrator.models import PrintableMathItem, PrintableWorksheetDTO
+from pydantic import BaseModel
+from qinzi_hub.domain.models import EarnedSticker, LearningAttempt
+from qinzi_hub.gateway.image_studio import ImageRenderResult
+from qinzi_hub.gateway.llm_gateway import LLMGateway
+from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.safety.guardrails import sanitize_magic_canvas_prompt
+
+_IRREGULAR_PLURALS = {"fish": "fish", "fox": "foxes", "bus": "buses", "box": "boxes"}
+
+
+class DrawingCreationError(Exception):
+    """Raised when live AI image rendering fails so broken placeholders never pollute the book."""
+
+
+def remove_owned_drawing_file(drawings_dir: Path | None, url: str | None) -> None:
+    """Safely delete a local drawing file owned under drawings_dir (ignores external/data URLs)."""
+    if drawings_dir is None or not url or not url.startswith("/api/drawings/"):
+        return
+    filename = url.removeprefix("/api/drawings/").split("?", 1)[0].strip()
+    if not filename or "/" in filename or "\\" in filename or ".." in filename:
+        return
+    try:
+        base_dir = drawings_dir.resolve()
+        candidate = (base_dir / filename).resolve()
+        if candidate.parent == base_dir and candidate.is_file():
+            candidate.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+class _EnglishCaptionSchema(BaseModel):
+    simple_english_sentence: str
+
+
+def _decode_png_data_url(data_url: str) -> bytes | None:
+    if not data_url or "," not in data_url:
+        return None
+    header, encoded = data_url.split(",", 1)
+    if "base64" not in header:
+        return None
+    try:
+        return base64.b64decode(encoded)
+    except ValueError:
+        return None
+
+
+def _translate_idea_to_kid_english(gateway: LLMGateway, raw_idea: str) -> str:
+    cleaned = raw_idea.strip()
+    if cleaned.isascii():
+        return cleaned
+    res = gateway.complete_structured(
+        tier="fast",
+        system_prompt=(
+            "Translate the child's drawing idea into ONE short, vivid, joyful English sentence "
+            "(5 to 12 simple words) suitable for a 6-year-old learning English. Output JSON only."
+        ),
+        user_prompt=cleaned[:120],
+        response_model=_EnglishCaptionSchema,
+    )
+    return res.simple_english_sentence.strip() if res else "a happy colorful storybook scene"
+
+
+def mint_magic_sticker(
+    repo: LearnerRepository,
+    gateway: LLMGateway,
+    *,
+    child_id: str,
+    number_word: str = "two",
+    color_word: str = "yellow",
+    noun_word: str = "duck",
+    prep_phrase: str = "",
+    custom_idea: str = "",
+    sketch_data_url: str = "",
+    drawings_dir: Path | None = None,
+) -> EarnedSticker:
+    """Render a watercolor picture-book artwork (from sketch via sunburst or prompt via flare)."""
+    _ = repo.get_child(child_id)
+    qty_map = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+    qty = qty_map.get(number_word.lower().strip(), 1)
+    base_noun = noun_word.lower().strip()
+
+    if custom_idea.strip():
+        phrase = _translate_idea_to_kid_english(gateway, custom_idea)
+    else:
+        plural_noun = base_noun if qty == 1 else _IRREGULAR_PLURALS.get(base_noun, f"{base_noun}s")
+        parts = [number_word.lower().strip(), color_word.lower().strip(), plural_noun]
+        if prep_phrase.strip():
+            parts.append(prep_phrase.strip().lower())
+        phrase = " ".join(parts)
+
+    sticker_id = f"stk-{uuid.uuid4().hex[:8]}"
+    sketch_bytes = _decode_png_data_url(sketch_data_url)
+    sketch_url: str | None = None
+
+    safe_prompt = sanitize_magic_canvas_prompt(
+        phrase, "", "", "", has_child_sketch=sketch_bytes is not None
+    )
+
+    render_fn = getattr(gateway, "render_drawing", None)
+    if callable(render_fn):
+        render_res: ImageRenderResult = render_fn(safe_prompt, sketch_png_bytes=sketch_bytes)
+    else:
+        raw_url = gateway.generate_sticker_data_url(safe_prompt)
+        raw_bytes = _decode_png_data_url(raw_url or "")
+        render_res = ImageRenderResult(image_bytes=raw_bytes, ext="png", model_used="fallback")
+
+    saved_url: str | None = None
+    if render_res.image_bytes is not None:
+        if drawings_dir is not None:
+            drawings_dir.mkdir(parents=True, exist_ok=True)
+            ext = render_res.ext
+            (drawings_dir / f"{sticker_id}.{ext}").write_bytes(render_res.image_bytes)
+            saved_url = f"/api/drawings/{sticker_id}.{ext}"
+        else:
+            b64_str = base64.b64encode(render_res.image_bytes).decode("ascii")
+            saved_url = f"data:image/{render_res.ext};base64,{b64_str}"
+    elif gateway.get_budget_summary().configured_slots:
+        raise DrawingCreationError(render_res.error_detail or "AI 绘本画师正忙，请重试一次")
+
+    if sketch_bytes and drawings_dir is not None:
+        drawings_dir.mkdir(parents=True, exist_ok=True)
+        (drawings_dir / f"{sticker_id}-sketch.png").write_bytes(sketch_bytes)
+        sketch_url = f"/api/drawings/{sticker_id}-sketch.png"
+
+    color_vocab = VOCAB_BY_ID.get(color_word.lower().strip())
+    noun_vocab = VOCAB_BY_ID.get(base_noun)
+    sticker = EarnedSticker(
+        id=sticker_id,
+        child_id=child_id,
+        english_phrase=phrase,
+        icon_key=noun_vocab.icon_key if noun_vocab else "star",
+        color_hex=color_vocab.color_hex if color_vocab else "#F59E0B",
+        quantity=qty,
+        image_url=saved_url,
+        sketch_url=sketch_url,
+        model_used=render_res.model_used,
+        created_at=datetime.now().isoformat(timespec="seconds"),
+    )
+    repo.save_sticker(sticker)
+    repo.record_attempt(
+        LearningAttempt(
+            child_id=child_id,
+            domain="ai_literacy",
+            skill_id="magic_canvas_prompting",
+            correct=True,
+            attempt_number=1,
+        )
+    )
+    return sticker
+
+
+def create_printable_worksheet(
+    repo: LearnerRepository,
+    planner: PlannerAgent,
+    child_id: str,
+) -> PrintableWorksheetDTO:
+    """Assemble structured A4 math & English exercises for offline paper practice."""
+    child = repo.get_child(child_id)
+    mastery = repo.list_mastery(child_id)
+    skills = planner.select_today_math_skills(child.math_stage, mastery, count=4)
+    math_items: list[PrintableMathItem] = []
+    for idx, sid in enumerate(skills):
+        prob = build_problem(sid, difficulty=1, seed=idx + 10)
+        spec = prob.visual_spec
+        cnt_a = spec.primary_count or spec.part_a or spec.left_count or spec.left_total or 3
+        cnt_b = spec.secondary_count or spec.right_count or spec.right_known or 0
+        math_items.append(
+            PrintableMathItem(
+                prompt_zh=prob.prompt_zh,
+                equation_display=prob.equation_display,
+                icon_key=spec.icon_key,
+                count_a=cnt_a,
+                count_b=cnt_b,
+            )
+        )
+
+    known = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
+    words = select_i_plus_one_words(known, stage=child.english_stage, count=4, seed=99)
+    return PrintableWorksheetDTO(
+        child_name=child.display_name,
+        age_years=child.age_years,
+        generated_date=date.today().isoformat(),
+        math_stage=child.math_stage,
+        english_stage=child.english_stage,
+        math_items=math_items,
+        english_items=words.target_words,
+        offline_game_tip_zh=(
+            "💡 纸面亲子玩法：先让孩子用手指点着图案大声数数、涂上喜欢的颜色，"
+            "英语卡片由爸妈念单词、孩子用彩笔连线，不考中文默写！"
+        ),
+    )

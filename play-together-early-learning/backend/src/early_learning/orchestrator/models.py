@@ -1,0 +1,104 @@
+"""DTO contracts for orchestrated daily learning sessions and printable A4 sheets."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from early_learning.english_engine.generator import DirectorCard, EnglishActivity, VocabCardDTO
+from early_learning.math_engine.models import BuggyRobotProblem, MathProblem
+from pydantic import BaseModel, Field
+from qinzi_hub.domain.models import (
+    AgeInteractionMode,
+    BudgetSummary,
+    ChildProfile,
+    EarnedSticker,
+    MasteryRecord,
+    ParentReport,
+    TimeGateState,
+)
+
+
+class TimeGateLockedError(Exception):
+    """Raised when a child's 15-minute eye-rest gate is locked."""
+
+    def __init__(self, gate: TimeGateState) -> None:
+        super().__init__(gate.message)
+        self.gate = gate
+
+
+class MissionStep(BaseModel):
+    """Single polymorphic step inside a Sister Explorer or Brother Director session."""
+
+    step_id: str
+    index: int
+    kind: Literal["math", "buggy_robot", "english", "director_card"]
+    completed: bool = False
+    math_problem: MathProblem | None = None
+    buggy_robot: BuggyRobotProblem | None = None
+    english_activity: EnglishActivity | None = None
+    director_card: DirectorCard | None = None
+
+
+TrainingTrack = Literal["math", "english", "storybook", "mixed"]
+
+
+class MissionSession(BaseModel):
+    """Active learning session state returned to the frontend."""
+
+    session_id: str
+    child_id: str
+    child_name: str
+    mode: AgeInteractionMode
+    track: TrainingTrack = "mixed"
+    math_stage: str
+    english_stage: str
+    steps: list[MissionStep]
+    time_gate: TimeGateState
+
+
+class StepSubmissionResult(BaseModel):
+    """Feedback after submitting an answer or completing a step."""
+
+    correct: bool
+    step_completed: bool
+    session_completed: bool
+    coach_feedback_zh: str
+    spoken_english_replay: str = ""
+    updated_mastery: MasteryRecord | None = None
+    parent_report: ParentReport | None = None
+
+
+class PrintableMathItem(BaseModel):
+    prompt_zh: str
+    equation_display: str
+    icon_key: str
+    count_a: int
+    count_b: int = 0
+
+
+class PrintableWorksheetDTO(BaseModel):
+    """Structured A4 worksheet data rendered cleanly with CSS @media print."""
+
+    child_name: str
+    age_years: float
+    generated_date: str
+    math_stage: str
+    english_stage: str
+    math_items: list[PrintableMathItem]
+    english_items: list[VocabCardDTO]
+    offline_game_tip_zh: str
+
+
+class BootstrapDTO(BaseModel):
+    children: list[ChildProfile]
+    time_gates: dict[str, TimeGateState]
+    budget: BudgetSummary
+
+
+class ParentDashboardDTO(BaseModel):
+    children: list[ChildProfile]
+    time_gates: dict[str, TimeGateState]
+    mastery_by_child: dict[str, list[MasteryRecord]]
+    reports: dict[str, ParentReport | None]
+    stickers_by_child: dict[str, list[EarnedSticker]] = Field(default_factory=dict)
+    budget: BudgetSummary

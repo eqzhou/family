@@ -1,0 +1,121 @@
+import { ArrowLeft, Printer } from "lucide-react";
+import { type ReactElement, useEffect, useState } from "react";
+import { apiClient } from "../services/apiClient";
+import type { PrintableWorksheetDTO } from "../types/api";
+import { InlineRetryCard } from "../visualizers/InlineRetryCard";
+import { TokenIllustration } from "../visualizers/SvgIcons";
+
+interface Props {
+  childId: string;
+  onBack: () => void;
+}
+
+export function PrintableWorksheetView({ childId, onBack }: Props): ReactElement {
+  const [sheet, setSheet] = useState<PrintableWorksheetDTO | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [reloadSeq, setReloadSeq] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadError("");
+    apiClient
+      .getPrintableWorksheet(childId)
+      .then((res) => {
+        if (!cancelled) setSheet(res);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadError(err instanceof Error ? err.message : "练习纸生成失败，请重试");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [childId, reloadSeq]);
+
+  return (
+    <div className="mx-auto max-w-3xl px-6 py-6">
+      <div className="no-print mb-6 flex items-center justify-between">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#FFFDF8] px-4 py-2 font-bold"
+        >
+          <ArrowLeft className="h-4 w-4" /> 返回学习档案与打印台
+        </button>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 rounded-xl border-2 border-[#2B241E] bg-[#388660] px-5 py-2.5 font-extrabold text-white"
+        >
+          <Printer className="h-5 w-5" /> 连接打印机 / 导出 A4 PDF
+        </button>
+      </div>
+
+      {loadError ? (
+        <InlineRetryCard
+          message={loadError}
+          onRetry={() => setReloadSeq((n) => n + 1)}
+          retryLabel="重新排版练习纸"
+        />
+      ) : !sheet ? (
+        <p className="py-12 text-center font-bold">正在排版今日专属练习纸...</p>
+      ) : (
+        <div className="rounded-2xl border-2 border-[#2B241E] bg-white p-8 text-[#111111]">
+          <header className="flex items-baseline justify-between border-b-2 border-[#2B241E] pb-3">
+            <h1 className="text-2xl font-extrabold">
+              {sheet.child_name}的专属数感与双语游戏单（{sheet.math_stage} / {sheet.english_stage}）
+            </h1>
+            <span className="text-sm font-semibold">{sheet.generated_date}</span>
+          </header>
+
+          <p className="mt-3 rounded-xl bg-[#FAF6EE] px-4 py-2.5 text-sm font-semibold">
+            {sheet.offline_game_tip_zh}
+          </p>
+
+          <h2 className="mt-6 mb-3 text-lg font-extrabold">一、手指点一点 · 数感与分合涂色</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {sheet.math_items.map((item, idx) => (
+              <div key={idx} className="rounded-xl border border-[#2B241E]/40 p-4">
+                <p className="text-sm font-bold">{item.prompt_zh}</p>
+                <div className="my-3 flex flex-wrap items-center gap-1.5">
+                  {Array.from({ length: Math.min(12, item.count_a) }, (_, i) => (
+                    <TokenIllustration key={`a-${i}`} iconKey={item.icon_key} size={32} />
+                  ))}
+                  {item.count_b > 0 &&
+                    Array.from({ length: Math.min(10, item.count_b) }, (_, i) => (
+                      <TokenIllustration
+                        key={`b-${i}`}
+                        iconKey="star"
+                        size={32}
+                        tintHex="#3578B8"
+                      />
+                    ))}
+                </div>
+                <div className="flex items-center justify-between border-t border-dashed border-[#2B241E]/30 pt-2">
+                  <span className="font-bold">{item.equation_display}</span>
+                  <span className="inline-block h-8 w-16 rounded-lg border-2 border-[#2B241E]" />
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <h2 className="mt-7 mb-3 text-lg font-extrabold">
+            二、爸妈读英文 · 听音指图连一连（零中文翻译干扰）
+          </h2>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {sheet.english_items.map((w) => (
+              <div
+                key={w.id}
+                className="flex flex-col items-center gap-2 rounded-xl border border-[#2B241E]/40 p-3"
+              >
+                <TokenIllustration iconKey={w.icon_key} size={52} tintHex={w.color_hex} />
+                <span className="text-lg font-extrabold tracking-wide">{w.word}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

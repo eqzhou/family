@@ -1,0 +1,220 @@
+import { ArrowLeft, RefreshCw, Volume2 } from "lucide-react";
+import type { ReactElement } from "react";
+import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
+import { speakText } from "../speech/speechBridge";
+import { playTapPop } from "../speech/soundEffects";
+import type { AgeInteractionMode, ChildProfile } from "../types/api";
+import { TokenIllustration } from "../visualizers/SvgIcons";
+
+export type { StudioChoice };
+
+interface Props {
+  child: ChildProfile;
+  switchingMode?: boolean;
+  onToggleMode: (nextMode: AgeInteractionMode) => void;
+  onSelectStudio: (choice: StudioChoice) => void;
+  onBackHome: () => void;
+}
+
+export function ChildSubjectHub({
+  child,
+  switchingMode = false,
+  onToggleMode,
+  onSelectStudio,
+  onBackHome,
+}: Props): ReactElement {
+  const isDirector = child.mode === "director";
+  const isToddler = child.id === "brother" || child.age_years <= 4.5;
+  const allCards = buildStudioCatalog(child);
+
+  const featuredIds: [StudioChoice, StudioChoice] = isToddler
+    ? ["toddler_play", "toddler_english"]
+    : ["math_lab", "phonics_lab"];
+
+  const groupRows: Array<{ heading: string; ids: StudioChoice[] }> = isToddler
+    ? [
+        { heading: "客厅亲子零看屏陪玩卡", ids: ["math", "english"] },
+        { heading: "绘本共读与涂鸦创作", ids: ["storybook", "drawing_book", "vocab_wall"] },
+      ]
+    : [
+        { heading: "数学思维与空间时钟", ids: ["spatial_time", "math"] },
+        { heading: "英语对话与图画词典", ids: ["forest_theater", "english", "vocab_wall"] },
+        { heading: "AI 绘本与神笔创作", ids: ["storybook", "drawing_book"] },
+      ];
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
+      <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/90 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => {
+            playTapPop();
+            onBackHome();
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+        >
+          <ArrowLeft className="h-4 w-4" /> 返回门厅
+        </button>
+
+        <button
+          type="button"
+          disabled={switchingMode}
+          onClick={() => {
+            playTapPop();
+            onToggleMode(isDirector ? "explorer" : "director");
+          }}
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
+          {isDirector ? "实景卡模式 · 切换直接点玩" : "直接点玩 · 切换实景卡"}
+        </button>
+      </header>
+
+      <section className="paper-card flex items-center justify-between gap-4 rounded-3xl px-5 py-4 sm:px-7">
+        <div className="flex items-center gap-4">
+          <TokenIllustration
+            iconKey={isToddler ? "hero_brother_scene" : "hero_sister_scene"}
+            size={84}
+          />
+          <div>
+            <h1 className="text-2xl font-extrabold text-[#2B241E] sm:text-3xl">
+              {child.display_name}想先玩哪一个呀？
+            </h1>
+            <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
+              点大卡片马上开始 · 点卡片右上角小喇叭可以听听里面怎么玩
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label="听欢迎语音"
+          onClick={() =>
+            void speakText(
+              `${child.display_name}你好呀！点下面你喜欢的彩色卡片，就可以开始玩啦！`,
+              "zh-CN",
+            )
+          }
+          className="tactile-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[#2B241E] bg-[#F6D58E] text-[#2B241E]"
+        >
+          <Volume2 className="h-6 w-6" />
+        </button>
+      </section>
+
+      {/* Featured Dual Core Studios */}
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {featuredIds.map((id) => {
+          const st = allCards[id];
+          return (
+            <div
+              key={st.id}
+              className={`paper-card group relative flex flex-col justify-between rounded-3xl p-5 transition duration-200 hover:-translate-y-1 sm:p-6 ${st.cardBg}`}
+            >
+              <button
+                type="button"
+                aria-label={`听一听${st.title}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  playTapPop();
+                  void speakText(st.voiceLabel, "zh-CN");
+                }}
+                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#2B241E]/18 bg-white/90 text-[#2B241E] shadow-2xs transition hover:scale-110 hover:bg-[#F6D58E]"
+              >
+                <Volume2 className="h-4 w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playTapPop();
+                  onSelectStudio(st.id);
+                }}
+                className="flex h-full flex-col items-start justify-between gap-4 text-left"
+              >
+                <div className="flex w-full items-center gap-4 pr-10">
+                  <div className="transition duration-300 group-hover:scale-105">
+                    <TokenIllustration iconKey={st.artIcon} size={86} />
+                  </div>
+                  <div className="flex flex-col items-start gap-1">
+                    <span className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${st.badgeBg}`}>
+                      {st.badge}
+                    </span>
+                    <h2 className="text-2xl font-extrabold text-[#2B241E]">{st.title}</h2>
+                  </div>
+                </div>
+
+                <p className="text-sm font-semibold leading-relaxed text-[#68594B]">{st.subtitle}</p>
+
+                <span
+                  className={`inline-flex items-center rounded-full px-5 py-2 text-sm font-extrabold shadow-xs transition group-hover:scale-103 ${st.ctaColor}`}
+                >
+                  马上进去玩 →
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Clean Domain-Grouped Companion Studios */}
+      <div className="flex flex-col gap-5">
+        {groupRows.map((row) => (
+          <section key={row.heading} className="flex flex-col gap-2.5">
+            <h2 className="px-1 text-sm font-extrabold text-[#68594B]">{row.heading}</h2>
+            <div
+              className={`grid grid-cols-1 gap-3.5 ${
+                row.ids.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
+              }`}
+            >
+              {row.ids.map((id) => {
+                const st = allCards[id];
+                return (
+                  <div
+                    key={st.id}
+                    className={`paper-card group relative rounded-3xl p-4 transition duration-200 hover:-translate-y-0.5 ${st.cardBg}`}
+                  >
+                    <button
+                      type="button"
+                      aria-label={`听一听${st.title}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        playTapPop();
+                        void speakText(st.voiceLabel, "zh-CN");
+                      }}
+                      className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#2B241E]/15 bg-white/90 text-[#68594B] transition hover:bg-[#F6D58E] hover:text-[#2B241E]"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playTapPop();
+                        onSelectStudio(st.id);
+                      }}
+                      className="flex w-full items-center gap-3.5 pr-8 text-left"
+                    >
+                      <TokenIllustration iconKey={st.artIcon} size={62} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-lg font-extrabold text-[#2B241E]">{st.title}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${st.badgeBg}`}
+                          >
+                            {st.badge}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-[#68594B]">
+                          {st.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}

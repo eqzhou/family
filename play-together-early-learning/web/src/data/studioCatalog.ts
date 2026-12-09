@@ -1,0 +1,162 @@
+import type { ChildProfile } from "../types/api";
+
+export type StudioChoice =
+  | "math"
+  | "math_lab"
+  | "spatial_time"
+  | "toddler_play"
+  | "toddler_english"
+  | "phonics_lab"
+  | "forest_theater"
+  | "english"
+  | "vocab_wall"
+  | "storybook"
+  | "drawing_book";
+
+export interface StudioCardDef {
+  id: StudioChoice;
+  title: string;
+  voiceLabel: string;
+  subtitle: string;
+  badge: string;
+  artIcon: string;
+  cardBg: string;
+  badgeBg: string;
+  ctaColor: string;
+}
+
+export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, StudioCardDef> {
+  const isDirector = child.mode === "director";
+
+  return {
+    toddler_play: {
+      id: "toddler_play",
+      title: "宝宝数学角",
+      voiceLabel: "宝宝数学角！喂小恐龙吃草莓、分篮子、排大小、帮图形宝宝找回家！",
+      subtitle: "喂小恐龙 1–5 · 分篮子 · 排大小 · 找图形",
+      badge: "3.5 岁数感",
+      artIcon: "dino",
+      cardBg: "bg-gradient-to-br from-[#EDF9F2] to-[#FFFDF8]",
+      badgeBg: "bg-[#DDF2E5] text-[#225C3E]",
+      ctaColor: "bg-[#388660] text-white",
+    },
+    toddler_english: {
+      id: "toddler_english",
+      title: "宝宝磨耳朵",
+      voiceLabel: "宝宝英语磨耳朵！不认字母只看大图听英语，还有六首好听的拍手小歌谣！",
+      subtitle: "零字母纯图听音寻宝 · 6 首英语韵律歌谣",
+      badge: "3.5 岁英语",
+      artIcon: "lion",
+      cardBg: "bg-gradient-to-br from-[#FFF9EA] to-[#FFFDF8]",
+      badgeBg: "bg-[#FCE8B2] text-[#7D520A]",
+      ctaColor: "bg-[#D89216] text-white",
+    },
+    math_lab: {
+      id: "math_lab",
+      title: "数感实验室",
+      voiceLabel: "数感实验室！快闪识数、青蛙跳数轴、自由分草莓，还有绘本小商店买东西！",
+      subtitle: "快闪识数 · 青蛙跳数轴 · 自由分盘 · 小商店",
+      badge: "科学数感",
+      artIcon: "frog",
+      cardBg: "bg-gradient-to-br from-[#EDF9F2] to-[#FFFDF8]",
+      badgeBg: "bg-[#DDF2E5] text-[#225C3E]",
+      ctaColor: "bg-[#388660] text-white",
+    },
+    phonics_lab: {
+      id: "phonics_lab",
+      title: "自然拼读屋",
+      voiceLabel: "自然拼读屋！听押韵、26 字母自然音、CVC 词族滑块，还有高频词造句机！",
+      subtitle: "押韵听首音 · 26 字母自然音 · CVC 滑块 · 高频词造句",
+      badge: "科学拼读",
+      artIcon: "kite",
+      cardBg: "bg-gradient-to-br from-[#EEF6FD] to-[#FFFDF8]",
+      badgeBg: "bg-[#D8E9FA] text-[#1D4E7A]",
+      ctaColor: "bg-[#2F72B0] text-white",
+    },
+    spatial_time: {
+      id: "spatial_time",
+      title: "空间与时间",
+      voiceLabel: "空间与时间工坊！动物排队第几个、魔法镜子对称画、拨小闹钟、百数表！",
+      subtitle: "排队第几个 · 镜像对称 · 拨闹钟 · 百数表",
+      badge: "几何与时钟",
+      artIcon: "studio_clock",
+      cardBg: "bg-[#FFF7FA] hover:bg-[#FCEBF2]",
+      badgeBg: "bg-[#F8DAE8] text-[#832853]",
+      ctaColor: "text-[#A03468]",
+    },
+    math: {
+      id: "math",
+      title: isDirector ? "客厅数学卡" : "数学闯关屋",
+      voiceLabel: isDirector
+        ? "客厅实物数学卡！18 个不重样的家庭小游戏，和爸爸妈妈一起玩！"
+        : "数学闯关屋！数十格阵、逆向侦探、公平分果子、抓迷糊机器人波波！",
+      subtitle: isDirector
+        ? "18 张轮换家庭实景卡 · 分类/容量/点数"
+        : `十格阵 · 凑十破十 · 逆向题 · 抓波波（${child.math_stage}）`,
+      badge: isDirector ? "18 张实景库" : `数学 ${child.math_stage}`,
+      artIcon: "num_10",
+      cardBg: "bg-[#FFF8F0] hover:bg-[#FFEFDF]",
+      badgeBg: "bg-[#FDE6D4] text-[#9C441F]",
+      ctaColor: "text-[#D96B43]",
+    },
+    forest_theater: {
+      id: "forest_theater",
+      title: "森林小剧场",
+      voiceLabel: "森林英语小剧场！和小熊小兔聊天，可以开口说，也可以点图画卡回答！",
+      subtitle: "AI 情景英语对话 · 可开口可点图 · 温柔扩句",
+      badge: "情景开口",
+      artIcon: "bear",
+      cardBg: "bg-[#FFF9F0] hover:bg-[#FEF1DC]",
+      badgeBg: "bg-[#FDE6D4] text-[#9C441F]",
+      ctaColor: "text-[#D96B43]",
+    },
+    english: {
+      id: "english",
+      title: isDirector ? "律动英语卡" : "英语听音玩",
+      voiceLabel: isDirector
+        ? "18 张客厅日常英语卡！起床、吃水果、学动物跳跳还有睡前歌谣，随时换 3 张！"
+        : "听英文整句拍图画，还有自然拼读积木，竖起小耳朵来闯关吧！",
+      subtitle: isDirector
+        ? "18 张轮换日常英语卡 · 起床/餐桌/律动/歌谣"
+        : `听整句拍图 · 纯正音素积木（${child.english_stage}）`,
+      badge: isDirector ? "18 张日常库" : `英语 ${child.english_stage}`,
+      artIcon: "cat",
+      cardBg: "bg-[#F2F8FE] hover:bg-[#E4F0FC]",
+      badgeBg: "bg-[#D8E9FA] text-[#1D4E7A]",
+      ctaColor: "text-[#2F72B0]",
+    },
+    vocab_wall: {
+      id: "vocab_wall",
+      title: "有声单词墙",
+      voiceLabel: "有声单词墙！点任意彩色图画，听好听的英语发音！",
+      subtitle: "48 张水彩图卡 · 点图直接听纯正发音",
+      badge: "听图认词",
+      artIcon: "apple",
+      cardBg: "bg-[#FFFBF0] hover:bg-[#FEF3D5]",
+      badgeBg: "bg-[#FCE8B2] text-[#7D520A]",
+      ctaColor: "text-[#9A630D]",
+    },
+    storybook: {
+      id: "storybook",
+      title: "短篇绘本屋",
+      voiceLabel: "短篇绘本屋！选喜欢的小动物，变出一本会自己讲故事的水彩绘本！",
+      subtitle: "选主角生成多页水彩故事 · 自动连播哄睡",
+      badge: "有声绘本",
+      artIcon: "studio_storybook",
+      cardBg: "bg-[#FDF6FB] hover:bg-[#F9EBF5]",
+      badgeBg: "bg-[#F6DCEF] text-[#7B2E62]",
+      ctaColor: "text-[#8A346F]",
+    },
+    drawing_book: {
+      id: "drawing_book",
+      title: "神笔涂色板",
+      voiceLabel: "神笔涂色板！用小手指涂涂画画，把你的画变成水彩魔法画！",
+      subtitle: "手指画画涂色 · 原画秒变水彩作品",
+      badge: "魔法画笔",
+      artIcon: "studio_palette",
+      cardBg: "bg-[#F7F4FE] hover:bg-[#EDE6FD]",
+      badgeBg: "bg-[#E5DCFA] text-[#4C328A]",
+      ctaColor: "text-[#583CA0]",
+    },
+  };
+}

@@ -1,0 +1,286 @@
+{
+  "style_base": "gentle hand-painted watercolor and soft gouache children's picture book spot illustration, delicate warm sepia colored-pencil outline, Beatrix Potter and Ghibli storybook style, warm cozy sunlit palette, single centered full subject with generous padding around edges, isolated on completely transparent background, no frame, no border, no card box, no watermark",
+  "no_text_guard": ", strictly no text, no letters, no words, no numbers",
+  "items": {
+    "duck": {
+      "subject": "Single adorable fluffy yellow baby duckling facing slightly right with a joyful warm smile, soft downy yellow feathers and cute orange webbed feet and beak",
+      "forbid_text": true
+    },
+    "rabbit": {
+      "subject": "Single adorable fluffy white baby bunny rabbit with soft pink inner ears sitting upright cheerfully, rosy cheeks, tiny pink nose and fluffy cotton tail",
+      "forbid_text": true
+    },
+    "dino": {
+      "subject": "Single friendly cute round-snouted baby mint-green dinosaur (baby brontosaurus) with tiny soft peach belly spots and gentle warm smile, charming toy-like proportions",
+      "forbid_text": true
+    },
+    "cat": {
+      "subject": "Single cheerful warm ginger-orange tabby kitten sitting neatly with tail curled around paws, big bright sparkling eyes, tiny pink nose and sweet smile",
+      "forbid_text": true
+    },
+    "dog": {
+      "subject": "Single friendly warm golden-caramel little puppy sitting happily with soft floppy brown ears, wagging tail, red collar and joyful tongue-out smile",
+      "forbid_text": true
+    },
+    "bear": {
+      "subject": "Single cozy fluffy warm honey-brown baby bear cub wearing a tiny soft terracotta scarf, sitting happily with round ears and gentle kind eyes",
+      "forbid_text": true
+    },
+    "frog": {
+      "subject": "Single cheerful bright emerald-green little tree frog sitting happily on a small round green lily pad, big sparkling friendly eyes and wide cute smile",
+      "forbid_text": true
+    },
+    "pig": {
+      "subject": "Single plump adorable rosy-pink baby piglet standing cheerfully with cute round pink snout, floppy ears and tiny curly tail",
+      "forbid_text": true
+    },
+    "hen": {
+      "subject": "Single cozy plump golden-cream and warm russet mother hen standing proudly in side profile with tiny bright red comb, fluffy tail feathers and kind smiling eye",
+      "forbid_text": true
+    },
+    "fox": {
+      "subject": "Single charming gentle russet-orange baby woodland fox sitting with a big fluffy white-tipped tail curled beside it, bright curious eyes and warm smile",
+      "forbid_text": true
+    },
+    "bug": {
+      "subject": "Single adorable plump shiny crimson-red ladybug beetle with neat black polka dots, tiny cute smiling face and delicate curled antennae",
+      "forbid_text": true
+    },
+    "fish": {
+      "subject": "Single cheerful plump sky-blue and warm coral-striped little tropical fish swimming happily to the right with graceful flowing fins and two tiny translucent water bubbles",
+      "forbid_text": true
+    },
+    "bird": {
+      "subject": "Single sweet plump powder-blue little songbird with soft cream chest and tiny lifted wings singing happily with a tiny golden beak",
+      "forbid_text": true
+    },
+    "apple": {
+      "subject": "Single glossy crisp bright crimson-red apple with warm watercolor highlights, short brown wooden stem and one fresh green leaf",
+      "forbid_text": true
+    },
+    "banana": {
+      "subject": "Single cheerful bright sunshine-yellow ripe curved banana with gentle warm shading and tiny brown stem tip, appetizing storybook fruit",
+      "forbid_text": true
+    },
+    "strawberry": {
+      "subject": "Single plump juicy bright red garden strawberry dotted with delicate tiny golden seeds and topped with a fresh leafy green crown",
+      "forbid_text": true
+    },
+    "milk": {
+      "subject": "Single charming vintage glass milk bottle with crisp warm sepia outline, bright sky-blue gingham cloth cap tied with a coral-red ribbon, a warm honey-gold paper belly band, and a cute blue striped straw so it stands out vividly against cream paper",
+      "forbid_text": true
+    },
+    "egg": {
+      "subject": "Single adorable smiling warm-apricot farm egg with tiny rosy cheeks sitting snugly inside a vibrant coral-and-sage-green polka-dot egg cup with crisp warm pencil outlines",
+      "forbid_text": true
+    },
+    "sun": {
+      "subject": "Single radiant warm golden-yellow smiling storybook sun with soft painterly triangular and wavy amber watercolor sunbeams and rosy cheeks",
+      "forbid_text": true
+    },
+    "star": {
+      "subject": "Single plump softly glowing warm golden-yellow five-pointed storybook star with rosy cheeks and tiny gentle sparkle dots around it",
+      "forbid_text": true
+    },
+    "star_blue": {
+      "subject": "Single plump smiling bright sky-blue five-pointed storybook star with cute sparkling dark eyes, rosy cheeks, delicate warm sepia pencil outline, and tiny blue sparkle dots around it matching a cheerful children's picture book",
+      "forbid_text": true
+    },
+    "car": {
+      "subject": "Single cheerful cute pastel sky-blue and cream rounded little storybook car with shiny round headlights, cozy arched roof, and chunky wooden-style wheels in side profile",
+      "forbid_text": true
+    },
+    "bus": {
+      "subject": "Single cheerful bright sunshine-yellow little storybook school bus with rounded friendly roof, clear cozy windows and chunky cute wheels",
+      "forbid_text": true
+    },
+    "cup": {
+      "subject": "Single adorable chunky children's ceramic milk mug painted in cheerful sky-blue with tiny golden stars and a bright striped straw peeking out, warm cozy picture-book watercolor",
+      "forbid_text": true
+    },
+    "hat": {
+      "subject": "Single charming whimsical lavender-purple woven storybook sun hat decorated with a warm butter-yellow ribbon tied in a neat bow",
+      "forbid_text": true
+    },
+    "box": {
+      "subject": "Single cozy warm kraft-brown cardboard treasure box with lid flaps gently opened and a soft warm golden sparkle glow peeking out from inside",
+      "forbid_text": true
+    },
+    "jump": {
+      "subject": "Joyful adorable 6-year-old storybook child wearing warm ochre overalls leaping high into the air with both arms raised joyfully and tiny curving motion lines below their red sneakers",
+      "forbid_text": true
+    },
+    "clap": {
+      "subject": "Two adorable plump warm-toned child hands clapping happily together in mid-air with cheerful golden sunburst sparkle lines radiating from between the palms",
+      "forbid_text": true
+    },
+    "run": {
+      "subject": "Joyful adorable 6-year-old storybook child in cozy sky-blue tunic and sneakers running happily forward in mid-stride with light breezy motion wisps trailing behind",
+      "forbid_text": true
+    },
+    "stop": {
+      "subject": "Single adorable cute little teddy bear standing still holding up a bright red octagon wooden crossing-guard lollipop sign decorated with a simple white open palm emblem and zero letters",
+      "forbid_text": true
+    },
+    "spin": {
+      "subject": "Joyful adorable 6-year-old storybook child twirling around in a happy dance spin with arms outstretched and soft pastel watercolor swirl ribbons curving around them",
+      "forbid_text": true
+    },
+    "sleep": {
+      "subject": "Cozy adorable 6-year-old storybook child peacefully sleeping with gently closed smiling eyes curled up on a fluffy cream cloud pillow beneath a tiny golden crescent moon",
+      "forbid_text": true
+    },
+    "nose": {
+      "subject": "Adorable close-up head-and-shoulders portrait of a smiling storybook little child gently pointing one fingertip to the tip of their cute rosy button nose",
+      "forbid_text": true
+    },
+    "hands": {
+      "subject": "Two adorable open little child hands held up side by side waving cheerfully with palms facing forward and tiny warm golden sparkles around the fingertips",
+      "forbid_text": true
+    },
+    "color_red": {
+      "subject": "Rich vivid crimson-red watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure bright red paint, overwhelmingly vibrant red",
+      "forbid_text": true
+    },
+    "color_blue": {
+      "subject": "Rich vivid sky-cobalt-blue watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure bright blue paint, overwhelmingly vibrant blue",
+      "forbid_text": true
+    },
+    "color_yellow": {
+      "subject": "Rich vivid sunshine-yellow watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure bright yellow paint, overwhelmingly vibrant yellow",
+      "forbid_text": true
+    },
+    "color_green": {
+      "subject": "Rich vivid fresh leaf-green watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure bright green paint, overwhelmingly vibrant green",
+      "forbid_text": true
+    },
+    "color_orange": {
+      "subject": "Rich vivid warm tangerine-orange watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure orange paint, overwhelmingly orange",
+      "forbid_text": true
+    },
+    "color_pink": {
+      "subject": "Rich vivid blossom-rose-pink watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure bright pink paint, overwhelmingly pink",
+      "forbid_text": true
+    },
+    "color_purple": {
+      "subject": "Rich vivid violet-lavender-purple watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in pure purple paint, overwhelmingly purple",
+      "forbid_text": true
+    },
+    "color_brown": {
+      "subject": "Rich warm cocoa-chestnut-brown watercolor paint splash cloud with a tiny wooden artist paintbrush resting at the bottom right dipped in warm brown paint, overwhelmingly warm brown",
+      "forbid_text": true
+    },
+    "num_1": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '1' painted in sunny golden yellow with delicate tiny daisy flowers painted on it, strictly only the single digit 1",
+      "forbid_text": false
+    },
+    "num_2": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '2' painted in sky blue with delicate tiny painted clouds and stars on it, strictly only the single digit 2",
+      "forbid_text": false
+    },
+    "num_3": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '3' painted in fresh meadow green with delicate tiny leaves painted on it, strictly only the single digit 3",
+      "forbid_text": false
+    },
+    "num_4": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '4' painted in blossom pink with delicate tiny petals painted on it, strictly only the single digit 4",
+      "forbid_text": false
+    },
+    "num_5": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '5' painted in soft lavender purple with delicate tiny golden stars painted on it, strictly only the single digit 5",
+      "forbid_text": false
+    },
+    "num_6": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '6' painted in cheerful strawberry red with delicate tiny cream polka dots, strictly only the single digit 6",
+      "forbid_text": false
+    },
+    "num_7": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '7' painted in cheerful turquoise teal with delicate tiny painted sparkles, strictly only the single digit 7",
+      "forbid_text": false
+    },
+    "num_8": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '8' painted in warm tangerine orange with delicate tiny warm swirls, strictly only the single digit 8",
+      "forbid_text": false
+    },
+    "num_9": {
+      "subject": "Single large chunky rounded hand-painted wooden toy numeral '9' painted in soft periwinkle indigo with delicate tiny moon-and-star motifs, strictly only the single digit 9",
+      "forbid_text": false
+    },
+    "num_10": {
+      "subject": "Chunky rounded hand-painted wooden toy number '10' (digit 1 beside digit 0 snugly together) painted in bright teal and warm gold with tiny celebration sparkles, strictly only number 10",
+      "forbid_text": false
+    },
+    "robot_bobo": {
+      "subject": "Adorable chunky rounded vintage storybook toy robot named Bobo painted in soft powder-blue and warm coral-orange trim, big curious kind eyes, cute spring antenna with glowing coral bobble, holding a tiny yellow pencil with a playful puzzled smile",
+      "forbid_text": true
+    },
+    "goat": {
+      "subject": "Adorable fluffy cream-white baby goat with tiny warm caramel horns, gentle smiling face, and a little green meadow flower beside its hoof",
+      "forbid_text": true
+    },
+    "igloo": {
+      "subject": "Cozy storybook ice-blue and snowy-white rounded igloo with a warm golden glowing arched doorway and gentle soft snow tufts",
+      "forbid_text": true
+    },
+    "kite": {
+      "subject": "Cheerful diamond-shaped children's kite painted in warm coral-red, butter-yellow, sky-blue, and mint-green with colorful fluttering ribbon bows along its curving tail",
+      "forbid_text": true
+    },
+    "lion": {
+      "subject": "Adorable friendly baby lion cub with a fluffy warm honey-orange dandelion mane, big kind twinkling eyes, and a sweet gentle smile",
+      "forbid_text": true
+    },
+    "octopus": {
+      "subject": "Adorable plump friendly soft-coral-orange baby octopus with big sparkling cheerful eyes, tiny cute smile, and curly playful tentacles",
+      "forbid_text": true
+    },
+    "queen": {
+      "subject": "Adorable friendly storybook teddy-bear queen wearing a gleaming golden jewel crown and a soft lavender-blue velvet cape with tiny gold stars",
+      "forbid_text": true
+    },
+    "umbrella": {
+      "subject": "Cheerful open children's umbrella with warm rainbow pastel watercolor panels (coral, honey-yellow, sage-green, sky-blue) and a smooth curved wooden handle",
+      "forbid_text": true
+    },
+    "van": {
+      "subject": "Charming chubby retro mint-green and cream family camper van with round headlights, warm smiling bumper, and cute rooftop luggage rack",
+      "forbid_text": true
+    },
+    "watermelon": {
+      "subject": "Juicy smiling triangular slice of bright coral-red watermelon with fresh sage-green rind and neat little dark-brown teardrops seeds",
+      "forbid_text": true
+    },
+    "zebra": {
+      "subject": "Adorable plump baby zebra foal with neat charcoal-brown and warm cream stripes, fluffy tufted mane, big kind eyes, and happy trot pose",
+      "forbid_text": true
+    },
+    "studio_clock": {
+      "subject": "Charming storybook wooden round alarm clock painted in warm honey-yellow and terracotta-red trim with two cute brass bells on top, friendly smiling clock face, distinct coral-red short hour hand and sky-blue long minute hand",
+      "forbid_text": true
+    },
+    "studio_storybook": {
+      "subject": "Enchanting open hardcover children's picture book with warm cream illustrated pages, golden shimmering stars and a tiny paper butterfly floating gently up from the open spread, cozy coral-red cloth cover",
+      "forbid_text": true
+    },
+    "studio_palette": {
+      "subject": "Artisan wooden children's watercolor paint palette with six vibrant round watercolor pans (coral, yellow, green, sky-blue, pink, purple) and a cozy wooden paintbrush resting across it with tiny colorful sparkles",
+      "forbid_text": true
+    },
+    "trophy_crown": {
+      "subject": "Joyful storybook celebration golden star trophy cup wrapped in a lush sage-green laurel wreath with warm coral-red silk ribbons and twinkling golden sparkles",
+      "forbid_text": true
+    },
+    "hero_sister_scene": {
+      "subject": "Charming storybook watercolor vignette of an adorable fluffy cream-white bunny wearing a tiny coral bow sitting happily on a cozy patchwork meadow cushion surrounded by an open picture book, colorful wooden counting beads, and floating golden stars",
+      "forbid_text": true
+    },
+    "hero_brother_scene": {
+      "subject": "Charming storybook watercolor vignette of an adorable friendly mint-green baby dinosaur joyfully stacking colorful wooden rainbow blocks beside a shiny red apple, a tiny yellow duckling, and floating musical sparkles",
+      "forbid_text": true
+    },
+    "hero_family_banner": {
+      "subject": "Charming storybook watercolor vignette of a fluffy cream bunny and a friendly mint-green baby dinosaur sitting side by side waving happily on a sunny sage-green wildflower knoll with an open picture book, warm golden smiling sun, and floating colorful stars",
+      "forbid_text": true
+    }
+  }
+}

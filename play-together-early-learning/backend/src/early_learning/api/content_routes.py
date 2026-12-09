@@ -1,0 +1,188 @@
+"""Content & Storybook API router (Visual Word Bank + Illustrated Storybooks)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from early_learning.agents.storybook_studio import (
+    generate_illustrated_storybook,
+    repaint_storybook_page,
+)
+from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
+from early_learning.math_engine.generator import build_problem
+from early_learning.orchestrator.printable_and_stickers import (
+    DrawingCreationError,
+    remove_owned_drawing_file,
+)
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from qinzi_hub.domain.models import LearningAttempt
+from qinzi_hub.gateway.llm_gateway import LLMGateway
+from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.repository.storybook_store import StorybookRepository
+
+
+class CreateStorybookReq(BaseModel):
+    child_id: str
+    protagonist: str = "two yellow ducklings"
+    setting: str = "by a sunny pond"
+    theme: str = "快乐分享"
+    custom_idea: str = ""
+    wait_for_images: bool = False
+
+
+class PracticeWordReq(BaseModel):
+    word_id: str
+
+
+class RecordMathLabReq(BaseModel):
+    skill_id: str
+    correct: bool = True
+    attempt_number: int = Field(default=1, ge=1)
+    detail_note: str = ""
+
+
+_LAB_SKILL_MAP: dict[str, str] = {
+    "flash": "flash_subitize",
+    "number_line": "number_line_hop",
+    "plate_split": "plate_split",
+    "compare_diff": "compare_diff",
+    "mini_shop": "mini_shop_coins",
+}
+
+
+def build_content_router(
+    *,
+    repo: LearnerRepository,
+    book_store: StorybookRepository,
+    gateway: LLMGateway,
+    drawings_dir: Path,
+) -> APIRouter:
+    """Create APIRouter for the Visual Word Bank and Illustrated Storybooks."""
+    router = APIRouter()
+
+    @router.get("/api/vocab/{child_id}")
+    def get_child_vocab_wall(child_id: str):
+        mastery_map = {m.skill_id: m for m in repo.list_mastery(child_id, domain="english")}
+        items = []
+        for w in CORE_VOCAB:
+            rec = mastery_map.get(w.id)
+            items.append(
+                {
+                    "id": w.id,
+                    "word": w.word,
+                    "category": w.category,
+                    "stage": w.stage,
+                    "icon_key": w.icon_key,
+                    "color_hex": w.color_hex,
+                    "phonics_sound": w.phonics_sound,
+                    "cvc_letters": list(w.cvc_letters) if w.cvc_letters else [],
+                    "mastery_level": rec.level if rec else 0,
+                    "practiced_count": rec.total_attempts if rec else 0,
+                }
+            )
+        return {"words": items}
+
+    @router.post("/api/vocab/{child_id}/practice")
+    def record_vocab_practice(child_id: str, req: PracticeWordReq):
+        word_id = req.word_id.strip().lower()
+        if word_id not in VOCAB_BY_ID:
+            raise HTTPException(status_code=404, detail="未知单词")
+        updated = repo.record_attempt(
+            LearningAttempt(
+                child_id=child_id,
+                domain="english",
+                skill_id=word_id,
+                correct=True,
+                attempt_number=1,
+            )
+        )
+        return {"mastery": updated}
+
+    @router.post("/api/storybooks/generate")
+    def create_storybook(req: CreateStorybookReq):
+        try:
+            child = repo.get_child(req.child_id)
+            return generate_illustrated_storybook(
+                repo=repo,
+                book_store=book_store,
+                gateway=gateway,
+                child=child,
+                protagonist=req.protagonist,
+                setting=req.setting,
+                theme=req.theme,
+                custom_idea=req.custom_idea,
+                drawings_dir=drawings_dir,
+                background_render=not req.wait_for_images,
+            )
+        except DrawingCreationError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.get("/api/storybooks/{child_id}")
+    def list_storybooks(child_id: str):
+        return book_store.list_books(child_id)
+
+    @router.get("/api/storybooks/{child_id}/{book_id}")
+    def get_storybook_detail(child_id: str, book_id: str):
+        found = book_store.get_book(child_id, book_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="未找到该绘本")
+        return found
+
+    @router.post("/api/storybooks/{child_id}/{book_id}/pages/{page_number}/repaint")
+    def repaint_page(child_id: str, book_id: str, page_number: int):
+        try:
+            return repaint_storybook_page(
+                book_store=book_store,
+                gateway=gateway,
+                child_id=child_id,
+                book_id=book_id,
+                page_number=page_number,
+                drawings_dir=drawings_dir,
+            )
+        except DrawingCreationError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @router.delete("/api/storybooks/{child_id}/{book_id}")
+    def delete_storybook(child_id: str, book_id: str):
+        existing = book_store.get_book(child_id, book_id)
+        book_store.delete_book(child_id, book_id)
+        if existing is not None:
+            for pg in existing.pages:
+                remove_owned_drawing_file(drawings_dir, pg.image_url)
+        return {"deleted": True}
+
+    @router.get("/api/math-labs/{child_id}/challenge")
+    def get_math_lab_challenge(child_id: str, lab: str = "flash", difficulty: int = 1):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        skill_id = _LAB_SKILL_MAP.get(lab)
+        if skill_id is None:
+            raise HTTPException(status_code=400, detail=f"未知数感实验模块: {lab}")
+        return build_problem(skill_id=skill_id, difficulty=max(1, min(2, difficulty)))
+
+    @router.post("/api/math-labs/{child_id}/record")
+    def record_math_lab_practice(child_id: str, req: RecordMathLabReq):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        updated = repo.record_attempt(
+            LearningAttempt(
+                child_id=child_id,
+                domain="math",
+                skill_id=req.skill_id,
+                correct=req.correct,
+                attempt_number=req.attempt_number,
+                detail_note=req.detail_note[:120],
+            )
+        )
+        return {"mastery": updated}
+
+    return router

@@ -1,0 +1,69 @@
+import { lazy } from "react";
+
+export const loadHubChunk = () => import("../views/ChildSubjectHub");
+export const loadNumberSenseChunk = () => import("../views/NumberSenseLabView");
+export const loadSpatialChunk = () => import("../views/SpatialTimeLabView");
+export const loadToddlerChunk = () => import("../views/ToddlerPlaygroundView");
+export const loadSisterChunk = () => import("../views/SisterExplorerView");
+export const loadBrotherChunk = () => import("../views/BrotherDirectorView");
+export const loadVocabChunk = () => import("../views/VocabWallView");
+export const loadStorybookChunk = () => import("../views/StorybookStudioView");
+export const loadDrawingChunk = () => import("../views/MagicDrawingBookView");
+export const loadPhonicsChunk = () => import("../views/PhonicsLabView");
+export const loadTheaterChunk = () => import("../views/ForestTheaterView");
+export const loadToddlerEnglishChunk = () => import("../views/ToddlerEnglishView");
+export const loadParentChunk = () => import("../views/ParentConsoleView");
+export const loadPrintableChunk = () => import("../views/PrintableWorksheet");
+
+export const ChildSubjectHub = lazy(() =>
+  loadHubChunk().then((m) => ({ default: m.ChildSubjectHub })),
+);
+export const NumberSenseLabView = lazy(() =>
+  loadNumberSenseChunk().then((m) => ({ default: m.NumberSenseLabView })),
+);
+export const SpatialTimeLabView = lazy(() =>
+  loadSpatialChunk().then((m) => ({ default: m.SpatialTimeLabView })),
+);
+export const ToddlerPlaygroundView = lazy(() =>
+  loadToddlerChunk().then((m) => ({ default: m.ToddlerPlaygroundView })),
+);
+export const SisterExplorerView = lazy(() =>
+  loadSisterChunk().then((m) => ({ default: m.SisterExplorerView })),
+);
+export const BrotherDirectorView = lazy(() =>
+  loadBrotherChunk().then((m) => ({ default: m.BrotherDirectorView })),
+);
+export const VocabWallView = lazy(() =>
+  loadVocabChunk().then((m) => ({ default: m.VocabWallView })),
+);
+export const StorybookStudioView = lazy(() =>
+  loadStorybookChunk().then((m) => ({ default: m.StorybookStudioView })),
+);
+export const MagicDrawingBookView = lazy(() =>
+  loadDrawingChunk().then((m) => ({ default: m.MagicDrawingBookView })),
+);
+export const PhonicsLabView = lazy(() =>
+  loadPhonicsChunk().then((m) => ({ default: m.PhonicsLabView })),
+);
+export const ForestTheaterView = lazy(() =>
+  loadTheaterChunk().then((m) => ({ default: m.ForestTheaterView })),
+);
+export const ToddlerEnglishView = lazy(() =>
+  loadToddlerEnglishChunk().then((m) => ({ default: m.ToddlerEnglishView })),
+);
+export const ParentConsoleView = lazy(() =>
+  loadParentChunk().then((m) => ({ default: m.ParentConsoleView })),
+);
+export const PrintableWorksheetView = lazy(() =>
+  loadPrintableChunk().then((m) => ({ default: m.PrintableWorksheetView })),
+);
+
+export function prefetchHubAndTopStudios(inHub: boolean): void {
+  void loadHubChunk();
+  if (inHub) {
+    void loadNumberSenseChunk();
+    void loadPhonicsChunk();
+    void loadToddlerChunk();
+    void loadToddlerEnglishChunk();
+  }
+}
