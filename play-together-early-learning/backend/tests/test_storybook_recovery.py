@@ -114,3 +114,23 @@ def test_persistently_invalid_script_never_enters_the_drawing_queue(tmp_path: Pa
         assert response.status_code == 502
         assert gateway.scripts == 2 and gateway.images == 0
         assert api.get("/api/storybooks/sister").json() == []
+
+
+def test_shelf_keeps_older_books_accessible_with_stable_same_second_order(tmp_path: Path):
+    db = tmp_path / "shelf.db"
+    store = StorybookRepository(db)
+    expected = []
+    for i in range(30):
+        book = draft().model_copy(update={"id": f"book-{i:02d}", "status": "partial"})
+        store.save_book(book)
+        expected.insert(0, book.id)
+    app = create_app(db_path=db, gateway=DeterministicMockAdapter(), access_passcode="")
+    with TestClient(app) as api:
+        listed = api.get("/api/storybooks/sister").json()
+        assert [book["id"] for book in listed] == expected
+        old_book = listed[-1]
+        assert api.get(f"/api/storybooks/sister/{old_book['id']}").status_code == 200
+        # Updating an illustration must preserve the shelf order.
+        store.set_page_image("sister", old_book["id"], 1, "/api/drawings/repaint.webp")
+        assert [book["id"] for book in api.get("/api/storybooks/sister").json()] == expected
+        assert api.get("/api/storybooks/brother").json() == []

@@ -39,8 +39,7 @@ class StorybookRepository:
                 """
                 SELECT payload_json FROM storybooks
                 WHERE child_id = ?
-                ORDER BY created_at DESC
-                LIMIT 24
+                ORDER BY created_at DESC, rowid DESC
                 """,
                 (child_id,),
             ).fetchall()

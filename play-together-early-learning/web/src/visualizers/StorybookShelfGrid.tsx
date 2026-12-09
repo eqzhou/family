@@ -57,6 +57,8 @@ export function StorybookShelfGrid({
                   <img
                     src={cover}
                     alt={bk.title_zh}
+                    loading="lazy"
+                    decoding="async"
                     className="aspect-square w-full rounded-2xl border border-[#2B241E]/15 object-cover"
                   />
                 ) : (

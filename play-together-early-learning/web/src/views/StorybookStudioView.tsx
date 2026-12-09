@@ -255,7 +255,10 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
                   setAutoPlaying(false);
                 }
               }}
-              onToggleChinese={() => setShowChinese((v) => !v)}
+              onToggleChinese={() => {
+                stopAutoPlay();
+                setShowChinese((v) => !v);
+              }}
               onToggleAutoPlay={() => void handleAutoPlayBook()}
               onRepaintCurrentPage={() => void handleRepaintCurrent()}
             />

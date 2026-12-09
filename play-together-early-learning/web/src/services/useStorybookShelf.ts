@@ -19,11 +19,13 @@ export function useStorybookShelf(childId: string) {
     apiClient.listStorybooks(childId)
       .then((books) => {
         if (cancelled) return;
-        if (before === revision.current) setShelf(books);
-        else {
-          // A book can finish generating while the initial shelf request is in flight.
-          setShelf((current) => [...current, ...books.filter((book) => !current.some((b) => b.id === book.id))]);
+        if (before !== revision.current) {
+          // A stale snapshot can contain a deleted book or an obsolete page image.
+          // Fetch again after local changes instead of merging the old snapshot.
+          setReloadSeq((n) => n + 1);
+          return;
         }
+        setShelf(books);
       })
       .catch((err: unknown) => {
         if (!cancelled) setLoadError(err instanceof Error ? err.message : "绘本书架加载失败");
