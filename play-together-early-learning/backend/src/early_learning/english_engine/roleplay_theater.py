@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
+
 from pydantic import BaseModel, Field
 from qinzi_hub.gateway.llm_gateway import LLMGateway
+from qinzi_hub.safety.guardrails import sanitize_tutor_hint
 
 
 class RoleplayQuickReply(BaseModel):
@@ -151,8 +154,14 @@ SCENARIOS_BY_ID: dict[str, RoleplayScenario] = {s.id: s for s in ROLEPLAY_SCENAR
 
 def _build_offline_recast(scenario: RoleplayScenario, child_utterance: str) -> RoleplayTurnResponse:
     cleaned = child_utterance.strip().rstrip(".!?") or "a happy friend"
+    low = cleaned.lower()
     if scenario.id == "fruit_shop":
-        recast = f"I want {cleaned}, please!" if not cleaned.lower().startswith("i ") else f"{cleaned}!"
+        core = re.sub(r",?\s*please$", "", cleaned, flags=re.IGNORECASE).strip() or cleaned
+        if core.lower().startswith("i "):
+            recast = f"{core}, please!"
+        else:
+            item = core[0].lower() + core[1:] if len(core) > 1 and core[0].isupper() else core
+            recast = f"I want {item}, please!"
         return RoleplayTurnResponse(
             reply_en=f"Yay! {recast} Here you go, yummy and sweet!",
             recast_sentence_en=recast,
@@ -160,7 +169,7 @@ def _build_offline_recast(scenario: RoleplayScenario, child_utterance: str) -> R
             next_prompt_en="Do you want one more fruit for your family?",
         )
     if scenario.id == "park_friends":
-        recast = cleaned if cleaned.lower().startswith("let") else f"Let's {cleaned} together!"
+        recast = f"{cleaned}!" if low.startswith("let") else f"Let's {cleaned} together!"
         return RoleplayTurnResponse(
             reply_en=f"Woohoo! {recast} One, two, three, go!",
             recast_sentence_en=recast,
@@ -168,14 +177,14 @@ def _build_offline_recast(scenario: RoleplayScenario, child_utterance: str) -> R
             next_prompt_en="What else can we play in the sunny park?",
         )
     if scenario.id == "animal_parade":
-        recast = cleaned if cleaned.lower().startswith("i see") else f"I see {cleaned}!"
+        recast = f"{cleaned}!" if low.startswith("i see") else f"I see {cleaned}!"
         return RoleplayTurnResponse(
             reply_en=f"Quack, quack! Yes, {recast} Say hello!",
             recast_sentence_en=recast,
             praise_zh="小眼睛真亮！你用完整英文介绍了池塘小伙伴！",
             next_prompt_en="Look over there! Who else is by the pond?",
         )
-    recast = cleaned if cleaned.lower().startswith("i like") else f"I like {cleaned}!"
+    recast = f"{cleaned}!" if low.startswith("i like") else f"I like {cleaned}!"
     return RoleplayTurnResponse(
         reply_en=f"Ta-da! {recast} What a bright magic color!",
         recast_sentence_en=recast,
@@ -217,8 +226,12 @@ def evaluate_roleplay_turn(
     if llm_res is None:
         return fallback
     return RoleplayTurnResponse(
-        reply_en=llm_res.reply_en.strip() or fallback.reply_en,
-        recast_sentence_en=llm_res.recast_sentence_en.strip() or fallback.recast_sentence_en,
-        praise_zh=llm_res.praise_zh.strip() or fallback.praise_zh,
-        next_prompt_en=llm_res.next_prompt_en.strip() or fallback.next_prompt_en,
+        reply_en=sanitize_tutor_hint(llm_res.reply_en, set(), 3, fallback.reply_en),
+        recast_sentence_en=sanitize_tutor_hint(
+            llm_res.recast_sentence_en, set(), 3, fallback.recast_sentence_en
+        ),
+        praise_zh=sanitize_tutor_hint(llm_res.praise_zh, set(), 3, fallback.praise_zh),
+        next_prompt_en=sanitize_tutor_hint(
+            llm_res.next_prompt_en, set(), 3, fallback.next_prompt_en
+        ),
     )

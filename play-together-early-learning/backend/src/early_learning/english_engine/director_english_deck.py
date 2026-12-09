@@ -6,7 +6,7 @@ import random
 import uuid
 
 from early_learning.english_engine.director_cards import DirectorCard
-from early_learning.english_engine.generator import select_i_plus_one_words
+from early_learning.english_engine.vocabulary import select_i_plus_one_words
 
 # Each tuple: (category_tag, skill_id, title_zh, spoken_en, parent_script_zh, props_zh, icon_key, mins)
 _LIVING_ROOM_ENGLISH_DECK: tuple[tuple[str, str, str, str, str, str, str, int], ...] = (

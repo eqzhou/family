@@ -1,5 +1,12 @@
 import { ArrowLeft, Music, Sparkles, Star, Volume2 } from "lucide-react";
-import { type ReactElement, useCallback, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import {
+  buildListenRound,
+  type ListenRound,
+  type PictureItem,
+  RHYTHM_CHANTS,
+  type RhythmChant,
+} from "../data/toddlerEnglishData";
 import { apiClient } from "../services/apiClient";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../speech/soundEffects";
@@ -12,127 +19,46 @@ interface Props {
   onBack: () => void;
 }
 
-interface PictureItem {
-  id: string;
-  word: string;
-  iconKey: string;
-  cueEn: string;
-}
-
-const TODDLER_PICTURES: PictureItem[] = [
-  { id: "duck", word: "duck", iconKey: "duck", cueEn: "Quack, quack! Where is the yellow duck? Tap the duck!" },
-  { id: "cat", word: "cat", iconKey: "cat", cueEn: "Meow, meow! Can you find the cute cat? Tap the cat!" },
-  { id: "dog", word: "dog", iconKey: "dog", cueEn: "Woof, woof! Point to the happy dog! Dog!" },
-  { id: "frog", word: "frog", iconKey: "frog", cueEn: "Ribbit, ribbit! Where is the green frog? Tap the frog!" },
-  { id: "bear", word: "bear", iconKey: "bear", cueEn: "Grrr! Look for the big brown bear! Bear!" },
-  { id: "rabbit", word: "rabbit", iconKey: "rabbit", cueEn: "Hop, hop! Find the cute pink rabbit! Rabbit!" },
-  { id: "apple", word: "apple", iconKey: "apple", cueEn: "Yummy! Where is the red apple? Tap the apple!" },
-  { id: "banana", word: "banana", iconKey: "banana", cueEn: "Yummy! Can you touch the yellow banana? Banana!" },
-  { id: "car", word: "car", iconKey: "car", cueEn: "Vroom, vroom! Find the little blue car! Car!" },
-  { id: "bus", word: "bus", iconKey: "bus", cueEn: "Beep, beep! Tap the big yellow bus! Bus!" },
-  { id: "sun", word: "sun", iconKey: "sun", cueEn: "Look up! Where is the bright warm sun? Sun!" },
-  { id: "star", word: "star", iconKey: "star", cueEn: "Twinkle, twinkle! Tap the shiny yellow star! Star!" },
-];
-
-interface RhythmChant {
-  id: string;
-  titleZh: string;
-  iconKey: string;
-  bg: string;
-  chantEn: string;
-  actionTipZh: string;
-}
-
-const RHYTHM_CHANTS: RhythmChant[] = [
-  {
-    id: "chant_frog",
-    titleZh: "青蛙跳一跳",
-    iconKey: "frog",
-    bg: "#EBF7F0",
-    chantEn: "Green frog, green frog, jump, jump, jump! One, two, three, jump up high!",
-    actionTipZh: "和弟弟一起蹲下学青蛙高高跳 3 次！",
-  },
-  {
-    id: "chant_duck",
-    titleZh: "小黄鸭游泳",
-    iconKey: "duck",
-    bg: "#FEFCE8",
-    chantEn: "Yellow duck, yellow duck, quack, quack, quack! Swim, swim, swim in the sunny pond!",
-    actionTipZh: "挥舞小手臂学小黄鸭划水，一起喊 Quack Quack！",
-  },
-  {
-    id: "chant_clap",
-    titleZh: "拍手转个圈",
-    iconKey: "clap",
-    bg: "#FFF5EE",
-    chantEn: "Clap your hands! Clap, clap, clap! Spin around! Spin, spin, spin! Now STOP!",
-    actionTipZh: "拍拍手、转个圈，听到 STOP 瞬间定住变木头人！",
-  },
-  {
-    id: "chant_bear",
-    titleZh: "大熊咚咚走",
-    iconKey: "bear",
-    bg: "#FFF8EB",
-    chantEn: "Big brown bear, stomp, stomp, stomp! Sleepy bear, shhh, go to sleep!",
-    actionTipZh: "重重踏步学大熊走路，听到 sleep 立刻假装闭眼睡觉！",
-  },
-  {
-    id: "chant_bus",
-    titleZh: "小巴士嘀嘀",
-    iconKey: "bus",
-    bg: "#EFF6FF",
-    chantEn: "Yellow bus, beep, beep, beep! Wheels go round and round, all through the town!",
-    actionTipZh: "双手在胸前转圈当车轮，大喊 Beep Beep 按喇叭！",
-  },
-  {
-    id: "chant_star",
-    titleZh: "闪闪小星星",
-    iconKey: "star",
-    bg: "#F5F3FF",
-    chantEn: "Twinkle, twinkle, little star! Open and shut your hands! Goodnight, sweet star!",
-    actionTipZh: "张开再握紧小手一闪一闪，超适合睡前哄睡！",
-  },
-];
-
-interface ListenRound {
-  target: PictureItem;
-  choices: PictureItem[];
-}
-
-function buildListenRound(): ListenRound {
-  const pool = [...TODDLER_PICTURES].sort(() => Math.random() - 0.5);
-  const target = pool[0] ?? TODDLER_PICTURES[0];
-  const choices = pool.slice(0, 3).sort(() => Math.random() - 0.5);
-  return { target, choices };
-}
-
 export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
   const [tab, setTab] = useState<"listen" | "chants">("listen");
   const [round, setRound] = useState<ListenRound>(() => buildListenRound());
   const [solved, setSolved] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [wrongId, setWrongId] = useState<string | null>(null);
+  const [shakeSeq, setShakeSeq] = useState(0);
   const [activeChantId, setActiveChantId] = useState<string | null>(null);
   const [stars, setStars] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
+  const mountedRef = useRef(true);
+  const scoredChantsRef = useRef<Set<string>>(new Set());
 
-  const startNextListen = useCallback(() => {
-    const next = buildListenRound();
-    setRound(next);
-    setSolved(false);
-    setWrongId(null);
-    void speakText(next.target.cueEn, "en-US");
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopSpeaking();
+    };
   }, []);
 
   useEffect(() => {
-    stopSpeaking();
     if (tab === "listen") {
-      startNextListen();
+      setActiveChantId(null);
+      void speakText(round.target.cueEn, "en-US");
     }
-    return () => stopSpeaking();
-  }, [tab, startNextListen]);
+  }, [tab, round]);
+
+  const startNextListen = () => {
+    const next = buildListenRound(round.target.id);
+    setRound(next);
+    setSolved(false);
+    setAttempts(0);
+    setWrongId(null);
+  };
 
   const handleTapPicture = (pic: PictureItem) => {
     if (solved) return;
+    const nextAttempt = attempts + 1;
+    setAttempts(nextAttempt);
     if (pic.id === round.target.id) {
       playSuccessChime();
       setSolved(true);
@@ -143,25 +69,40 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
       apiClient.recordEnglishLabPracticeSafe(child.id, {
         skillId: "toddler_en_listen",
         correct: true,
+        attemptNumber: nextAttempt,
         detailNote: pic.word,
       });
     } else {
       playGentleNudge();
       setWrongId(pic.id);
+      setShakeSeq((n) => n + 1);
       void speakText(`That is ${pic.word}! ${round.target.cueEn}`, "en-US");
+      apiClient.recordEnglishLabPracticeSafe(child.id, {
+        skillId: "toddler_en_listen",
+        correct: false,
+        attemptNumber: nextAttempt,
+        detailNote: `miss:${round.target.word}_picked_${pic.word}`,
+      });
     }
   };
 
   const handlePlayChant = (ch: RhythmChant) => {
     playTapPop();
     setActiveChantId(ch.id);
-    setStars((s) => s + 1);
-    setBurstKey((k) => k + 1);
-    void speakText(ch.chantEn, "en-US");
-    apiClient.recordEnglishLabPracticeSafe(child.id, {
-      skillId: "toddler_en_chant",
-      correct: true,
-      detailNote: ch.id,
+    if (!scoredChantsRef.current.has(ch.id)) {
+      scoredChantsRef.current.add(ch.id);
+      setStars((s) => s + 1);
+      setBurstKey((k) => k + 1);
+      apiClient.recordEnglishLabPracticeSafe(child.id, {
+        skillId: "toddler_en_chant",
+        correct: true,
+        detailNote: ch.id,
+      });
+    }
+    void speakText(ch.chantEn, "en-US").then((completed) => {
+      if (completed && mountedRef.current) {
+        setActiveChantId((curr) => (curr === ch.id ? null : curr));
+      }
     });
   };
 
@@ -202,31 +143,37 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
-            setTab("listen");
+            if (tab !== "listen") {
+              stopSpeaking();
+              setTab("listen");
+            }
           }}
-          className={`tactile-btn flex items-center justify-center gap-2.5 rounded-2xl py-3 text-base font-extrabold ${
+          className={`tactile-btn flex items-center justify-center gap-2 rounded-2xl px-2.5 py-3 text-sm font-extrabold sm:px-4 sm:text-base ${
             tab === "listen"
               ? "border-[#2B241E] bg-[#F6D58E] shadow-sm"
               : "border-[#2B241E]/18 bg-[#FFFDF8]"
           }`}
         >
-          <TokenIllustration iconKey="duck" size={34} />
-          纯图听音寻宝（零字母）
+          <TokenIllustration iconKey="duck" size={32} />
+          <span className="truncate">纯图听音寻宝</span>
         </button>
         <button
           type="button"
           onClick={() => {
             playTapPop();
-            setTab("chants");
+            if (tab !== "chants") {
+              stopSpeaking();
+              setTab("chants");
+            }
           }}
-          className={`tactile-btn flex items-center justify-center gap-2.5 rounded-2xl py-3 text-base font-extrabold ${
+          className={`tactile-btn flex items-center justify-center gap-2 rounded-2xl px-2.5 py-3 text-sm font-extrabold sm:px-4 sm:text-base ${
             tab === "chants"
               ? "border-[#2B241E] bg-[#F6D58E] shadow-sm"
               : "border-[#2B241E]/18 bg-[#FFFDF8]"
           }`}
         >
-          <Music className="h-5 w-5 text-[#D96B43]" />
-          韵律拍手小歌谣（6 首）
+          <Music className="h-5 w-5 shrink-0 text-[#D96B43]" />
+          <span className="truncate">韵律拍手歌谣（6 首）</span>
         </button>
       </nav>
 
@@ -242,13 +189,14 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
 
           {/* Giant zero-text picture cards for 3.5yo */}
           <div className="grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
-            {round.choices.map((pic) => {
+            {round.choices.map((pic, picIdx) => {
               const isRight = solved && pic.id === round.target.id;
               const isWrong = wrongId === pic.id;
               return (
                 <button
-                  key={pic.id}
+                  key={isWrong ? `${pic.id}-err-${shakeSeq}` : pic.id}
                   type="button"
+                  aria-label={`图片选项 ${picIdx + 1}`}
                   disabled={solved}
                   onClick={() => handleTapPicture(pic)}
                   className={`flex h-48 flex-col items-center justify-center gap-2 rounded-3xl border-2 p-5 transition active:scale-95 ${
@@ -307,7 +255,7 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
                   “{ch.chantEn}”
                 </p>
                 <p className="rounded-xl bg-white/80 px-3 py-1.5 text-xs font-bold text-[#68594B]">
-                  🕺 亲子动作：{ch.actionTipZh}
+                  亲子动作：{ch.actionTipZh}
                 </p>
               </button>
             );

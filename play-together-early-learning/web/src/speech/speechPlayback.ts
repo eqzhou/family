@@ -1,0 +1,231 @@
+/**
+ * Low-level audio playback and TTS fetch helpers used by speechBridge.
+ * Isolates DOM Audio / Web Speech / fetch AbortController I/O from queue scheduling.
+ */
+
+export type SpeechLang = "zh-CN" | "en-US";
+
+const MAX_CACHE_ENTRIES = 200;
+
+let activeAudio: HTMLAudioElement | null = null;
+let activeAudioUrl: string | null = null;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+let activePlaybackFinish: (() => void) | null = null;
+let activeFetchAbort: AbortController | null = null;
+const audioBlobCache = new Map<string, Blob>();
+
+export function hasActivePlayback(): boolean {
+  return Boolean(activeAudio || activeFetchAbort || activeUtterance);
+}
+
+export function cleanupActivePlayback(): void {
+  if (activeFetchAbort) {
+    activeFetchAbort.abort();
+    activeFetchAbort = null;
+  }
+  if (activeAudio) {
+    activeAudio.onended = null;
+    activeAudio.onerror = null;
+    activeAudio.onabort = null;
+    activeAudio.onloadedmetadata = null;
+    try {
+      activeAudio.pause();
+      activeAudio.removeAttribute("src");
+      activeAudio.load();
+    } catch {
+      // Ignore cleanup errors on detached media element
+    }
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl);
+    activeAudioUrl = null;
+  }
+  activeUtterance = null;
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore Web Speech cancellation errors
+    }
+  }
+  if (activePlaybackFinish) {
+    const done = activePlaybackFinish;
+    activePlaybackFinish = null;
+    done();
+  }
+}
+
+export function speakWithBrowserFallback(
+  text: string,
+  lang: SpeechLang,
+  isCurrentEpoch: () => boolean,
+  notifySpeaking: (speaking: boolean) => void,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (
+      !isCurrentEpoch() ||
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window)
+    ) {
+      resolve(false);
+      return;
+    }
+
+    let settled = false;
+    let safetyTimer: number | null = null;
+    const finish = (completed: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+      if (activePlaybackFinish === interruptFinish) {
+        activePlaybackFinish = null;
+      }
+      activeUtterance = null;
+      resolve(completed && isCurrentEpoch());
+    };
+    const interruptFinish = () => finish(false);
+    activePlaybackFinish = interruptFinish;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang;
+      utter.rate = lang === "en-US" ? 0.84 : 0.92;
+      utter.pitch = 1.06;
+      utter.onend = () => finish(true);
+      utter.onerror = () => finish(false);
+      activeUtterance = utter;
+      safetyTimer = window.setTimeout(() => {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancel error on timeout
+        }
+        finish(false);
+      }, Math.max(5500, text.length * 360));
+      notifySpeaking(true);
+      window.speechSynthesis.speak(utter);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+export function playAudioBlob(
+  blob: Blob,
+  textLength: number,
+  isCurrentEpoch: () => boolean,
+  notifySpeaking: (speaking: boolean) => void,
+): Promise<boolean> {
+  if (!isCurrentEpoch()) return Promise.resolve(false);
+  cleanupActivePlayback();
+  if (!isCurrentEpoch()) return Promise.resolve(false);
+
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audio.preload = "auto";
+    activeAudio = audio;
+    activeAudioUrl = url;
+
+    let settled = false;
+    let safetyTimer: number | null = null;
+    const armTimer = (ms: number) => {
+      if (safetyTimer !== null) window.clearTimeout(safetyTimer);
+      safetyTimer = window.setTimeout(() => finish(false), ms);
+    };
+    const finish = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (safetyTimer !== null) {
+        window.clearTimeout(safetyTimer);
+        safetyTimer = null;
+      }
+      if (activeAudio === audio) {
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onabort = null;
+        audio.onloadedmetadata = null;
+        try {
+          audio.pause();
+        } catch {
+          // Ignore pause errors
+        }
+        activeAudio = null;
+      }
+      if (activeAudioUrl === url) {
+        URL.revokeObjectURL(url);
+        activeAudioUrl = null;
+      }
+      if (activePlaybackFinish === stopResolve) {
+        activePlaybackFinish = null;
+      }
+      resolve(ok);
+    };
+    const stopResolve = () => finish(true);
+    activePlaybackFinish = stopResolve;
+
+    audio.onloadedmetadata = () => {
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        armTimer(Math.max(4500, Math.ceil(audio.duration * 1000) + 4500));
+      }
+    };
+    audio.onended = () => finish(true);
+    audio.onerror = () => finish(false);
+    audio.onabort = () => finish(!isCurrentEpoch());
+    armTimer(Math.max(12000, textLength * 320 + 6000));
+    notifySpeaking(true);
+
+    audio.play().catch(() => {
+      finish(!isCurrentEpoch());
+    });
+  });
+}
+
+export async function fetchTtsBlob(
+  text: string,
+  lang: SpeechLang,
+  isCurrentEpoch: () => boolean,
+): Promise<Blob | null> {
+  const cacheKey = `${lang}|${text}`;
+  const cached = audioBlobCache.get(cacheKey);
+  if (cached) {
+    audioBlobCache.delete(cacheKey);
+    audioBlobCache.set(cacheKey, cached);
+    return cached;
+  }
+
+  const controller = new AbortController();
+  activeFetchAbort = controller;
+  try {
+    const res = await fetch("/api/speech/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        text,
+        voice: lang === "en-US" ? "coral" : "nova",
+        speed: lang === "en-US" ? 0.86 : 0.94,
+      }),
+    });
+    if (!isCurrentEpoch() || res.status !== 200) return null;
+    const blob = await res.blob();
+    if (!isCurrentEpoch() || blob.size === 0) return null;
+    if (audioBlobCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = audioBlobCache.keys().next().value;
+      if (oldestKey) audioBlobCache.delete(oldestKey);
+    }
+    audioBlobCache.set(cacheKey, blob);
+    return blob;
+  } catch {
+    return null;
+  } finally {
+    if (activeFetchAbort === controller) {
+      activeFetchAbort = null;
+    }
+  }
+}

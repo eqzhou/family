@@ -8,12 +8,12 @@ from early_learning.agents.storybook_studio import (
     generate_illustrated_storybook,
     repaint_storybook_page,
 )
-from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
-from early_learning.math_engine.generator import build_problem
-from early_learning.orchestrator.printable_and_stickers import (
+from early_learning.artwork import (
     DrawingCreationError,
     remove_owned_drawing_file,
 )
+from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
+from early_learning.math_engine.generator import build_problem
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import LearningAttempt
@@ -24,10 +24,10 @@ from qinzi_hub.repository.storybook_store import StorybookRepository
 
 class CreateStorybookReq(BaseModel):
     child_id: str
-    protagonist: str = "two yellow ducklings"
-    setting: str = "by a sunny pond"
-    theme: str = "快乐分享"
-    custom_idea: str = ""
+    protagonist: str = Field(default="", max_length=160)
+    setting: str = Field(default="", max_length=160)
+    theme: str = Field(default="", max_length=120)
+    custom_idea: str = Field(default="", max_length=2000)
     wait_for_images: bool = False
 
 
@@ -63,6 +63,10 @@ def build_content_router(
 
     @router.get("/api/vocab/{child_id}")
     def get_child_vocab_wall(child_id: str):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         mastery_map = {m.skill_id: m for m in repo.list_mastery(child_id, domain="english")}
         items = []
         for w in CORE_VOCAB:
@@ -78,26 +82,22 @@ def build_content_router(
                     "phonics_sound": w.phonics_sound,
                     "cvc_letters": list(w.cvc_letters) if w.cvc_letters else [],
                     "mastery_level": rec.level if rec else 0,
-                    "practiced_count": rec.total_attempts if rec else 0,
+                    "practiced_count": rec.total_attempts + rec.listen_count if rec else 0,
                 }
             )
         return {"words": items}
 
     @router.post("/api/vocab/{child_id}/practice")
     def record_vocab_practice(child_id: str, req: PracticeWordReq):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         word_id = req.word_id.strip().lower()
         if word_id not in VOCAB_BY_ID:
             raise HTTPException(status_code=404, detail="未知单词")
-        updated = repo.record_attempt(
-            LearningAttempt(
-                child_id=child_id,
-                domain="english",
-                skill_id=word_id,
-                correct=True,
-                attempt_number=1,
-            )
-        )
-        return {"mastery": updated}
+        updated = repo.record_word_listen(child_id, word_id)
+        return {"mastery": updated, "practiced_count": updated.listen_count + updated.total_attempts}
 
     @router.post("/api/storybooks/generate")
     def create_storybook(req: CreateStorybookReq):
@@ -115,6 +115,8 @@ def build_content_router(
                 drawings_dir=drawings_dir,
                 background_render=not req.wait_for_images,
             )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except DrawingCreationError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         except KeyError as exc:
@@ -122,6 +124,10 @@ def build_content_router(
 
     @router.get("/api/storybooks/{child_id}")
     def list_storybooks(child_id: str):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         return book_store.list_books(child_id)
 
     @router.get("/api/storybooks/{child_id}/{book_id}")
@@ -142,6 +148,8 @@ def build_content_router(
                 page_number=page_number,
                 drawings_dir=drawings_dir,
             )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         except DrawingCreationError as exc:
             raise HTTPException(status_code=502, detail=str(exc)) from exc
         except KeyError as exc:
@@ -149,8 +157,7 @@ def build_content_router(
 
     @router.delete("/api/storybooks/{child_id}/{book_id}")
     def delete_storybook(child_id: str, book_id: str):
-        existing = book_store.get_book(child_id, book_id)
-        book_store.delete_book(child_id, book_id)
+        existing = book_store.delete_book(child_id, book_id)
         if existing is not None:
             for pg in existing.pages:
                 remove_owned_drawing_file(drawings_dir, pg.image_url)

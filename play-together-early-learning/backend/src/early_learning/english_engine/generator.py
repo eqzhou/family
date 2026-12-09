@@ -6,32 +6,25 @@ import random
 import uuid
 from typing import Literal
 
-from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID, VocabWord
+from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
+from early_learning.english_engine.director_cards import DirectorCard, build_director_cards
 from early_learning.english_engine.phonics_data import (
     build_contextual_listen_sentence,
     build_cvc_phonics_spoken,
 )
+from early_learning.english_engine.vocabulary import (
+    VocabCardDTO,
+    WordSelection,
+    select_i_plus_one_words,
+    to_vocab_dto,
+)
 from pydantic import BaseModel, Field
 
-
-class VocabCardDTO(BaseModel):
-    """Child-facing picture-sound card (zero Chinese text shown to child!)."""
-
-    id: str
-    word: str
-    category: str
-    icon_key: str
-    color_hex: str
-    phonics_sound: str
-    cvc_letters: list[str] = Field(default_factory=list)
-
-
-class WordSelection(BaseModel):
-    """Result of i+1 selection (~80% known review + ~20% new target words)."""
-
-    target_words: list[VocabCardDTO]
-    review_word_ids: list[str]
-    new_word_ids: list[str]
+__all__ = [
+    "DirectorCard", "EnglishActivity", "StoryPageDTO", "VocabCardDTO", "WordSelection",
+    "build_default_story_pages", "build_director_cards", "build_english_activity",
+    "select_i_plus_one_words", "to_vocab_dto",
+]
 
 
 class StoryPageDTO(BaseModel):
@@ -58,63 +51,13 @@ class EnglishActivity(BaseModel):
     magic_slots: dict[str, list[VocabCardDTO]] = Field(default_factory=dict)
 
 
-def to_vocab_dto(w: VocabWord) -> VocabCardDTO:
-    return VocabCardDTO(
-        id=w.id,
-        word=w.word,
-        category=w.category,
-        icon_key=w.icon_key,
-        color_hex=w.color_hex,
-        phonics_sound=w.phonics_sound,
-        cvc_letters=list(w.cvc_letters) if w.cvc_letters else [],
-    )
-
-
-def select_i_plus_one_words(
-    known_word_ids: set[str],
-    stage: str = "E0",
-    count: int = 5,
-    seed: int | None = None,
-) -> WordSelection:
-    """Select ~80% known review words + ~20% new words, handling 0-word cold start safely."""
-    rng = random.Random(seed)
-    safe_count = max(3, count)
-    allowed_stages = {"E0"}
-    if stage in ("E1", "E2", "E3"):
-        allowed_stages.add("E1")
-    if stage in ("E2", "E3"):
-        allowed_stages.add("E2")
-
-    stage_pool = [w for w in CORE_VOCAB if w.stage in allowed_stages]
-    known_pool = [VOCAB_BY_ID[wid] for wid in sorted(known_word_ids) if wid in VOCAB_BY_ID]
-    unseen_pool = [w for w in stage_pool if w.id not in known_word_ids]
-    if not unseen_pool:
-        unseen_pool = [w for w in CORE_VOCAB if w.id not in known_word_ids]
-
-    desired_new = 1 if len(known_pool) >= safe_count - 1 else max(1, safe_count - len(known_pool))
-    desired_review = safe_count - desired_new
-
-    chosen_review = rng.sample(known_pool, min(desired_review, len(known_pool)))
-    remaining_needed = safe_count - len(chosen_review)
-    if seed is None and len(unseen_pool) > remaining_needed:
-        chosen_new = rng.sample(unseen_pool[: min(12, len(unseen_pool))], remaining_needed)
-    else:
-        chosen_new = unseen_pool[:remaining_needed]
-
-    combined = chosen_review + chosen_new
-    return WordSelection(
-        target_words=[to_vocab_dto(w) for w in combined],
-        review_word_ids=[w.id for w in chosen_review],
-        new_word_ids=[w.id for w in chosen_new],
-    )
-
-
 def build_default_story_pages(words: WordSelection) -> list[StoryPageDTO]:
     """Deterministic 4-page i+1 micro picture-book fallback when offline."""
     pool = words.target_words
+    edible_ids = {"apple", "banana", "milk", "egg"}
     animal = next((w for w in pool if w.category == "animal"), to_vocab_dto(VOCAB_BY_ID["rabbit"]))
     color = next((w for w in pool if w.category == "color"), to_vocab_dto(VOCAB_BY_ID["red"]))
-    food = next((w for w in pool if w.category == "food"), to_vocab_dto(VOCAB_BY_ID["apple"]))
+    food = next((w for w in pool if w.id in edible_ids), to_vocab_dto(VOCAB_BY_ID["apple"]))
     action = next((w for w in pool if w.category == "action"), to_vocab_dto(VOCAB_BY_ID["jump"]))
 
     return [
@@ -127,7 +70,9 @@ def build_default_story_pages(words: WordSelection) -> list[StoryPageDTO]:
         ),
         StoryPageDTO(
             page_number=2,
-            english_text=f"I see a {color.word} {food.word}.",
+            english_text=f"I see {color.word} {food.word}!"
+            if food.word == "milk"
+            else f"I see a {color.word} {food.word}.",
             highlight_word=color.word,
             icon_key=food.icon_key,
             accent_color=color.color_hex,
@@ -217,10 +162,3 @@ def build_english_activity(
         answer_word_id=focus_card.id,
         options=options,
     )
-
-
-# Re-export DirectorCard & build_director_cards for clean backwards compatibility
-from early_learning.english_engine.director_cards import (  # noqa: E402, F401
-    DirectorCard,
-    build_director_cards,
-)

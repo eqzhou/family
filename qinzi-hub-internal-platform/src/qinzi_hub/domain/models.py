@@ -36,6 +36,7 @@ class MasteryRecord(BaseModel):
     level: int = Field(default=0, ge=0, le=3)
     streak: int = 0
     wrong_streak: int = 0
+    listen_count: int = 0
     total_attempts: int = 0
     correct_attempts: int = 0
     needs_review: bool = False
@@ -95,6 +96,7 @@ class IllustratedStoryPage(BaseModel):
     english_text: str
     chinese_caption: str
     highlight_words: list[str] = Field(default_factory=list)
+    scene_illustration_en: str = ""
     image_url: str | None = None
 
 
@@ -109,6 +111,10 @@ class IllustratedStorybook(BaseModel):
     theme: str
     status: Literal["illustrating", "ready", "partial"] = "ready"
     split_reason_zh: str = ""
+    character_bible_en: str = ""
+    setting_en: str = ""
+    art_style_en: str = ""
+    story_idea_zh: str = ""
     pages: list[IllustratedStoryPage]
     model_used: str = ""
     created_at: str

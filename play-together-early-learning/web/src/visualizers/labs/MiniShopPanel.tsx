@@ -188,7 +188,7 @@ export function MiniShopPanel({
           <button
             key={coin.value}
             type="button"
-            disabled={solved}
+            disabled={solved || trayCoins.length >= 16}
             onClick={() => handleAddCoin(coin.value)}
             className={`border-2 border-[#2B241E] px-6 py-3 text-base font-extrabold shadow-sm transition hover:scale-105 active:scale-95 disabled:opacity-45 ${coin.style}`}
           >

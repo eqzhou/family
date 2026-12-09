@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import json
 import sqlite3
 from datetime import date, datetime
@@ -38,6 +39,7 @@ class LearnerRepository(Protocol):
         english_stage: str | None = None,
     ) -> ChildProfile: ...
     def list_mastery(self, child_id: str, domain: str | None = None) -> list[MasteryRecord]: ...
+    def record_word_listen(self, child_id: str, word_id: str) -> MasteryRecord: ...
     def record_attempt(self, attempt: LearningAttempt) -> MasteryRecord: ...
     def get_session_stats(self, child_id: str, on_date: date | None = None) -> SessionStats: ...
     def add_elapsed_seconds(
@@ -51,8 +53,8 @@ class LearnerRepository(Protocol):
     ) -> bool: ...
     def save_sticker(self, sticker: EarnedSticker) -> None: ...
     def list_stickers(self, child_id: str) -> list[EarnedSticker]: ...
-    def delete_sticker(self, child_id: str, sticker_id: str) -> None: ...
-    def save_report(self, report: ParentReport) -> None: ...
+    def delete_sticker(self, child_id: str, sticker_id: str) -> EarnedSticker | None: ...
+    def save_report(self, report: ParentReport, *, complete_mission: bool = False) -> None: ...
     def get_latest_report(self, child_id: str) -> ParentReport | None: ...
 
 
@@ -106,40 +108,29 @@ class SQLiteLearnerRepository:
         math_stage: str | None = None,
         english_stage: str | None = None,
     ) -> ChildProfile:
-        current = self.get_child(child_id)
-        updated = current.model_copy(
-            update={
-                "display_name": display_name or current.display_name,
-                "mode": mode or current.mode,
-                "interests": interests if interests is not None else current.interests,
-                "daily_limit_seconds": (
-                    daily_limit_seconds
-                    if daily_limit_seconds is not None
-                    else current.daily_limit_seconds
-                ),
-                "math_stage": math_stage or current.math_stage,
-                "english_stage": english_stage or current.english_stage,
-            }
-        )
         with self._connect() as conn:
-            conn.execute(
+            row = conn.execute(
                 """
                 UPDATE children
-                SET display_name = ?, mode = ?, interests_json = ?,
-                    daily_limit_seconds = ?, math_stage = ?, english_stage = ?
-                WHERE id = ?
+                SET display_name = COALESCE(?, display_name), mode = COALESCE(?, mode),
+                    interests_json = COALESCE(?, interests_json),
+                    daily_limit_seconds = COALESCE(?, daily_limit_seconds),
+                    math_stage = COALESCE(?, math_stage), english_stage = COALESCE(?, english_stage)
+                WHERE id = ? RETURNING *
                 """,
                 (
-                    updated.display_name,
-                    updated.mode,
-                    json.dumps(updated.interests, ensure_ascii=False),
-                    updated.daily_limit_seconds,
-                    updated.math_stage,
-                    updated.english_stage,
+                    (display_name or "").strip() or None,
+                    mode,
+                    json.dumps(interests, ensure_ascii=False) if interests is not None else None,
+                    daily_limit_seconds,
+                    math_stage,
+                    english_stage,
                     child_id,
                 ),
-            )
-        return updated
+            ).fetchone()
+            if row is None:
+                raise KeyError(f"Unknown child_id: {child_id}")
+            return self._row_to_child(row)
 
     def list_mastery(self, child_id: str, domain: str | None = None) -> list[MasteryRecord]:
         with self._connect() as conn:
@@ -152,9 +143,22 @@ class SQLiteLearnerRepository:
                 MasteryRecord(**{**dict(r), "needs_review": bool(r["needs_review"])}) for r in rows
             ]
 
+    def record_word_listen(self, child_id: str, word_id: str) -> MasteryRecord:
+        with self._connect() as conn:
+            row = conn.execute(
+                """INSERT INTO mastery (child_id, domain, skill_id, listen_count, last_practiced)
+                   VALUES (?, 'english', ?, 1, ?)
+                   ON CONFLICT (child_id, domain, skill_id) DO UPDATE SET
+                       listen_count = listen_count + 1, last_practiced = excluded.last_practiced
+                   RETURNING *""",
+                (child_id, word_id, datetime.now().isoformat(timespec="seconds")),
+            ).fetchone()
+            return MasteryRecord(**dict(row))
+
     def record_attempt(self, attempt: LearningAttempt) -> MasteryRecord:
         now_iso = datetime.now().isoformat(timespec="seconds")
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
                 "SELECT * FROM mastery WHERE child_id = ? AND domain = ? AND skill_id = ?",
                 (attempt.child_id, attempt.domain, attempt.skill_id),
@@ -174,8 +178,6 @@ class SQLiteLearnerRepository:
                     if streak >= 3 and level < 3:
                         level += 1
                         streak = 0
-                else:
-                    streak = max(1, streak)
             else:
                 streak = 0
                 wrong_streak += 1
@@ -183,7 +185,7 @@ class SQLiteLearnerRepository:
                     needs_review = True
                     level = max(0, level - 1)
 
-            conn.execute(
+            saved = conn.execute(
                 """
                 INSERT INTO mastery
                 (child_id, domain, skill_id, level, streak, wrong_streak,
@@ -194,6 +196,7 @@ class SQLiteLearnerRepository:
                     wrong_streak = excluded.wrong_streak, total_attempts = excluded.total_attempts,
                     correct_attempts = excluded.correct_attempts,
                     needs_review = excluded.needs_review, last_practiced = excluded.last_practiced
+                RETURNING *
                 """,
                 (
                     attempt.child_id,
@@ -207,19 +210,8 @@ class SQLiteLearnerRepository:
                     int(needs_review),
                     now_iso,
                 ),
-            )
-            return MasteryRecord(
-                child_id=attempt.child_id,
-                domain=attempt.domain,
-                skill_id=attempt.skill_id,
-                level=level,
-                streak=streak,
-                wrong_streak=wrong_streak,
-                total_attempts=total,
-                correct_attempts=correct_cnt,
-                needs_review=needs_review,
-                last_practiced=now_iso,
-            )
+            ).fetchone()
+            return MasteryRecord(**dict(saved))
 
     def get_session_stats(self, child_id: str, on_date: date | None = None) -> SessionStats:
         target = (on_date or date.today()).isoformat()
@@ -275,10 +267,9 @@ class SQLiteLearnerRepository:
     ) -> bool:
         target = (on_date or date.today()).isoformat()
         with self._connect() as conn:
-            saved_pin = conn.execute(
-                "SELECT value FROM settings WHERE key = 'parent_pin'"
-            ).fetchone()["value"]
-            if pin.strip() != saved_pin:
+            pin_row = conn.execute("SELECT value FROM settings WHERE key = 'parent_pin'").fetchone()
+            saved_pin = str(pin_row["value"]) if pin_row is not None else ""
+            if not saved_pin or not hmac.compare_digest(pin.strip().encode(), saved_pin.encode()):
                 return False
             conn.execute(
                 """
@@ -322,14 +313,15 @@ class SQLiteLearnerRepository:
             ).fetchall()
             return [EarnedSticker(**dict(r)) for r in rows]
 
-    def delete_sticker(self, child_id: str, sticker_id: str) -> None:
+    def delete_sticker(self, child_id: str, sticker_id: str) -> EarnedSticker | None:
         with self._connect() as conn:
-            conn.execute(
-                "DELETE FROM stickers WHERE child_id = ? AND id = ?",
+            row = conn.execute(
+                "DELETE FROM stickers WHERE child_id = ? AND id = ? RETURNING *",
                 (child_id, sticker_id),
-            )
+            ).fetchone()
+            return EarnedSticker(**dict(row)) if row else None
 
-    def save_report(self, report: ParentReport) -> None:
+    def save_report(self, report: ParentReport, *, complete_mission: bool = False) -> None:
         with self._connect() as conn:
             conn.execute(
                 """
@@ -338,6 +330,14 @@ class SQLiteLearnerRepository:
                 """,
                 (report.child_id, report.report_date, report.model_dump_json()),
             )
+
+            if complete_mission:
+                conn.execute(
+                    """INSERT INTO daily_sessions (child_id, session_date, completed_missions)
+                       VALUES (?, ?, 1) ON CONFLICT(child_id, session_date) DO UPDATE
+                       SET completed_missions = completed_missions + 1""",
+                    (report.child_id, report.report_date),
+                )
 
     def get_latest_report(self, child_id: str) -> ParentReport | None:
         with self._connect() as conn:

@@ -216,16 +216,16 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-          {allFound && whole < 10 ? (
+          {allFound ? (
             <button
               type="button"
               onClick={() => {
                 playTapPop();
-                handleSelectWhole(whole + 1);
+                handleSelectWhole(whole < 10 ? whole + 1 : 4);
               }}
               className="animate-pop inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-8 py-3 text-base font-extrabold text-white shadow-sm transition hover:scale-105"
             >
-              🎉 集齐啦！挑战数字 {whole + 1} →
+              {whole < 10 ? `🎉 集齐啦！挑战数字 ${whole + 1} →` : "🏆 4–10 全部集齐！再玩一轮数字 4 →"}
             </button>
           ) : (
             <button

@@ -27,10 +27,14 @@ PHONICS_LETTER_SOUND_TTS: dict[str, str] = {
     "u": "uh",
     "v": "vvv",
     "w": "wuh",
-    "x": "ks",
+    "x": "cks",
     "y": "yuh",
     "z": "zzz",
 }
+
+_EDIBLE_WORDS = frozenset({"apple", "banana", "milk", "egg", "strawberry"})
+_UNCOUNTABLE_WORDS = frozenset({"milk"})
+_PLURAL_BODY_WORDS = frozenset({"hands"})
 
 # Natural spoken English chunks by word category so kids hear whole-sentence comprehensible input
 SENTENCE_CHUNKS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
@@ -43,8 +47,12 @@ SENTENCE_CHUNKS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
         "Let's paint with {word}! Find {word}!",
     ),
     "food": (
-        "Mmm, yummy! I want a {word}, please! Tap the {word}!",
-        "Look on the table! Can you find the {word}?",
+        "Mmm, yummy! I want {article_word}, please! Tap the {word}!",
+        "Look on the table! Can you find the yummy {word}?",
+    ),
+    "object": (
+        "Look around! I see {article_word}! Can you tap the {word}?",
+        "Where is the {word}? Point to the {word}!",
     ),
     "number": (
         "Let's count together! Can you find number {word}?",
@@ -56,9 +64,17 @@ SENTENCE_CHUNKS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
     ),
     "body_family": (
         "Wiggle and touch your {word}! Find {word}!",
-        "Where are your {word}? Tap {word}!",
+        "Where {be_verb} your {word}? Tap {word}!",
     ),
 }
+
+
+def _with_indefinite_article(word: str) -> str:
+    lowered = word.strip().lower()
+    if lowered in _UNCOUNTABLE_WORDS:
+        return f"some {word}"
+    article = "an" if lowered[:1] in {"a", "e", "i", "o", "u"} else "a"
+    return f"{article} {word}"
 
 
 def build_cvc_phonics_spoken(letters: tuple[str, str, str], whole_word: str) -> str:
@@ -69,8 +85,15 @@ def build_cvc_phonics_spoken(letters: tuple[str, str, str], whole_word: str) -> 
 
 def build_contextual_listen_sentence(word: str, category: str, variant_idx: int = 0) -> str:
     """Wrap a target vocabulary word inside natural comprehensible-input English sentences."""
+    lowered = word.strip().lower()
+    effective_cat = "object" if category == "food" and lowered not in _EDIBLE_WORDS else category
     templates = SENTENCE_CHUNKS_BY_CATEGORY.get(
-        category, ("Listen! Can you find {word}? {word}!",)
+        effective_cat, ("Listen! Can you find {word}? {word}!",)
     )
     tpl = templates[variant_idx % len(templates)]
-    return tpl.format(word=word)
+    be_verb = "are" if lowered in _PLURAL_BODY_WORDS else "is"
+    return tpl.format(
+        word=word,
+        article_word=_with_indefinite_article(word),
+        be_verb=be_verb,
+    )

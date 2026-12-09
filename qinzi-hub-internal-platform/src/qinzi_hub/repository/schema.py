@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS mastery (
     correct_attempts INTEGER NOT NULL DEFAULT 0,
     needs_review INTEGER NOT NULL DEFAULT 0,
     last_practiced TEXT,
+    listen_count INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (child_id, domain, skill_id)
 );
 CREATE TABLE IF NOT EXISTS daily_sessions (
@@ -72,6 +73,10 @@ CREATE TABLE IF NOT EXISTS storybooks (
 def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> None:
     """Create tables and seed default sister (6yo) and brother (3.5yo) profiles if empty."""
     conn.executescript(SCHEMA_SQL)
+    conn.execute("BEGIN IMMEDIATE")
+    mastery_cols = {row[1] for row in conn.execute("PRAGMA table_info(mastery)")}
+    if "listen_count" not in mastery_cols:
+        conn.execute("ALTER TABLE mastery ADD COLUMN listen_count INTEGER NOT NULL DEFAULT 0")
     cols = {row[1] for row in conn.execute("PRAGMA table_info(stickers)").fetchall()}
     if "sketch_url" not in cols:
         conn.execute("ALTER TABLE stickers ADD COLUMN sketch_url TEXT")

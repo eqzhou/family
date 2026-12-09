@@ -15,7 +15,7 @@ class VocabWord:
 
     id: str
     word: str
-    category: Literal["color", "number", "animal", "food", "body_family", "action"]
+    category: Literal["color", "number", "animal", "food", "object", "body_family", "action"]
     stage: EnglishStage
     icon_key: str
     color_hex: str
@@ -140,20 +140,20 @@ CORE_VOCAB: tuple[VocabWord, ...] = (
     VocabWord("milk", "milk", "food", "E0", "milk", "#60A5FA", "/m/ milk", "牛奶"),
     VocabWord("egg", "egg", "food", "E1", "egg", "#FDE047", "/e/ egg", "鸡蛋"),
     VocabWord(
-        "sun", "sun", "food", "E1", "sun", "#F59E0B", "/s/ - /ʌ/ - /n/", "太阳", ("s", "u", "n")
+        "sun", "sun", "object", "E1", "sun", "#F59E0B", "/s/ - /ʌ/ - /n/", "太阳", ("s", "u", "n")
     ),
-    VocabWord("star", "star", "food", "E0", "star", "#FBBF24", "/s/ star", "星星"),
+    VocabWord("star", "star", "object", "E0", "star", "#FBBF24", "/s/ star", "星星"),
     VocabWord(
-        "bus", "bus", "food", "E2", "bus", "#F59E0B", "/b/ - /ʌ/ - /s/", "巴士", ("b", "u", "s")
-    ),
-    VocabWord(
-        "cup", "cup", "food", "E2", "cup", "#38BDF8", "/k/ - /ʌ/ - /p/", "杯子", ("c", "u", "p")
+        "bus", "bus", "object", "E2", "bus", "#F59E0B", "/b/ - /ʌ/ - /s/", "巴士", ("b", "u", "s")
     ),
     VocabWord(
-        "hat", "hat", "food", "E2", "hat", "#8B5CF6", "/h/ - /æ/ - /t/", "帽子", ("h", "a", "t")
+        "cup", "cup", "object", "E2", "cup", "#38BDF8", "/k/ - /ʌ/ - /p/", "杯子", ("c", "u", "p")
     ),
     VocabWord(
-        "box", "box", "food", "E2", "box", "#D97706", "/b/ - /ɒ/ - /ks/", "盒子", ("b", "o", "x")
+        "hat", "hat", "object", "E2", "hat", "#8B5CF6", "/h/ - /æ/ - /t/", "帽子", ("h", "a", "t")
+    ),
+    VocabWord(
+        "box", "box", "object", "E2", "box", "#D97706", "/b/ - /ɒ/ - /ks/", "盒子", ("b", "o", "x")
     ),
     # TPR Actions & Body (8)
     VocabWord("jump", "jump", "action", "E0", "jump", "#10B981", "/dʒ/ jump!", "跳一跳"),

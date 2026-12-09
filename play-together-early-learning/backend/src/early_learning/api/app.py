@@ -3,20 +3,32 @@
 from __future__ import annotations
 
 import mimetypes
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
-from early_learning.orchestrator.models import TimeGateLockedError, TrainingTrack
-from early_learning.orchestrator.printable_and_stickers import DrawingCreationError
+from early_learning.api.schemas import (
+    ALLOWED_TTS_VOICES,
+    MAX_STT_UPLOAD_BYTES,
+    HeartbeatReq,
+    LoginReq,
+    MagicCanvasReq,
+    StartSessionReq,
+    SubmitStepReq,
+    TTSReq,
+    UnlockReq,
+    UpdateProfileReq,
+)
+from early_learning.artwork import DrawingCreationError
+from early_learning.orchestrator.models import TimeGateLockedError
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from fastapi import FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
-from qinzi_hub.domain.models import AgeInteractionMode
 from qinzi_hub.gateway.env_slots import load_env_map
 from qinzi_hub.gateway.llm_gateway import LLMGateway, OpenAIAdapter
 from qinzi_hub.gateway.tts_cache import CachedTTSService
@@ -30,58 +42,6 @@ from qinzi_hub.safety.access_gate import (
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
-
-
-class LoginReq(BaseModel):
-    passcode: str
-
-
-class StartSessionReq(BaseModel):
-    child_id: str
-    track: TrainingTrack = "mixed"
-
-
-class SubmitStepReq(BaseModel):
-    step_id: str
-    answer: str
-    attempt_number: int = Field(default=1, ge=1)
-
-
-class HeartbeatReq(BaseModel):
-    child_id: str
-    delta_seconds: int = Field(default=15, ge=1, le=1800)
-
-
-class UnlockReq(BaseModel):
-    child_id: str
-    pin: str
-    bonus_seconds: int = Field(default=300, ge=60, le=1800)
-
-
-class UpdateProfileReq(BaseModel):
-    display_name: str | None = None
-    mode: AgeInteractionMode | None = None
-    interests: list[str] | None = None
-    daily_limit_seconds: int | None = Field(default=None, ge=180, le=3600)
-    math_stage: str | None = None
-    english_stage: str | None = None
-
-
-class MagicCanvasReq(BaseModel):
-    child_id: str
-    number_word: str = "two"
-    color_word: str = "yellow"
-    noun_word: str = "duck"
-    prep_phrase: str = ""
-    custom_idea: str = ""
-    sketch_data_url: str = ""
-
-
-class TTSReq(BaseModel):
-    text: str
-    voice: str = "coral"
-    speed: float = 0.9
-
 
 _PUBLIC_API_PATHS = {"/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/logout"}
 
@@ -116,7 +76,12 @@ def create_app(
         repo=repo, gateway=resolved_gateway, drawings_dir=drawings_dir
     )
 
-    app = FastAPI(title="Family AI Early Learning Hub", version="0.2.0")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        await run_in_threadpool(book_store.recover_interrupted_books)
+        yield
+
+    app = FastAPI(title="Family AI Early Learning Hub", version="0.2.0", lifespan=lifespan)
     app.add_middleware(GZipMiddleware, minimum_size=1024)
     app.add_middleware(
         CORSMiddleware,
@@ -165,9 +130,10 @@ def create_app(
     @app.post("/api/auth/login")
     def auth_login(req: LoginReq, request: Request, response: Response):
         forwarded = request.headers.get("x-forwarded-for", "")
+        hops = [h.strip() for h in forwarded.split(",") if h.strip()]
         client_ip = (
-            forwarded.split(",")[0].strip()
-            if forwarded
+            hops[-1]
+            if hops
             else (request.client.host if request.client else "unknown")
         )
         if access_gate.is_rate_limited(client_ip):
@@ -193,7 +159,8 @@ def create_app(
         return {"authenticated": False}
 
     @app.get("/api/bootstrap")
-    def get_bootstrap():
+    def get_bootstrap(response: Response):
+        response.headers["Cache-Control"] = "private, no-store"
         return orchestrator.get_bootstrap()
 
     @app.post("/api/sessions/start")
@@ -219,9 +186,8 @@ def create_app(
 
     @app.post("/api/sessions/{session_id}/heartbeat")
     def session_heartbeat(session_id: str, req: HeartbeatReq):
-        _ = session_id
         try:
-            return {"time_gate": orchestrator.record_heartbeat(req.child_id, req.delta_seconds)}
+            return {"time_gate": orchestrator.record_heartbeat(session_id, req.child_id, req.delta_seconds)}
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -244,7 +210,10 @@ def create_app(
 
     @app.post("/api/speech/tts")
     def synthesize_speech(req: TTSReq):
-        audio = tts_service.speak(req.text, voice=req.voice, speed=req.speed)
+        voice = req.voice.strip().lower()
+        if voice not in ALLOWED_TTS_VOICES:
+            voice = "coral"
+        audio = tts_service.speak(req.text, voice=voice, speed=req.speed)
         if audio is None:
             return Response(status_code=204)
         return Response(
@@ -258,11 +227,14 @@ def create_app(
         audio: UploadFile = File(...),  # noqa: B008
         language: str | None = Form(default=None),
     ):
-        raw_bytes = await audio.read()
-        if len(raw_bytes) > 10 * 1024 * 1024:
+        raw_bytes = await audio.read(MAX_STT_UPLOAD_BYTES + 1)
+        if len(raw_bytes) > MAX_STT_UPLOAD_BYTES:
             raise HTTPException(status_code=413, detail="语音文件过大（请控制在 10MB 以内）")
-        text = resolved_gateway.transcribe(
-            raw_bytes, filename=audio.filename or "speech.webm", language=language
+        text = await run_in_threadpool(
+            resolved_gateway.transcribe,
+            raw_bytes,
+            filename=audio.filename or "speech.webm",
+            language=language or None,
         )
         return {"text": text or "", "fallback_required": text is None}
 
@@ -297,6 +269,10 @@ def create_app(
 
     @app.get("/api/stickers/{child_id}")
     def list_stickers(child_id: str):
+        try:
+            _ = repo.get_child(child_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
         return orchestrator.list_child_stickers(child_id)
 
     @app.delete("/api/stickers/{child_id}/{sticker_id}")
@@ -334,4 +310,11 @@ def create_app(
     return app
 
 
-app = create_app()
+def __getattr__(name: str):
+    # Keep the original ASGI import target usable without opening the family DB
+    # when a caller only imports the testable application factory.
+    if name == "app":
+        app = create_app()
+        globals()["app"] = app
+        return app
+    raise AttributeError(name)

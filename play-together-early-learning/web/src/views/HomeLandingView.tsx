@@ -1,11 +1,13 @@
 import { BookOpenCheck, Compass, Sparkles, SunMedium, Volume2 } from "lucide-react";
 import type { ReactElement } from "react";
 import type { BootstrapDTO, ChildProfile } from "../types/api";
+import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
   boot: BootstrapDTO | null;
   errorMsg: string;
+  onRetry: () => void;
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
 }
@@ -13,6 +15,7 @@ interface Props {
 export function HomeLandingView({
   boot,
   errorMsg,
+  onRetry,
   onOpenParent,
   onSelectChild,
 }: Props): ReactElement {
@@ -57,15 +60,21 @@ export function HomeLandingView({
         </section>
       </header>
 
-      {errorMsg && (
-        <div className="my-5 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] p-4 font-bold text-[#D96B43]">
-          {errorMsg}
+      {errorMsg && !boot ? (
+        <div className="my-7">
+          <InlineRetryCard message={errorMsg} onRetry={onRetry} retryLabel="重新连接工坊" />
         </div>
-      )}
+      ) : (
+        <>
+          {errorMsg && (
+            <div className="my-5 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] p-4 font-bold text-[#D96B43]">
+              {errorMsg}
+            </div>
+          )}
 
-      <main className="my-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <main className="my-7 grid grid-cols-1 gap-6 sm:grid-cols-2">
         {(boot?.children ?? []).map((child) => {
-          const isToddler = child.id === "brother" || child.age_years <= 4.5;
+          const isToddler = child.age_years <= 4.5;
           const sceneIcon = isToddler ? "hero_brother_scene" : "hero_sister_scene";
           return (
             <button
@@ -89,7 +98,7 @@ export function HomeLandingView({
                       : "bg-[#FCE8B2] text-[#7D520A]"
                   }`}
                 >
-                  {isToddler ? "3.5 岁启蒙乐园" : "6 岁幼小衔接"}
+                  {child.mode === "director" ? "家长实景陪玩" : "自主探索"}
                 </span>
               </div>
 
@@ -113,12 +122,12 @@ export function HomeLandingView({
                   {isToddler ? (
                     <>
                       <Volume2 className="h-4 w-4" />
-                      进入弟弟乐园 →
+                      进入{child.display_name}乐园 →
                     </>
                   ) : (
                     <>
                       <Compass className="h-4 w-4" />
-                      进入姐姐工坊 →
+                      进入{child.display_name}工坊 →
                     </>
                   )}
                 </span>
@@ -127,12 +136,14 @@ export function HomeLandingView({
             </button>
           );
         })}
-      </main>
+          </main>
+        </>
+      )}
 
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2B241E]/10 pt-4 text-xs font-semibold text-[#68594B]">
         <span>数学英语分开专注 · 绘本与 AI 绘画本随时自由畅玩 · 不限时无锁屏</span>
         <span>
-          {boot?.budget.ai_live
+          {boot?.budget?.ai_live
             ? "OpenAI 四槽位智能体与生图引擎在线"
             : "本地确定性引擎就绪"}
         </span>

@@ -32,6 +32,10 @@ NUM_ZH: dict[int, str] = {
 }
 
 
+_EDIBLE_ICONS = frozenset({"strawberry", "apple"})
+_ICON_NOUN_ZH: dict[str, str] = {key: unit[1:] for key, unit in COUNTABLE_ICONS}
+
+
 def spoilers_for_int(val: int) -> list[str]:
     tokens = [str(val)]
     if val in NUM_ZH:
@@ -114,6 +118,9 @@ def build_m0_m1_problem(
         is_aabb = difficulty >= 2
         seq = [a, a, b, b, a] if is_aabb else [a, b, a, b, a]
         ans_icon = a if is_aabb else b
+        ans_name_zh = _ICON_NOUN_ZH.get(ans_icon, ans_icon)
+        shuffled_choices = [a, b, c]
+        rng.shuffle(shuffled_choices)
         return MathProblem(
             problem_id=pid,
             stage="M0",
@@ -122,16 +129,19 @@ def build_m0_m1_problem(
             prompt_zh="规律小火车开来啦！想一想，问号车厢应该坐谁呢？",
             equation_display="规律接龙 ?",
             input_mode="choice",
-            choices=[a, b, c],
+            choices=shuffled_choices,
             expected_answer=ans_icon,
-            forbidden_spoiler_tokens=[ans_icon],
+            forbidden_spoiler_tokens=[ans_icon, ans_name_zh],
             socratic_hints=[
                 "大声把车厢里的图案按顺序念出来，听听节奏是怎么重复的？",
                 "看看前面每几个图案是一组好朋友在排队呢？",
-                f"按照规律排下去，下一个轮到 {ans_icon} 上车啦！",
+                f"按照规律排下去，下一个轮到{ans_name_zh}上车啦！",
             ],
             visual_spec=MathVisualSpec(
-                kind="pattern_train", icon_key=a, sequence_icons=seq, choice_options=[a, b, c]
+                kind="pattern_train",
+                icon_key=a,
+                sequence_icons=seq,
+                choice_options=shuffled_choices,
             ),
         )
 
@@ -143,7 +153,7 @@ def build_m0_m1_problem(
             skill_id=skill_id,
             skill_title_zh=title,
             prompt_zh=f"上面一排满格是 5 个，快看十格阵里一共有几{unit_zh}？",
-            equation_display="5 + ? = 总数",
+            equation_display=f"5 + {n - 5} = ?",
             expected_answer=str(n),
             forbidden_spoiler_tokens=spoilers_for_int(n),
             socratic_hints=[
@@ -189,12 +199,13 @@ def build_m0_m1_problem(
             a = rng.randint(2, 6)
             b = rng.randint(1, 10 - a)
             ans_int = a + b
+            add_verb = "又添了" if icon_key in _EDIBLE_ICONS or icon_key in ("star", "car") else "又来了"
             return MathProblem(
                 problem_id=pid,
                 stage="M1",
                 skill_id=skill_id,
                 skill_title_zh=title,
-                prompt_zh=f"盘子里原来有 {a} {unit_zh}，又跑来了 {b} 个，现在合起来有几个？",
+                prompt_zh=f"原来有 {a} {unit_zh}，{add_verb} {b} 个，现在合起来有几个？",
                 equation_display=f"{a} + {b} = ?",
                 expected_answer=str(ans_int),
                 forbidden_spoiler_tokens=spoilers_for_int(ans_int),
@@ -215,12 +226,13 @@ def build_m0_m1_problem(
         whole = rng.randint(5, 10)
         take = rng.randint(1, whole - 1)
         rem = whole - take
+        take_verb = "吃掉了" if icon_key in _EDIBLE_ICONS else "拿走了"
         return MathProblem(
             problem_id=pid,
             stage="M1",
             skill_id=skill_id,
             skill_title_zh=title,
-            prompt_zh=f"原来有 {whole} {unit_zh}，吃掉了 {take} 个，还剩下几个呀？",
+            prompt_zh=f"原来有 {whole} {unit_zh}，{take_verb} {take} 个，还剩下几个呀？",
             equation_display=f"{whole} - {take} = ?",
             expected_answer=str(rem),
             forbidden_spoiler_tokens=spoilers_for_int(rem),

@@ -1,8 +1,9 @@
-import { ArrowLeft, KeyRound, Printer, RefreshCcw, Utensils } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { ArrowLeft, Printer, RefreshCcw, Utensils } from "lucide-react";
+import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import type { AgeInteractionMode, ParentDashboardDTO } from "../types/api";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
+import { ParentBudgetBanner } from "../visualizers/ParentBudgetBanner";
 import { ParentMasteryPanel } from "../visualizers/ParentMasteryPanel";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
@@ -17,30 +18,34 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
   const [actionError, setActionError] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [newInterest, setNewInterest] = useState<Record<string, string>>({});
+  const reloadSeqRef = useRef(0);
 
-  const reload = () => {
+  const reload = useCallback(async () => {
+    const seq = reloadSeqRef.current + 1;
+    reloadSeqRef.current = seq;
     setLoadError("");
-    apiClient
-      .getParentDashboard()
-      .then((res) => {
-        setDash(res);
-        setActionError("");
-      })
-      .catch((err: unknown) => {
-        setLoadError(err instanceof Error ? err.message : "学情档案加载失败，请重试");
-      });
-  };
-
-  useEffect(() => {
-    reload();
+    try {
+      const res = await apiClient.getParentDashboard();
+      if (reloadSeqRef.current !== seq) return;
+      setDash(res);
+      setActionError("");
+    } catch (err: unknown) {
+      if (reloadSeqRef.current !== seq) return;
+      setLoadError(err instanceof Error ? err.message : "学情档案加载失败，请重试");
+    }
   }, []);
 
+  useEffect(() => {
+    void reload();
+  }, [reload]);
+
   const handleToggleMode = async (childId: string, nextMode: AgeInteractionMode) => {
+    if (savingId === childId) return;
     setSavingId(childId);
     setActionError("");
     try {
       await apiClient.updateChildProfile(childId, { mode: nextMode });
-      reload();
+      await reload();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "模式切换失败，请稍后重试");
     } finally {
@@ -50,14 +55,15 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
 
   const handleStageChange = async (
     childId: string,
-    field: "math_stage" | "english_stage" | "daily_limit_seconds",
-    value: string | number,
+    field: "math_stage" | "english_stage",
+    value: string,
   ) => {
+    if (savingId === childId) return;
     setSavingId(childId);
     setActionError("");
     try {
       await apiClient.updateChildProfile(childId, { [field]: value });
-      reload();
+      await reload();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "阶段保存失败，请稍后重试");
     } finally {
@@ -66,16 +72,25 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
   };
 
   const handleUpdateInterests = async (childId: string, nextList: string[]) => {
+    if (savingId === childId) return;
     setSavingId(childId);
     setActionError("");
     try {
       await apiClient.updateChildProfile(childId, { interests: nextList });
-      reload();
+      await reload();
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "兴趣标签保存失败，请稍后重试");
     } finally {
       setSavingId(null);
     }
+  };
+
+  const handleAddInterest = (childId: string, currentInterests: string[]) => {
+    if (savingId === childId) return;
+    const val = (newInterest[childId] ?? "").trim();
+    if (!val || currentInterests.includes(val)) return;
+    setNewInterest((m) => ({ ...m, [childId]: "" }));
+    void handleUpdateInterests(childId, [...currentInterests, val]);
   };
 
   return (
@@ -93,7 +108,7 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
         </div>
         <button
           type="button"
-          onClick={reload}
+          onClick={() => void reload()}
           className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EAD8] px-3.5 py-2 text-sm font-bold"
         >
           <RefreshCcw className="h-4 w-4" /> 刷新数据
@@ -107,50 +122,12 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
       )}
 
       {loadError ? (
-        <InlineRetryCard message={loadError} onRetry={reload} retryLabel="重新读取档案" />
+        <InlineRetryCard message={loadError} onRetry={() => void reload()} retryLabel="重新读取档案" />
       ) : !dash ? (
         <p className="py-12 text-center font-bold text-[#68594B]">正在读取本地学情档案...</p>
       ) : (
         <>
-          <section className="rounded-3xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div className="flex items-center gap-2.5">
-                <KeyRound className="h-5 w-5 text-[#D96B43]" />
-                <h2 className="text-lg font-extrabold">OpenAI 四槽位服务状态</h2>
-                <span
-                  className={`rounded-full px-3 py-0.5 text-xs font-bold ${
-                    dash.budget.ai_live
-                      ? "bg-[#E6F5EC] text-[#388660]"
-                      : "bg-[#F3EAD8] text-[#68594B]"
-                  }`}
-                >
-                  {dash.budget.ai_live ? "AI 实时引擎在线" : "离线确定性引擎运行中（配置 .env 即激活 AI）"}
-                </span>
-              </div>
-              <div className="text-sm font-bold text-[#2B241E]">
-                今日调用 {dash.budget.call_count} 次 · 约 ${dash.budget.total_cost_usd.toFixed(4)}
-                {dash.budget.budget_limit_usd > 0
-                  ? ` / 上限 $${dash.budget.budget_limit_usd.toFixed(2)}`
-                  : "（已解除上限限制）"}
-              </div>
-            </div>
-            {dash.budget.configured_slots.length > 0 && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {dash.budget.configured_slots.map((sl) => (
-                  <span
-                    key={sl.slot_label}
-                    className={`rounded-lg border px-3 py-1 text-xs font-semibold ${
-                      sl.active
-                        ? "border-[#388660] bg-[#F4FBF7] text-[#2B241E]"
-                        : "border-[#2B241E]/15 bg-[#FAF6EE] text-[#68594B]"
-                    }`}
-                  >
-                    {sl.slot_label}: {sl.masked_key}
-                  </span>
-                ))}
-              </div>
-            )}
-          </section>
+          <ParentBudgetBanner budget={dash.budget} />
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {dash.children.map((child) => {
@@ -200,11 +177,12 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                     <label className="font-bold">
                       数学阶段：
                       <select
+                        disabled={savingId === child.id}
                         value={child.math_stage}
                         onChange={(e) =>
                           void handleStageChange(child.id, "math_stage", e.target.value)
                         }
-                        className="ml-1 rounded-lg border border-[#2B241E]/30 bg-white px-2 py-1 font-semibold"
+                        className="ml-1 rounded-lg border border-[#2B241E]/30 bg-white px-2 py-1 font-semibold disabled:opacity-50"
                       >
                         {["M0", "M1", "M2", "M3"].map((st) => (
                           <option key={st} value={st}>
@@ -216,11 +194,12 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                     <label className="font-bold">
                       英语阶段：
                       <select
+                        disabled={savingId === child.id}
                         value={child.english_stage}
                         onChange={(e) =>
                           void handleStageChange(child.id, "english_stage", e.target.value)
                         }
-                        className="ml-1 rounded-lg border border-[#2B241E]/30 bg-white px-2 py-1 font-semibold"
+                        className="ml-1 rounded-lg border border-[#2B241E]/30 bg-white px-2 py-1 font-semibold disabled:opacity-50"
                       >
                         {["E0", "E1", "E2", "E3"].map((st) => (
                           <option key={st} value={st}>
@@ -237,36 +216,45 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                       <button
                         key={tag}
                         type="button"
+                        disabled={savingId === child.id}
                         onClick={() =>
                           void handleUpdateInterests(
                             child.id,
                             child.interests.filter((t) => t !== tag),
                           )
                         }
-                        className="rounded-full border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-0.5 font-bold hover:bg-[#FFF5EE]"
+                        className="rounded-full border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-0.5 font-bold hover:bg-[#FFF5EE] disabled:opacity-50"
                         title="点击移除"
                       >
                         {tag} ×
                       </button>
                     ))}
-                    <input
-                      type="text"
-                      placeholder="+ 新兴趣回车"
-                      value={newInterest[child.id] ?? ""}
-                      onChange={(e) =>
-                        setNewInterest((m) => ({ ...m, [child.id]: e.target.value }))
-                      }
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          const val = (newInterest[child.id] ?? "").trim();
-                          if (val && !child.interests.includes(val)) {
-                            setNewInterest((m) => ({ ...m, [child.id]: "" }));
-                            void handleUpdateInterests(child.id, [...child.interests, val]);
-                          }
+                    <div className="inline-flex items-center gap-1">
+                      <input
+                        type="text"
+                        disabled={savingId === child.id}
+                        placeholder="+ 新兴趣"
+                        value={newInterest[child.id] ?? ""}
+                        onChange={(e) =>
+                          setNewInterest((m) => ({ ...m, [child.id]: e.target.value }))
                         }
-                      }}
-                      className="w-24 rounded-full border border-[#2B241E]/25 bg-white px-2.5 py-0.5 font-semibold"
-                    />
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            handleAddInterest(child.id, child.interests);
+                          }
+                        }}
+                        className="w-24 rounded-full border border-[#2B241E]/25 bg-white px-2.5 py-0.5 font-semibold disabled:opacity-50"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingId === child.id || !(newInterest[child.id] ?? "").trim()}
+                        onClick={() => handleAddInterest(child.id, child.interests)}
+                        className="rounded-full border border-[#2B241E]/25 bg-[#F6D58E] px-2 py-0.5 font-extrabold text-[#2B241E] disabled:opacity-40"
+                      >
+                        添加
+                      </button>
+                    </div>
                   </div>
 
                   <ParentMasteryPanel masteryList={masteryList} />

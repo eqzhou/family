@@ -1,5 +1,5 @@
 import { Compass, Volume2 } from "lucide-react";
-import { type PointerEvent, type ReactElement, useCallback, useEffect, useState } from "react";
+import { type PointerEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../../services/apiClient";
 import { speakText } from "../../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../../speech/soundEffects";
@@ -9,7 +9,7 @@ interface Props {
   childId: string;
   lineMax: number;
   onStarEarned: () => void;
-  onFeedback: (msg: string) => void;
+  onFeedback: (msg: string, isRetry?: boolean) => void;
 }
 
 function randomEstimateTarget(maxVal: number): number {
@@ -26,31 +26,54 @@ export function NumberLineEstimatePanel({
   const [estGuess, setEstGuess] = useState<number | null>(null);
   const [estRevealed, setEstRevealed] = useState(false);
   const [showMidAnchor, setShowMidAnchor] = useState(true);
+  const draggingPointerRef = useRef<number | null>(null);
+  const onFeedbackRef = useRef(onFeedback);
+  onFeedbackRef.current = onFeedback;
 
-  const loadEstimate = useCallback(
-    (maxV: number) => {
-      const t = randomEstimateTarget(maxV);
-      setEstTarget(t);
-      setEstGuess(null);
-      setEstRevealed(false);
-      onFeedback("");
-      void speakText(
-        `小青蛙要跳到数字 ${t}，点一点绳子猜猜 ${t} 大概藏在哪里呀？`,
-        "zh-CN",
-      );
-    },
-    [onFeedback],
-  );
+  const loadEstimate = useCallback((maxV: number) => {
+    const t = randomEstimateTarget(maxV);
+    setEstTarget(t);
+    setEstGuess(null);
+    setEstRevealed(false);
+    draggingPointerRef.current = null;
+    onFeedbackRef.current("", false);
+    void speakText(
+      `小青蛙要跳到数字 ${t}，点一点绳子猜猜 ${t} 大概藏在哪里呀？`,
+      "zh-CN",
+    );
+  }, []);
 
   useEffect(() => {
     loadEstimate(lineMax);
   }, [lineMax, loadEstimate]);
 
-  const handleRopePointer = (e: PointerEvent<HTMLDivElement>) => {
+  const updateGuessFromPointer = (e: PointerEvent<HTMLDivElement>) => {
     if (estRevealed) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     setEstGuess(Math.round(ratio * lineMax * 10) / 10);
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (estRevealed) return;
+    draggingPointerRef.current = e.pointerId;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events without active pointer
+    }
+    updateGuessFromPointer(e);
+  };
+
+  const handlePointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (draggingPointerRef.current !== e.pointerId) return;
+    updateGuessFromPointer(e);
+  };
+
+  const handlePointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    if (draggingPointerRef.current === e.pointerId) {
+      draggingPointerRef.current = null;
+    }
   };
 
   const handleRevealEstimate = () => {
@@ -65,7 +88,7 @@ export function NumberLineEstimatePanel({
         : err <= okThreshold
           ? `很接近啦！真正的 ${estTarget} 在绿旗位置，记住它离 ${lineMax / 2} 和 ${lineMax} 的距离哦！`
           : `看看刻度就知道啦！${estTarget} 在绿旗位置，它离 ${estTarget <= lineMax / 2 ? "0" : lineMax} 更近哦！`;
-    onFeedback(msg);
+    onFeedbackRef.current(msg, err > okThreshold);
     if (err <= okThreshold) {
       playSuccessChime();
       onStarEarned();
@@ -109,15 +132,15 @@ export function NumberLineEstimatePanel({
 
       <div className="w-full max-w-xl px-4 pb-6 pt-12">
         <div
-          onPointerDown={handleRopePointer}
-          onPointerMove={(e) => {
-            if (e.buttons === 1) handleRopePointer(e);
-          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
           className="relative flex h-12 cursor-pointer touch-none items-center"
         >
           <div className="h-3 w-full rounded-full border-2 border-[#2B241E] bg-[#FAF6EE]" />
 
-          {showMidAnchor && (
+          {showMidAnchor && !(estRevealed && estTarget === lineMax / 2) && (
             <div className="pointer-events-none absolute left-1/2 top-8 -translate-x-1/2 text-center">
               <div className="mx-auto h-3 w-0.5 bg-[#2B241E]/40" />
               <span className="text-xs font-bold text-[#68594B]">中点 {lineMax / 2}</span>

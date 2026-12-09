@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
+import threading
 import uuid
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from early_learning.agents.tutor_agents import (
@@ -12,10 +14,12 @@ from early_learning.agents.tutor_agents import (
     ParentCopilotAgent,
     PlannerAgent,
 )
+from early_learning.artwork import remove_owned_drawing_file
 from early_learning.math_engine.generator import grade_math
 from early_learning.orchestrator.models import (
     BootstrapDTO,
     MissionSession,
+    MissionStep,
     ParentDashboardDTO,
     PrintableWorksheetDTO,
     StepSubmissionResult,
@@ -24,7 +28,6 @@ from early_learning.orchestrator.models import (
 from early_learning.orchestrator.printable_and_stickers import (
     create_printable_worksheet,
     mint_magic_sticker,
-    remove_owned_drawing_file,
 )
 from early_learning.orchestrator.track_builder import build_steps_for_track
 from qinzi_hub.domain.models import (
@@ -37,6 +40,15 @@ from qinzi_hub.domain.models import (
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.safety.guardrails import evaluate_time_gate
+
+
+@dataclass
+class _ActiveMission:
+    session: MissionSession
+    words: list[str]
+    struggles: list[str] = field(default_factory=list)
+    attempts: dict[str, dict[tuple[int, str], StepSubmissionResult]] = field(default_factory=dict)
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class LearningSessionOrchestrator:
@@ -55,16 +67,13 @@ class LearningSessionOrchestrator:
         self._math_coach = MathCoachAgent(gateway)
         self._english_buddy = EnglishBuddyAgent(gateway)
         self._parent_copilot = ParentCopilotAgent(gateway)
-        self._sessions: dict[str, MissionSession] = {}
-        self._session_struggles: dict[str, list[str]] = {}
-        self._session_words: dict[str, list[str]] = {}
+        self._sessions: dict[str, _ActiveMission] = {}
+        self._session_lock = threading.Lock()
 
     def _evict_stale_sessions(self, max_sessions: int = 64) -> None:
         while len(self._sessions) >= max_sessions:
             oldest_id = next(iter(self._sessions))
             self._sessions.pop(oldest_id, None)
-            self._session_struggles.pop(oldest_id, None)
-            self._session_words.pop(oldest_id, None)
 
     def _gate_for(self, child: ChildProfile) -> TimeGateState:
         stats = self._repo.get_session_stats(child.id)
@@ -113,23 +122,55 @@ class LearningSessionOrchestrator:
             steps=steps,
             time_gate=gate,
         )
-        self._evict_stale_sessions()
-        self._sessions[session_id] = session
-        self._session_struggles[session_id] = []
-        self._session_words[session_id] = practiced_words
+        with self._session_lock:
+            self._evict_stale_sessions()
+            self._sessions[session_id] = _ActiveMission(session, practiced_words)
         return session
 
     def submit_step(
         self, session_id: str, step_id: str, answer: str, attempt_number: int = 1
     ) -> StepSubmissionResult:
-        session = self._sessions.get(session_id)
-        if session is None:
+        with self._session_lock:
+            active = self._sessions.get(session_id)
+        if active is None:
             raise KeyError(f"Unknown session_id: {session_id}")
-        child = self._repo.get_child(session.child_id)
-        step = next((s for s in session.steps if s.step_id == step_id), None)
-        if step is None:
-            raise KeyError(f"Unknown step_id: {step_id}")
+        with active.lock:
+            session = active.session
+            step = next((s for s in session.steps if s.step_id == step_id), None)
+            if step is None:
+                raise KeyError(f"Unknown step_id: {step_id}")
+            attempts = active.attempts.setdefault(step_id, {})
+            key = (attempt_number, answer.strip())
+            result = attempts.get(key)
+            if result is None:
+                if step.completed:
+                    result = next(reversed(attempts.values()))
+                else:
+                    result = self._grade_step(active, step, answer, len(attempts) + 1)
+                    attempts[key] = result
+            if result.session_completed and result.parent_report is None:
+                practiced_math = [
+                    s.math_problem.skill_id for s in session.steps if s.math_problem is not None
+                ] + [
+                    s.director_card.skill_id
+                    for s in session.steps
+                    if s.director_card is not None and s.director_card.domain == "math"
+                ]
+                report = self._parent_copilot.generate_report(
+                    child=self._repo.get_child(session.child_id),
+                    practiced_skills=practiced_math,
+                    struggled_skills=active.struggles,
+                    english_words=active.words,
+                )
+                self._repo.save_report(report, complete_mission=True)
+                result.parent_report = report
+            return result
 
+    def _grade_step(
+        self, active: _ActiveMission, step: MissionStep, answer: str, attempt_number: int
+    ) -> StepSubmissionResult:
+        session = active.session
+        child = self._repo.get_child(session.child_id)
         correct = False
         feedback_zh = ""
         replay_en = ""
@@ -144,8 +185,8 @@ class LearningSessionOrchestrator:
             if correct:
                 feedback_zh = f"太棒啦！{outcome.default_hint_zh}"
             else:
-                if skill_id not in self._session_struggles[session_id]:
-                    self._session_struggles[session_id].append(skill_id)
+                if skill_id not in active.struggles:
+                    active.struggles.append(skill_id)
                 feedback_zh = self._math_coach.generate_socratic_hint(
                     prob, answer, attempt_number, child
                 )
@@ -155,13 +196,14 @@ class LearningSessionOrchestrator:
             correct = str(answer).strip() == str(buggy.buggy_step_index)
             feedback_zh = (
                 buggy.explain_fix_zh
-                if correct
+                if correct or attempt_number >= 3
                 else "再仔细看看每一步的算式哦！波波在哪一步算错啦？"
             )
         elif step.kind == "english" and step.english_activity is not None:
             act = step.english_activity
             domain, skill_id = "english", act.answer_word_id
             if act.kind in ("micro_story", "magic_canvas"):
+                skill_id = act.kind
                 correct = True
                 feedback_zh = "有声小绘本共读完成！耳朵和嘴巴都越来越灵啦 🌟"
                 replay_en = "Great job!"
@@ -172,6 +214,8 @@ class LearningSessionOrchestrator:
                     re.search(rf"\b{re.escape(target_word)}\b", norm)
                 )
                 replay_en = act.answer_word_id
+                if act.kind == "cvc_blend":
+                    skill_id = "cvc_word_family"
                 feedback_zh = (
                     f"Bingo! Awesome {act.answer_word_id}!"
                     if correct
@@ -180,11 +224,11 @@ class LearningSessionOrchestrator:
         elif step.kind == "director_card" and step.director_card is not None:
             card = step.director_card
             domain, skill_id = card.domain, card.skill_id
-            correct = answer.strip().lower() != "retry"
+            correct = answer.strip().lower() == "done"
             feedback_zh = (
-                "已记录弟弟完成实景互动！快给弟弟一个大大的拥抱吧 🤗"
+                f"已记录{child.display_name}完成实景互动！一起击个掌吧！"
                 if correct
-                else "没关系，3.5岁重在开心体验，明天换个玩具再玩一次！"
+                else "没关系，明天换个玩具再试一次！"
             )
 
         mastery = self._repo.record_attempt(
@@ -200,20 +244,6 @@ class LearningSessionOrchestrator:
             step.completed = True
 
         all_done = all(s.completed for s in session.steps)
-        report = None
-        if all_done:
-            self._repo.increment_completed_missions(child.id)
-            practiced_math = [
-                s.math_problem.skill_id for s in session.steps if s.math_problem is not None
-            ]
-            report = self._parent_copilot.generate_report(
-                child=child,
-                practiced_skills=practiced_math,
-                struggled_skills=self._session_struggles.get(session_id, []),
-                english_words=self._session_words.get(session_id, []),
-            )
-            self._repo.save_report(report)
-
         return StepSubmissionResult(
             correct=correct,
             step_completed=step.completed,
@@ -221,11 +251,13 @@ class LearningSessionOrchestrator:
             coach_feedback_zh=feedback_zh,
             spoken_english_replay=replay_en,
             updated_mastery=mastery,
-            parent_report=report,
         )
 
-    def record_heartbeat(self, child_id: str, delta_seconds: int) -> TimeGateState:
-        _ = self._repo.get_child(child_id)
+    def record_heartbeat(self, session_id: str, child_id: str, delta_seconds: int) -> TimeGateState:
+        with self._session_lock:
+            active = self._sessions.get(session_id)
+            if active is None or active.session.child_id != child_id:
+                raise KeyError("未找到该孩子的学习会话")
         stats = self._repo.add_elapsed_seconds(child_id, delta_seconds)
         return evaluate_time_gate(
             elapsed_seconds=stats.elapsed_seconds,
@@ -284,10 +316,7 @@ class LearningSessionOrchestrator:
         )
 
     def delete_child_sticker(self, child_id: str, sticker_id: str) -> None:
-        existing = next(
-            (s for s in self._repo.list_stickers(child_id) if s.id == sticker_id), None
-        )
-        self._repo.delete_sticker(child_id, sticker_id)
+        existing = self._repo.delete_sticker(child_id, sticker_id)
         if existing is not None:
             remove_owned_drawing_file(self._drawings_dir, existing.image_url)
             remove_owned_drawing_file(self._drawings_dir, existing.sketch_url)

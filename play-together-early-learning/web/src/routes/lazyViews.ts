@@ -59,11 +59,11 @@ export const PrintableWorksheetView = lazy(() =>
 );
 
 export function prefetchHubAndTopStudios(inHub: boolean): void {
-  void loadHubChunk();
+  void loadHubChunk().catch(() => undefined);
   if (inHub) {
-    void loadNumberSenseChunk();
-    void loadPhonicsChunk();
-    void loadToddlerChunk();
-    void loadToddlerEnglishChunk();
+    void loadNumberSenseChunk().catch(() => undefined);
+    void loadPhonicsChunk().catch(() => undefined);
+    void loadToddlerChunk().catch(() => undefined);
+    void loadToddlerEnglishChunk().catch(() => undefined);
   }
 }

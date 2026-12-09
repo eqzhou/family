@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import uuid
 
-from early_learning.curriculum.catalog import MATH_SKILL_TITLES_ZH
+from early_learning.curriculum.catalog import MATH_SKILL_TITLES_ZH, MATH_SKILLS_BY_STAGE
 from early_learning.math_engine.m0_m1 import spoilers_for_int
 from early_learning.math_engine.models import (
     BuggyRobotProblem,
@@ -142,22 +142,26 @@ def build_m2_m3_problem(
         eaten = rng.randint(2, 5)
         remain = rng.randint(3, 6)
         original = eaten + remain
+        edible = icon_key in {"strawberry", "apple"}
+        action_verb = "吃掉了" if edible else "送走了"
+        container = "盘子里" if edible else "盒子里"
+        before_phrase = "没吃之前" if edible else "没送走之前"
         return MathProblem(
             problem_id=pid,
             stage="M3",
             skill_id="reverse_story",
             skill_title_zh=MATH_SKILL_TITLES_ZH["reverse_story"],
             prompt_zh=(
-                f"逆向小侦探：刚刚吃掉了 {eaten} {unit_zh}，盘子里还剩下 {remain} 个，"
-                "想一想，没吃之前盘子里【原来】一共有几个？"
+                f"逆向小侦探：刚刚{action_verb} {eaten} {unit_zh}，{container}还剩下 {remain} 个，"
+                f"想一想，{before_phrase}{container}【原来】一共有几个？"
             ),
             equation_display=f"? - {eaten} = {remain}",
             expected_answer=str(original),
             forbidden_spoiler_tokens=spoilers_for_int(original),
             socratic_hints=[
-                "别被‘吃掉了’骗住啦！没吃之前数量肯定比剩下的更多，要把吃掉的和剩下的合起来看！",
-                f"看着十格阵，把吃掉的 {eaten} 个和剩下的 {remain} 个合在一起数数看！",
-                f"吃掉的 {eaten} 个加剩下的 {remain} 个，原来一共有 {original} 个！",
+                f"别被‘{action_verb}’骗住啦！{before_phrase}数量肯定比剩下的更多，要把{action_verb[:-1]}的和剩下的合起来看！",
+                f"看着十格阵，把{action_verb[:-1]}的 {eaten} 个和剩下的 {remain} 个合在一起数数看！",
+                f"{action_verb[:-1]}的 {eaten} 个加剩下的 {remain} 个，原来一共有 {original} 个！",
             ],
             visual_spec=MathVisualSpec(
                 kind="ten_frame",
@@ -199,6 +203,9 @@ def build_m2_m3_problem(
             ),
         )
 
+    if skill_id != "word_problem_1step":
+        raise ValueError(f"Unknown math skill: {skill_id}")
+
     start_n = rng.randint(6, 9)
     delta_n = rng.randint(3, 6)
     ans_int = start_n + delta_n
@@ -233,80 +240,43 @@ def create_buggy_robot_case(
 ) -> BuggyRobotProblem:
     """Create a Stage M0/M2 adaptive AI-literacy error-spotting challenge."""
     rng = random.Random(seed)
-    if skill_id in ("count_1_5", "subitize_5", "compare_amount", "pattern_ab", "count_6_10"):
-        a = rng.randint(2, 4)
-        b = rng.randint(2, 4)
-        true_ans = a + b
-        wrong_ans = a + b + 1
-        steps = [
-            BuggyStep(
-                step_index=0,
-                text_zh=f"第一步：波波先摆出了 {a} 颗小星星",
-                math_expr=f"左边有 {a} 颗",
-            ),
-            BuggyStep(
-                step_index=1,
-                text_zh=f"第二步：波波接着数右边 {b} 颗时，把同一颗星星重复数了两次！",
-                math_expr=f"右边数成了 {b + 1} 颗（?）",
-            ),
-            BuggyStep(
-                step_index=2, text_zh="第三步：波波写下了总数", math_expr=f"{a} + {b} = {wrong_ans}"
-            ),
+    error_step = rng.randrange(3)
+    if skill_id in (*MATH_SKILLS_BY_STAGE["M0"], *MATH_SKILLS_BY_STAGE["M1"]):
+        a, b = rng.randint(2, 4), rng.randint(2, 4)
+        left = a + int(error_step == 0)
+        right = b + int(error_step == 1)
+        wrong_answer = left + right + int(error_step == 2)
+        notes = [
+            ("先记下左边的星星", f"左边有 {left} 颗"),
+            ("再记下右边的星星", f"右边有 {right} 颗"),
+            ("把两边的星星合起来", f"{left} + {right} = {wrong_answer}"),
         ]
-        return BuggyRobotProblem(
-            problem_id=f"buggy-{uuid.uuid4().hex[:8]}",
-            skill_id=skill_id,
-            intro_voice_zh=(
-                f"迷糊机器人波波算 {a} + {b} 竟然得出了 {wrong_ans}！"
-                "小老师，机器有时候也会数错哦，快帮它点出哪一步出错啦？"
-            ),
-            question_expr=f"{a} + {b} = ?",
-            steps=steps,
-            buggy_step_index=1,
-            robot_wrong_answer=str(wrong_ans),
-            true_answer=str(true_ans),
-            explain_fix_zh=(
-                f"好眼力！点数要‘手口一致、不重不漏’，右边只有 {b} 颗，"
-                f"{a} 加 {b} 真正答案是 {true_ans} 哦！"
-            ),
-        )
+        intro = f"左边有 {a} 颗星星，右边有 {b} 颗。"
+        fix = f"左边应记 {a} 颗，右边应记 {b} 颗，合起来是 {a + b} 颗。"
+    else:
+        a = rng.choice([7, 8, 9])
+        need = 10 - a
+        b = rng.randint(need + 2, 7)
+        moved = need + int(error_step == 0)
+        remaining = b - moved + int(error_step == 1)
+        wrong_answer = 10 + remaining + int(error_step == 2)
+        notes = [
+            ("从右边搬几颗给左边凑十", f"{a} + {moved} = 10"),
+            ("记下右边剩下多少", f"{b} − {moved} = {remaining}"),
+            ("把十和剩下的数合起来", f"10 + {remaining} = {wrong_answer}"),
+        ]
+        intro = f"波波想用凑十法计算 {a} 加 {b}。"
+        fix = f"应搬 {need} 颗来凑十，右边剩 {b - need} 颗，合起来是 {a + b} 颗。"
 
-    a = rng.choice([7, 8, 9])
-    need = 10 - a
-    b = rng.randint(need + 2, 7)
-    true_ans = a + b
-    wrong_ans = 10 + b
-    steps = [
-        BuggyStep(
-            step_index=0,
-            text_zh=f"第一步：先看 {a} 还差 {need} 就能凑满 10",
-            math_expr=f"{a} + {need} = 10",
-        ),
-        BuggyStep(
-            step_index=1,
-            text_zh=f"第二步：从 {b} 借走 {need} 后，波波以为 {b} 还是原来的 {b} 没变少！",
-            math_expr=f"剩下的还是 {b}（?）",
-        ),
-        BuggyStep(
-            step_index=2,
-            text_zh="第三步：把 10 和剩下的数加起来",
-            math_expr=f"10 + {b} = {wrong_ans}",
-        ),
-    ]
     return BuggyRobotProblem(
         problem_id=f"buggy-{uuid.uuid4().hex[:8]}",
         skill_id=skill_id,
-        intro_voice_zh=(
-            f"哎呀！迷糊机器人波波算 {a} + {b} 算出了 {wrong_ans}！"
-            "小侦探，AI 也会犯糊涂哦，快帮它点出哪一步开始出错了？"
-        ),
+        intro_voice_zh=f"{intro}波波算成了 {wrong_answer}，从哪一步开始出错了呢？",
         question_expr=f"{a} + {b} = ?",
-        steps=steps,
-        buggy_step_index=1,
-        robot_wrong_answer=str(wrong_ans),
-        true_answer=str(true_ans),
-        explain_fix_zh=(
-            f"抓得太准啦！从 {b} 里面借走 {need} 个去凑 10 后，"
-            f"只剩下 {b - need} 个啦，所以真正答案是 10 + {b - need} = {true_ans}！"
-        ),
+        steps=[BuggyStep(step_index=i, text_zh=f"第{i + 1}步：{label}", math_expr=expr)
+               for i, (label, expr) in enumerate(notes)],
+        buggy_step_index=error_step,
+        robot_wrong_answer=str(wrong_answer),
+        true_answer=str(a + b),
+        explain_fix_zh=f"第{error_step + 1}步开始算错了。{fix}",
     )

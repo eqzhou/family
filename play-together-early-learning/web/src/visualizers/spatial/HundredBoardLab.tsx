@@ -17,12 +17,36 @@ interface Props {
 
 type BoardMode = "skip" | "mystery";
 
+function pickInteriorHundredCell(exclude?: number): number {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    // Rows 1..8 (11..90) and cols 2..9 (units digit 2..9) guarantee true same-row left/right & up/down neighbors
+    const row = Math.floor(Math.random() * 8) + 1;
+    const col = Math.floor(Math.random() * 8) + 2;
+    const n = row * 10 + col;
+    if (n !== exclude) return n;
+  }
+  return 45;
+}
+
+function buildMysteryChoices(target: number): number[] {
+  const shownCross = new Set([target - 10, target - 1, target + 1, target + 10]);
+  const swapped = (target % 10) * 10 + Math.floor(target / 10);
+  const candidates = [target - 9, target + 9, target - 11, target + 11, target - 2, target + 2, swapped]
+    .filter((v) => v >= 1 && v <= 100 && v !== target && !shownCross.has(v));
+  const uniqueDistractors = Array.from(new Set(candidates))
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 3);
+  return [target, ...uniqueDistractors].sort((a, b) => a - b);
+}
+
 export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement {
   const [mode, setMode] = useState<BoardMode>("skip");
   const [skipStep, setSkipStep] = useState<2 | 5 | 10>(10);
   const [litNumbers, setLitNumbers] = useState<number[]>([]);
-  const [mysteryTarget, setMysteryTarget] = useState<number>(25);
+  const [mysteryTarget, setMysteryTarget] = useState<number>(() => pickInteriorHundredCell());
+  const [mysteryChoices, setMysteryChoices] = useState<number[]>(() => buildMysteryChoices(45));
   const [mysterySolved, setMysterySolved] = useState<boolean>(false);
+  const [feedbackTone, setFeedbackTone] = useState<"ok" | "retry">("ok");
   const [feedback, setFeedback] = useState<string>(
     "点一点百数表上发光的数字，跟着节奏一起跳着数，看看会出现什么神奇条纹！",
   );
@@ -31,10 +55,12 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
   const nextExpected = (litNumbers.length + 1) * skipStep;
   const skipDone = litNumbers.length > 0 && litNumbers[litNumbers.length - 1] >= maxTarget;
 
-  const startMystery = useCallback(() => {
-    const n = Math.floor(Math.random() * 78) + 12; // 12..89 so all 4 neighbors exist cleanly
+  const startMystery = useCallback((prevTarget?: number) => {
+    const n = pickInteriorHundredCell(prevTarget);
     setMysteryTarget(n);
+    setMysteryChoices(buildMysteryChoices(n));
     setMysterySolved(false);
+    setFeedbackTone("ok");
     const msg = "百数表里藏起了一个神秘数字！看看它上下左右的邻居，猜猜问号里藏着几？";
     setFeedback(msg);
     void speakText(msg, "zh-CN");
@@ -45,6 +71,7 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
       startMystery();
     } else {
       setLitNumbers([]);
+      setFeedbackTone("ok");
       const msg = `我们来 ${skipStep} 个 ${skipStep} 个跳着数！先点亮数字 ${skipStep} 吧！`;
       setFeedback(msg);
       void speakText(msg, "zh-CN");
@@ -57,6 +84,7 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
     if (num === nextExpected) {
       const updated = [...litNumbers, num];
       setLitNumbers(updated);
+      setFeedbackTone("ok");
       playMarimbaStep(updated.length - 1);
       if (num >= maxTarget) {
         playFanfare();
@@ -75,24 +103,17 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
       }
     } else {
       playGentleNudge();
+      setFeedbackTone("retry");
       setFeedback(`这次是 ${skipStep} 个一跳哦！找找发光提示的数字 ${nextExpected} 在哪里？`);
     }
   };
-
-  const mysteryChoices = Array.from(
-    new Set([
-      mysteryTarget,
-      Math.max(1, mysteryTarget - 1),
-      Math.min(100, mysteryTarget + 10),
-      Math.max(1, mysteryTarget - 10),
-    ]),
-  ).sort((a, b) => a - b);
 
   const handlePickMystery = (ans: number) => {
     if (mysterySolved) return;
     if (ans === mysteryTarget) {
       playSuccessChime();
       setMysterySolved(true);
+      setFeedbackTone("ok");
       const msg = `猜对啦！左边加 1、上边加 10，藏起来的数字正好是 ${mysteryTarget}！`;
       setFeedback(msg);
       onStarEarned();
@@ -104,9 +125,15 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
       });
     } else {
       playGentleNudge();
+      setFeedbackTone("retry");
       const msg = `看左右邻居：左边的数加 1 就是它，或者看上面一格加 10！`;
       setFeedback(msg);
       void speakText(msg, "zh-CN");
+      apiClient.recordMathLabPracticeSafe(childId, {
+        skillId: "hundred_skip",
+        correct: false,
+        detailNote: `miss_${mysteryTarget}`,
+      });
     }
   };
 
@@ -271,7 +298,7 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
               type="button"
               onClick={() => {
                 playTapPop();
-                startMystery();
+                startMystery(mysteryTarget);
               }}
               className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-2.5 text-base font-extrabold text-white"
             >
@@ -281,8 +308,18 @@ export function HundredBoardLab({ childId, onStarEarned }: Props): ReactElement 
         </div>
       )}
 
-      <div className="flex items-center gap-2 rounded-2xl bg-[#EBF7F0] px-5 py-3 text-center text-sm font-extrabold text-[#2B241E]">
-        <Sparkles className="h-4 w-4 shrink-0 text-[#388660]" />
+      <div
+        className={`flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${
+          feedbackTone === "ok"
+            ? "bg-[#EBF7F0] text-[#225C3E]"
+            : "bg-[#FFF5EE] text-[#D96B43]"
+        }`}
+      >
+        <Sparkles
+          className={`h-4 w-4 shrink-0 ${
+            feedbackTone === "ok" ? "text-[#388660]" : "text-[#D96B43]"
+          }`}
+        />
         <span>{feedback}</span>
       </div>
     </div>

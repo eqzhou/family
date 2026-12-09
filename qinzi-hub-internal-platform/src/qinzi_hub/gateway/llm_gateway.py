@@ -5,9 +5,8 @@ from __future__ import annotations
 import base64
 import threading
 import time
-from collections.abc import Callable
+from datetime import date
 from pathlib import Path
-from typing import Protocol, TypeVar
 
 from openai import (
     APIConnectionError,
@@ -17,12 +16,20 @@ from openai import (
     OpenAI,
     RateLimitError,
 )
-from pydantic import BaseModel, ValidationError
+from pydantic import ValidationError
 from qinzi_hub.domain.models import BudgetSummary, CostRecord, CostTracker, ModelTier
 from qinzi_hub.gateway.env_slots import KeySlot, load_env_map, load_key_slots
 from qinzi_hub.gateway.image_studio import ImageRenderResult, render_storybook_image
+from qinzi_hub.gateway.protocol import (
+    LLMGateway,
+    StructuredRunner,
+    TModel,
+    dedupe_models,
+    parse_daily_budget,
+    strip_json_fences,
+)
 
-TModel = TypeVar("TModel", bound=BaseModel)
+__all__ = ["LLMGateway", "OpenAIAdapter", "StructuredRunner"]
 
 _RETRYABLE = (APIConnectionError, APITimeoutError, RateLimitError, InternalServerError)
 
@@ -31,42 +38,6 @@ _PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "fast": (0.25, 1.00),
     "reasoning": (2.50, 10.00),
 }
-
-
-class LLMGateway(Protocol):
-    """Narrow interface used by all agents and speech endpoints."""
-
-    def complete_structured(
-        self,
-        *,
-        tier: ModelTier,
-        system_prompt: str,
-        user_prompt: str,
-        response_model: type[TModel],
-    ) -> TModel | None: ...
-
-    def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None: ...
-
-    def transcribe(
-        self, audio_bytes: bytes, *, filename: str = "speech.webm", language: str | None = None
-    ) -> str | None: ...
-
-    def generate_sticker_data_url(self, safe_prompt: str) -> str | None: ...
-
-    def render_drawing(
-        self,
-        safe_prompt: str,
-        *,
-        sketch_png_bytes: bytes | None = None,
-        slot_offset: int = 0,
-    ) -> ImageRenderResult: ...
-
-    def get_budget_summary(self) -> BudgetSummary: ...
-
-
-StructuredRunner = Callable[
-    [KeySlot, ModelTier, str, str, type[BaseModel]], tuple[BaseModel, int, int]
-]
 
 
 class OpenAIAdapter:
@@ -83,25 +54,39 @@ class OpenAIAdapter:
         env_map = load_env_map(env_path=env_path)
         self._slots = slots if slots is not None else load_key_slots(env_path=env_path)
         budget = (
-            daily_budget_usd
+            parse_daily_budget(str(daily_budget_usd))
             if daily_budget_usd is not None
-            else float(env_map.get("DAILY_BUDGET_USD", "0"))
+            else parse_daily_budget(env_map.get("DAILY_BUDGET_USD"))
         )
+        self._budget_limit_usd = budget
+        self._tracker_date = date.today()
         self._tracker = CostTracker(budget_limit_usd=budget)
-        self._fast_model = env_map.get("OPENAI_FAST_MODEL", "gpt-4o-mini")
-        self._reasoning_model = env_map.get("OPENAI_REASONING_MODEL", "gpt-4o")
-        self._tts_model = env_map.get("OPENAI_TTS_MODEL", "gpt-4o-mini-tts")
-        self._stt_model = env_map.get("OPENAI_STT_MODEL", "gpt-4o-mini-transcribe")
-        self._image_model = env_map.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare")
-        self._image_edit_model = env_map.get("OPENAI_IMAGE_EDIT_MODEL", "gpt-image-2.6-sunburst")
+        self._fast_model = env_map.get("OPENAI_FAST_MODEL") or "gpt-5.4-mini"
+        self._reasoning_model = env_map.get("OPENAI_REASONING_MODEL") or "gpt-5.4"
+        self._tts_model = env_map.get("OPENAI_TTS_MODEL") or "gpt-4o-mini-tts"
+        self._stt_model = env_map.get("OPENAI_STT_MODEL") or "gpt-4o-mini-transcribe"
+        self._image_model = env_map.get("OPENAI_IMAGE_MODEL") or "gpt-image-2.6-flare"
+        self._image_edit_model = env_map.get("OPENAI_IMAGE_EDIT_MODEL") or "gpt-image-2.6-sunburst"
         self._enable_sticker_image = (
-            env_map.get("ENABLE_AI_STICKER_IMAGE", "true").lower() == "true"
+            (env_map.get("ENABLE_AI_STICKER_IMAGE") or "true").lower() == "true"
         )
         self._daily_images_created = 0
         self._active_index = 0
         self._structured_runner = structured_runner
         self._lock = threading.Lock()
         self._clients: dict[tuple[str, str], OpenAI] = {}
+
+    def _current_tracker_locked(self) -> CostTracker:
+        today = date.today()
+        if today != self._tracker_date:
+            self._tracker_date = today
+            self._tracker = CostTracker(budget_limit_usd=self._budget_limit_usd)
+            self._daily_images_created = 0
+        return self._tracker
+
+    def _is_over_budget(self) -> bool:
+        with self._lock:
+            return self._current_tracker_locked().over_budget
 
     def _ordered_slots(self) -> list[tuple[int, KeySlot]]:
         if not self._slots:
@@ -123,7 +108,7 @@ class OpenAIAdapter:
             cached = self._clients.get(key)
             if cached is None:
                 cached = OpenAI(
-                    api_key=slot.api_key, base_url=slot.base_url, timeout=18.0, max_retries=0
+                    api_key=slot.api_key, base_url=slot.base_url, timeout=45.0, max_retries=0
                 )
                 self._clients[key] = cached
             return cached
@@ -140,9 +125,10 @@ class OpenAIAdapter:
         in_rate, out_rate = _PRICING_PER_1M[tier]
         cost = (in_tokens / 1_000_000) * in_rate + (out_tokens / 1_000_000) * out_rate + extra_usd
         with self._lock:
+            tracker = self._current_tracker_locked()
             if slot_index is not None:
                 self._active_index = slot_index
-            self._tracker = self._tracker.add(
+            self._tracker = tracker.add(
                 CostRecord(
                     model=model_name,
                     input_tokens=in_tokens,
@@ -179,7 +165,7 @@ class OpenAIAdapter:
                     usage.prompt_tokens if usage else 250,
                     usage.completion_tokens if usage else 120,
                 )
-        except APIStatusError:
+        except (APIStatusError, ValidationError, ValueError):
             # Relay compatibility fallback: use plain JSON response + Pydantic validation
             pass
 
@@ -193,7 +179,7 @@ class OpenAIAdapter:
             response_format={"type": "json_object"},
             temperature=0.5,
         )
-        content = raw_resp.choices[0].message.content or "{}"
+        content = strip_json_fences(raw_resp.choices[0].message.content or "{}")
         validated = response_model.model_validate_json(content)
         usage = raw_resp.usage
         return (
@@ -210,7 +196,7 @@ class OpenAIAdapter:
         user_prompt: str,
         response_model: type[TModel],
     ) -> TModel | None:
-        if not self._slots or self._tracker.over_budget:
+        if not self._slots or self._is_over_budget():
             return None
 
         model_name = self._fast_model if tier == "fast" else self._reasoning_model
@@ -238,16 +224,17 @@ class OpenAIAdapter:
         return None
 
     def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None:
-        if not self._slots or self._tracker.over_budget or not text.strip():
+        if not self._slots or self._is_over_budget() or not text.strip():
             return None
+        tts_models = dedupe_models(self._tts_model, "tts-1")
         for idx, slot in self._ordered_slots():
             client = self._client_for(slot)
-            for candidate_model in (self._tts_model, "tts-1"):
+            for candidate_model in tts_models:
                 try:
                     resp = client.audio.speech.create(
                         model=candidate_model,
                         voice=voice,
-                        input=text[:600],
+                        input=text,
                         speed=max(0.75, min(1.15, speed)),
                         response_format="mp3",
                     )
@@ -257,18 +244,25 @@ class OpenAIAdapter:
                             candidate_model, "fast", len(text), 0, extra_usd=0.0008, slot_index=idx
                         )
                         return audio_bytes
-                except (APIConnectionError, APITimeoutError, APIStatusError, RuntimeError):
+                except APIStatusError as exc:
+                    if exc.status_code in (401, 403, 429):
+                        break
+                    continue
+                except (APIConnectionError, APITimeoutError):
+                    break
+                except RuntimeError:
                     continue
         return None
 
     def transcribe(
         self, audio_bytes: bytes, *, filename: str = "speech.webm", language: str | None = None
     ) -> str | None:
-        if not self._slots or self._tracker.over_budget or not audio_bytes:
+        if not self._slots or self._is_over_budget() or not audio_bytes:
             return None
+        stt_models = dedupe_models(self._stt_model, "whisper-1")
         for idx, slot in self._ordered_slots():
             client = self._client_for(slot)
-            for candidate_model in (self._stt_model, "whisper-1"):
+            for candidate_model in stt_models:
                 try:
                     kwargs: dict[str, object] = {
                         "model": candidate_model,
@@ -283,7 +277,13 @@ class OpenAIAdapter:
                             candidate_model, "fast", 100, 20, extra_usd=0.0006, slot_index=idx
                         )
                         return text.strip()
-                except (APIConnectionError, APITimeoutError, APIStatusError, RuntimeError):
+                except APIStatusError as exc:
+                    if exc.status_code in (401, 403, 429):
+                        break
+                    continue
+                except (APIConnectionError, APITimeoutError):
+                    break
+                except RuntimeError:
                     continue
         return None
 
@@ -296,7 +296,7 @@ class OpenAIAdapter:
     ) -> ImageRenderResult:
         if not self._enable_sticker_image:
             return ImageRenderResult(image_bytes=None, error_detail="AI 生图开关当前已关闭")
-        if self._tracker.over_budget:
+        if self._is_over_budget():
             return ImageRenderResult(image_bytes=None, error_detail="已达到配置的生图预算上限")
 
         res = render_storybook_image(
@@ -326,7 +326,7 @@ class OpenAIAdapter:
     def get_budget_summary(self) -> BudgetSummary:
         with self._lock:
             active_idx = self._active_index
-            tracker = self._tracker
+            tracker = self._current_tracker_locked()
         summaries = [
             slot.masked_summary(active=(i == active_idx)) for i, slot in enumerate(self._slots)
         ]

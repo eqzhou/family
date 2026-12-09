@@ -48,7 +48,7 @@ def grade_math(problem: MathProblem, raw_answer: str | int) -> GradeOutcome:
         )
 
     tag = "counting_or_grouping_slip"
-    if cleaned.isdigit() and problem.expected_answer.isdigit():
+    if len(cleaned) <= 16 and cleaned.isdecimal() and problem.expected_answer.isdecimal():
         diff = abs(int(cleaned) - int(problem.expected_answer))
         if diff == 1:
             tag = "off_by_one_counting"

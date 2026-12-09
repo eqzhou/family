@@ -3,7 +3,7 @@ export type AgeInteractionMode = "explorer" | "director";
 export interface VocabWallItem {
   id: string;
   word: string;
-  category: "color" | "number" | "animal" | "food" | "body_family" | "action";
+  category: "color" | "number" | "animal" | "food" | "object" | "body_family" | "action";
   stage: string;
   icon_key: string;
   color_hex: string;
@@ -230,6 +230,7 @@ export interface IllustratedStoryPage {
   english_text: string;
   chinese_caption: string;
   highlight_words: string[];
+  scene_illustration_en?: string;
   image_url: string | null;
 }
 
@@ -242,6 +243,10 @@ export interface IllustratedStorybook {
   theme: string;
   status: "illustrating" | "ready" | "partial";
   split_reason_zh: string;
+  character_bible_en?: string;
+  setting_en?: string;
+  art_style_en?: string;
+  story_idea_zh?: string;
   pages: IllustratedStoryPage[];
   model_used: string;
   created_at: string;

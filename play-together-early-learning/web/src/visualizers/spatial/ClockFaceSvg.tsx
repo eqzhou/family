@@ -3,10 +3,16 @@ import type { ReactElement } from "react";
 interface Props {
   hour: number;
   minute: 0 | 30;
+  highlightHour?: boolean;
   onPickHour?: (h: number) => void;
 }
 
-export function ClockFaceSvg({ hour, minute, onPickHour }: Props): ReactElement {
+export function ClockFaceSvg({
+  hour,
+  minute,
+  highlightHour = true,
+  onPickHour,
+}: Props): ReactElement {
   const hourAngle = ((hour % 12) + minute / 60) * 30;
   const minuteAngle = minute * 6;
 
@@ -35,14 +41,19 @@ export function ClockFaceSvg({ hour, minute, onPickHour }: Props): ReactElement 
               r={isTwelveOrSix ? 4 : 2.5}
               fill={isTwelveOrSix ? "#D96B43" : "#68594B"}
             />
-            <circle cx={nx} cy={ny} r="15" fill={hour === num ? "#FEF6E0" : "transparent"} />
+            <circle
+              cx={nx}
+              cy={ny}
+              r="15"
+              fill={highlightHour && hour === num ? "#FEF6E0" : "transparent"}
+            />
             <text
               x={nx}
               y={ny + 6}
               textAnchor="middle"
               fontSize="18"
               fontWeight="800"
-              fill={hour === num ? "#D96B43" : "#2B241E"}
+              fill={highlightHour && hour === num ? "#D96B43" : "#2B241E"}
             >
               {num}
             </text>
@@ -51,7 +62,7 @@ export function ClockFaceSvg({ hour, minute, onPickHour }: Props): ReactElement 
       })}
 
       {/* Minute hand (long sky-blue) */}
-      <g transform={`rotate(${minuteAngle} 120 120)`}>
+      <g transform={`rotate(${minuteAngle} 120 120)`} className="pointer-events-none">
         <line
           x1="120"
           y1="120"
@@ -64,7 +75,7 @@ export function ClockFaceSvg({ hour, minute, onPickHour }: Props): ReactElement 
       </g>
 
       {/* Hour hand (short coral-red) */}
-      <g transform={`rotate(${hourAngle} 120 120)`}>
+      <g transform={`rotate(${hourAngle} 120 120)`} className="pointer-events-none">
         <line
           x1="120"
           y1="120"

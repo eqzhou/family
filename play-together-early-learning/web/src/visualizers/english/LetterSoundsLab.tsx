@@ -21,10 +21,20 @@ interface QuizRound {
   choices: LetterPhonicsItem[];
 }
 
-function buildQuizRound(): QuizRound {
-  const pool = [...LETTER_PHONICS_26].sort(() => Math.random() - 0.5);
-  const target = pool[0] ?? LETTER_PHONICS_26[0];
-  const choices = pool.slice(0, 4).sort(() => Math.random() - 0.5);
+function buildQuizRound(excludeLetter?: string): QuizRound {
+  const candidates = LETTER_PHONICS_26.filter((item) => item.letter !== excludeLetter);
+  const shuffled = [...candidates].sort(() => Math.random() - 0.5);
+  const target = shuffled[0] ?? LETTER_PHONICS_26[0];
+  // Exclude homophones (c/k both /k/) and avoid f-vs-x confusion on anchor "fox"
+  const distractors = LETTER_PHONICS_26.filter(
+    (item) =>
+      item.letter !== target.letter &&
+      item.ipa !== target.ipa &&
+      !(target.letter === "x" && item.letter === "f"),
+  )
+    .sort(() => Math.random() - 0.5)
+    .slice(0, 3);
+  const choices = [target, ...distractors].sort(() => Math.random() - 0.5);
   return { target, choices };
 }
 
@@ -34,22 +44,31 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
   const [explored, setExplored] = useState<string[]>([]);
   const [quiz, setQuiz] = useState<QuizRound>(() => buildQuizRound());
   const [solved, setSolved] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [wrongLetter, setWrongLetter] = useState<string | null>(null);
+  const [shakeSeq, setShakeSeq] = useState(0);
   const [feedback, setFeedback] = useState("");
 
-  const startQuiz = useCallback(() => {
-    const next = buildQuizRound();
+  const startQuiz = useCallback((prevLetter?: string) => {
+    const next = buildQuizRound(prevLetter);
     setQuiz(next);
     setSolved(false);
+    setAttempts(0);
     setWrongLetter(null);
     setFeedback("");
-    void speakText(`Listen! ${next.target.chantTts} Which letter says ${next.target.soundCueTts}?`, "en-US");
+    void speakText(
+      `Listen! ${next.target.chantTts} Which letter says ${next.target.soundCueTts}?`,
+      "en-US",
+    );
   }, []);
 
   useEffect(() => {
     stopSpeaking();
     if (subMode === "quiz") {
       startQuiz();
+    } else {
+      setFeedback("");
+      setWrongLetter(null);
     }
     return () => stopSpeaking();
   }, [subMode, startQuiz]);
@@ -58,10 +77,10 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
     playMarimbaStep(idx % 8);
     setActiveLetter(item.letter);
     void speakText(item.chantTts, "en-US");
-    if (!explored.includes(item.letter)) {
-      const nextList = [...explored, item.letter];
-      setExplored(nextList);
-      if (nextList.length % 5 === 0) {
+    setExplored((prev) => {
+      if (prev.includes(item.letter)) return prev;
+      const nextList = [...prev, item.letter];
+      if (nextList.length % 5 === 0 || nextList.length === LETTER_PHONICS_26.length) {
         onStarEarned();
         apiClient.recordEnglishLabPracticeSafe(childId, {
           skillId: "phonics_letters",
@@ -69,11 +88,14 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
           detailNote: `explored_${nextList.length}`,
         });
       }
-    }
+      return nextList;
+    });
   };
 
   const handleQuizPick = (picked: LetterPhonicsItem) => {
     if (solved) return;
+    const nextAttempt = attempts + 1;
+    setAttempts(nextAttempt);
     if (picked.letter === quiz.target.letter) {
       playSuccessChime();
       setSolved(true);
@@ -85,13 +107,21 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonics_letters",
         correct: true,
+        attemptNumber: nextAttempt,
         detailNote: `quiz_${picked.letter}`,
       });
     } else {
       playGentleNudge();
       setWrongLetter(picked.letter);
+      setShakeSeq((n) => n + 1);
       setFeedback(`那是 ${picked.letter.toUpperCase()}（${picked.anchorWord}），再点喇叭听听要找的自然音哦！`);
       void speakText(`${picked.chantTts} Try again! ${quiz.target.chantTts}`, "en-US");
+      apiClient.recordEnglishLabPracticeSafe(childId, {
+        skillId: "phonics_letters",
+        correct: false,
+        attemptNumber: nextAttempt,
+        detailNote: `miss_${quiz.target.letter}_picked_${picked.letter}`,
+      });
     }
   };
 
@@ -185,7 +215,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
               const isWrong = wrongLetter === ch.letter;
               return (
                 <button
-                  key={ch.letter}
+                  key={isWrong ? `${ch.letter}-err-${shakeSeq}` : ch.letter}
                   type="button"
                   disabled={solved}
                   onClick={() => handleQuizPick(ch)}
@@ -210,7 +240,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
               type="button"
               onClick={() => {
                 playTapPop();
-                startQuiz();
+                startQuiz(quiz.target.letter);
               }}
               className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-3 text-base font-extrabold text-white"
             >

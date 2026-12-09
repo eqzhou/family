@@ -3,8 +3,9 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { canUseMicrophone, recordAndTranscribe, speakText } from "../speech/speechBridge";
 import type { ChildProfile, EarnedSticker } from "../types/api";
-import { ConfirmDeleteButton } from "../visualizers/ConfirmDeleteButton";
 import { DrawingCanvas, type DrawingCanvasHandle } from "../visualizers/DrawingCanvas";
+import { DrawingGalleryGrid } from "../visualizers/DrawingGalleryGrid";
+import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 
 interface Props {
   child: ChildProfile;
@@ -30,25 +31,66 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
   const [recording, setRecording] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [galleryError, setGalleryError] = useState("");
+  const [reloadSeq, setReloadSeq] = useState(0);
+  const mountedRef = useRef(true);
+  const recordAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    apiClient.listChildStickers(child.id).then(setGallery).catch(() => undefined);
-  }, [child.id]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setGalleryError("");
+    apiClient
+      .listChildStickers(child.id)
+      .then((list) => {
+        if (!cancelled) setGallery(list);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setGalleryError(err instanceof Error ? err.message : "画册加载失败，请重试");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [child.id, reloadSeq]);
 
   const blockSentence = `${numWord} ${colorWord} ${numWord === "one" ? nounWord : `${nounWord}s`} ${scenePhrase}`;
   const activeSentence = customIdea.trim() || blockSentence;
 
   const handleVoiceDescribe = async () => {
+    if (recording || painting) return;
+    const controller = new AbortController();
+    recordAbortRef.current = controller;
     setRecording(true);
     setErrorMsg("");
     setStatusMsg("正在听你描述画面（中文或英文都可以）...");
-    const transcript = await recordAndTranscribe(3500);
-    setRecording(false);
-    if (transcript) {
-      setCustomIdea(transcript);
-      setStatusMsg(`已记录你的画面灵感：“${transcript}”`);
-    } else {
-      setStatusMsg("没听清声音，也可以直接在下方输入框写一句想法或用英文词块哦！");
+    try {
+      const transcript = await recordAndTranscribe(3500, {
+        language: null,
+        signal: controller.signal,
+      });
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (transcript) {
+        setCustomIdea(transcript);
+        setStatusMsg(`已记录你的画面灵感：“${transcript}”`);
+      } else {
+        setStatusMsg("没听清声音，也可以直接在下方输入框写一句想法或用英文词块哦！");
+      }
+    } finally {
+      if (recordAbortRef.current === controller) {
+        recordAbortRef.current = null;
+      }
+      if (mountedRef.current) {
+        setRecording(false);
+      }
     }
   };
 
@@ -66,8 +108,8 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
     setPainting(true);
     setStatusMsg(
       studioMode === "sketch"
-        ? "正在用 gpt-image-2.6-sunburst 把你的手绘变成水彩绘本原画（约 10–25 秒）..."
-        : "正在用 gpt-image-2.6-flare 绘制水彩绘本跨页插画（约 10–25 秒）...",
+        ? "正在把你的手绘变成水彩绘本原画（约 10–25 秒）..."
+        : "正在绘制水彩绘本跨页插画（约 10–25 秒）...",
     );
     try {
       const created = await apiClient.mintMagicSticker(child.id, {
@@ -78,14 +120,18 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
         customIdea: customIdea.trim(),
         sketchDataUrl,
       });
+      if (!mountedRef.current) return;
       setGallery((prev) => [created, ...prev]);
       setStatusMsg(`绘本画作完成！来听听这句英文：“${created.english_phrase}”`);
       void speakText(created.english_phrase, "en-US");
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "绘本生图请求超时，请再点一次重试");
       setStatusMsg("");
     } finally {
-      setPainting(false);
+      if (mountedRef.current) {
+        setPainting(false);
+      }
     }
   };
 
@@ -131,17 +177,15 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
       </header>
 
       <section className="flex flex-col gap-5 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6 shadow-[0_8px_24px_rgba(43,36,30,0.08)]">
-        {studioMode === "sketch" && (
-          <div>
-            <h1 className="mb-2 text-xl font-extrabold text-[#2B241E] sm:text-2xl">
-              第 1 步：用手指或画笔自由涂鸦（保留宝贝构图变水彩绘本）
-            </h1>
-            <DrawingCanvas
-              canvasRef={canvasRef}
-              onTemplatePicked={(idea) => setCustomIdea(idea)}
-            />
-          </div>
-        )}
+        <div className={studioMode === "sketch" ? "" : "hidden"}>
+          <h1 className="mb-2 text-xl font-extrabold text-[#2B241E] sm:text-2xl">
+            第 1 步：用手指或画笔自由涂鸦（保留宝贝构图变水彩绘本）
+          </h1>
+          <DrawingCanvas
+            canvasRef={canvasRef}
+            onTemplatePicked={(idea) => setCustomIdea(idea)}
+          />
+        </div>
 
         <div className="space-y-3 rounded-2xl bg-[#FAF6EE] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -150,78 +194,44 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
             </span>
             <button
               type="button"
-              onClick={() => void speakText(activeSentence, "en-US")}
+              onClick={() =>
+                void speakText(
+                  activeSentence,
+                  /[\u4e00-\u9fff]/.test(activeSentence) ? "zh-CN" : "en-US",
+                )
+              }
               className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E] bg-[#F6D58E] px-3.5 py-1 text-xs font-extrabold"
             >
-              <Volume2 className="h-4 w-4" /> 朗读英文句
+              <Volume2 className="h-4 w-4" /> 朗读想法
             </button>
           </div>
 
           <div className="flex flex-wrap gap-1.5">
-            {NUMBERS.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => {
-                  setCustomIdea("");
-                  setNumWord(n);
-                  void speakText(n, "en-US");
-                }}
-                className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
-                  !customIdea && numWord === n ? "bg-[#F6D58E]" : "bg-white"
-                }`}
-              >
-                {n}
-              </button>
-            ))}
-            {COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => {
-                  setCustomIdea("");
-                  setColorWord(c);
-                  void speakText(c, "en-US");
-                }}
-                className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
-                  !customIdea && colorWord === c ? "bg-[#F6D58E]" : "bg-white"
-                }`}
-              >
-                {c}
-              </button>
-            ))}
-            {NOUNS.map((noun) => (
-              <button
-                key={noun}
-                type="button"
-                onClick={() => {
-                  setCustomIdea("");
-                  setNounWord(noun);
-                  void speakText(noun, "en-US");
-                }}
-                className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
-                  !customIdea && nounWord === noun ? "bg-[#F6D58E]" : "bg-white"
-                }`}
-              >
-                {noun}
-              </button>
-            ))}
-            {SCENES.map((sc) => (
-              <button
-                key={sc}
-                type="button"
-                onClick={() => {
-                  setCustomIdea("");
-                  setScenePhrase(sc);
-                  void speakText(sc, "en-US");
-                }}
-                className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
-                  !customIdea && scenePhrase === sc ? "bg-[#F6D58E]" : "bg-white"
-                }`}
-              >
-                {sc}
-              </button>
-            ))}
+            {(
+              [
+                [NUMBERS, numWord, setNumWord],
+                [COLORS, colorWord, setColorWord],
+                [NOUNS, nounWord, setNounWord],
+                [SCENES, scenePhrase, setScenePhrase],
+              ] as const
+            ).map(([options, current, setter]) =>
+              options.map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => {
+                    setCustomIdea("");
+                    setter(opt);
+                    void speakText(opt, "en-US");
+                  }}
+                  className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
+                    !customIdea && current === opt ? "bg-[#F6D58E]" : "bg-white"
+                  }`}
+                >
+                  {opt}
+                </button>
+              )),
+            )}
           </div>
 
           <div className="flex flex-wrap gap-2 pt-1">
@@ -280,54 +290,22 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-          {gallery.map((art) => {
-            const showingSketch = Boolean(showSketchMap[art.id] && art.sketch_url);
-            const displayUrl = showingSketch ? art.sketch_url : art.image_url;
-            return (
-              <div
-                key={art.id}
-                className="animate-pop flex flex-col gap-3 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-4 shadow-sm"
-              >
-                {displayUrl && (
-                  <img
-                    src={displayUrl}
-                    alt={art.english_phrase}
-                    onClick={() => void speakText(art.english_phrase, "en-US")}
-                    className="aspect-square w-full cursor-pointer rounded-2xl border border-[#2B241E]/15 object-cover"
-                  />
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void speakText(art.english_phrase, "en-US")}
-                    className="inline-flex items-center gap-1.5 text-left text-base font-extrabold text-[#2B241E]"
-                  >
-                    <Volume2 className="h-4 w-4 shrink-0 text-[#388660]" />
-                    <span>{art.english_phrase}</span>
-                  </button>
-                  <div className="flex items-center gap-1.5">
-                    {art.sketch_url && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowSketchMap((m) => ({ ...m, [art.id]: !m[art.id] }))
-                        }
-                        className="rounded-lg border border-[#2B241E]/30 bg-[#FAF6EE] px-2.5 py-1 text-xs font-bold"
-                      >
-                        {showingSketch ? "看 AI 水彩画" : "看手绘原稿"}
-                      </button>
-                    )}
-                    <ConfirmDeleteButton
-                      ariaLabel="删除作品"
-                      onConfirmDelete={() => void handleDelete(art.id)}
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        {galleryError ? (
+          <InlineRetryCard
+            message={galleryError}
+            onRetry={() => setReloadSeq((n) => n + 1)}
+            retryLabel="重新加载画册"
+          />
+        ) : (
+          <DrawingGalleryGrid
+            gallery={gallery}
+            showSketchMap={showSketchMap}
+            onToggleSketch={(stickerId) =>
+              setShowSketchMap((m) => ({ ...m, [stickerId]: !m[stickerId] }))
+            }
+            onDelete={(stickerId) => void handleDelete(stickerId)}
+          />
+        )}
       </section>
     </div>
   );

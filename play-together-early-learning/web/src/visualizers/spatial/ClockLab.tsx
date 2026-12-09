@@ -41,8 +41,9 @@ function formatDigital(hour: number, minute: 0 | 30): string {
   return `${hour}:${minute === 0 ? "00" : "30"}`;
 }
 
-function randomTimeChallenge(): TimeSpec {
-  return DAILY_STORIES[Math.floor(Math.random() * DAILY_STORIES.length)] ?? DAILY_STORIES[0];
+function randomTimeChallenge(excludeStory?: string): TimeSpec {
+  const pool = DAILY_STORIES.filter((item) => item.storyZh !== excludeStory);
+  return pool[Math.floor(Math.random() * pool.length)] ?? DAILY_STORIES[0];
 }
 
 export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
@@ -54,10 +55,10 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
   const [feedback, setFeedback] = useState("");
 
   const startNext = useCallback(
-    (nextMode: "set" | "read") => {
-      const t = randomTimeChallenge();
+    (nextMode: "set" | "read", prevStory?: string) => {
+      const t = randomTimeChallenge(prevStory);
       setTarget(t);
-      setDialHour(12);
+      setDialHour(t.hour === 12 && t.minute === 0 ? 6 : 12);
       setDialMinute(0);
       setSolved(false);
       setFeedback("");
@@ -195,6 +196,7 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
         <ClockFaceSvg
           hour={displayHour}
           minute={displayMin}
+          highlightHour={mode === "set" || solved}
           onPickHour={
             mode === "set" && !solved
               ? (h) => {
@@ -270,7 +272,7 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
                 type="button"
                 onClick={() => {
                   playTapPop();
-                  startNext("set");
+                  startNext("set", target.storyZh);
                 }}
                 className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-3 text-base font-extrabold text-white"
               >
@@ -304,7 +306,7 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
                 type="button"
                 onClick={() => {
                   playTapPop();
-                  startNext("read");
+                  startNext("read", target.storyZh);
                 }}
                 className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-6 py-3 text-base font-extrabold text-white"
               >

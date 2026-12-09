@@ -39,7 +39,7 @@ export const LETTER_PHONICS_26: LetterPhonicsItem[] = [
   { letter: "u", ipa: "/ʌ/", soundCueTts: "uh", chantTts: "uh, uh, umbrella!", anchorWord: "umbrella", iconKey: "umbrella", accentBg: "#FFF7ED" },
   { letter: "v", ipa: "/v/", soundCueTts: "vvv", chantTts: "vvv, vvv, van!", anchorWord: "van", iconKey: "van", accentBg: "#ECFDF5" },
   { letter: "w", ipa: "/w/", soundCueTts: "wuh", chantTts: "wuh, wuh, watermelon!", anchorWord: "watermelon", iconKey: "watermelon", accentBg: "#FFF1F2" },
-  { letter: "x", ipa: "/ks/", soundCueTts: "ks", chantTts: "ks, ks, fox!", anchorWord: "fox", iconKey: "fox", accentBg: "#FFF7ED" },
+  { letter: "x", ipa: "/ks/", soundCueTts: "cks", chantTts: "cks, cks, fox!", anchorWord: "fox", iconKey: "fox", accentBg: "#FFF7ED" },
   { letter: "y", ipa: "/j/", soundCueTts: "yuh", chantTts: "yuh, yuh, yellow!", anchorWord: "yellow", iconKey: "color_yellow", accentBg: "#FEFCE8" },
   { letter: "z", ipa: "/z/", soundCueTts: "zzz", chantTts: "zzz, zzz, zebra!", anchorWord: "zebra", iconKey: "zebra", accentBg: "#F5F5F4" },
 ];

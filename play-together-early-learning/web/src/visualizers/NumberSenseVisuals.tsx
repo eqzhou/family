@@ -9,6 +9,15 @@ interface Props {
   problemId: string;
 }
 
+const DICE_SLOTS: Record<number, number[]> = {
+  1: [4],
+  2: [0, 8],
+  3: [0, 4, 8],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+};
+
 export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElement | null {
   const [flashVisible, setFlashVisible] = useState(true);
   const [paired, setPaired] = useState(false);
@@ -29,23 +38,36 @@ export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElem
   if (spec.kind === "flash_dots") {
     const gA = spec.flash_group_a ?? Math.ceil(spec.primary_count / 2);
     const gB = Math.max(0, spec.primary_count - gA);
+    const isDice = spec.flash_layout === "dice" && spec.primary_count <= 6;
     return (
       <div className="flex min-h-[150px] w-full max-w-md flex-col items-center justify-center gap-3 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-4">
         {flashVisible ? (
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <div className="flex max-w-[150px] flex-wrap justify-center gap-1.5 rounded-2xl border border-dashed border-[#D96B43]/40 bg-[#FFF9EB] p-2.5">
-              {Array.from({ length: gA }, (_, i) => (
-                <TokenIllustration key={`fa-${i}`} iconKey={spec.icon_key} size={38} />
+          isDice ? (
+            <div className="grid h-36 w-36 grid-cols-3 grid-rows-3 place-items-center rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF6EE] p-2.5">
+              {Array.from({ length: 9 }, (_, i) => (
+                <div key={i} className="flex items-center justify-center">
+                  {(DICE_SLOTS[spec.primary_count] ?? []).includes(i) && (
+                    <TokenIllustration iconKey={spec.icon_key} size={34} />
+                  )}
+                </div>
               ))}
             </div>
-            {gB > 0 && (
-              <div className="flex max-w-[150px] flex-wrap justify-center gap-1.5 rounded-2xl border border-dashed border-[#2F72B0]/40 bg-[#F4F9FE] p-2.5">
-                {Array.from({ length: gB }, (_, i) => (
-                  <TokenIllustration key={`fb-${i}`} iconKey="star_blue" size={38} />
+          ) : (
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <div className="flex max-w-[150px] flex-wrap justify-center gap-1.5 rounded-2xl border border-dashed border-[#D96B43]/40 bg-[#FFF9EB] p-2.5">
+                {Array.from({ length: gA }, (_, i) => (
+                  <TokenIllustration key={`fa-${i}`} iconKey={spec.icon_key} size={38} />
                 ))}
               </div>
-            )}
-          </div>
+              {gB > 0 && (
+                <div className="flex max-w-[150px] flex-wrap justify-center gap-1.5 rounded-2xl border border-dashed border-[#2F72B0]/40 bg-[#F4F9FE] p-2.5">
+                  {Array.from({ length: gB }, (_, i) => (
+                    <TokenIllustration key={`fb-${i}`} iconKey="star_blue" size={38} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )
         ) : (
           <button
             type="button"
@@ -82,37 +104,39 @@ export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElem
 
   if (spec.kind === "compare_diff") {
     return (
-      <div className="flex flex-col items-center gap-3">
-        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-[#FAF6EE] p-3.5">
-          {Array.from({ length: spec.left_count }, (_, idx) => {
-            const isExtra = idx >= spec.right_count;
-            return (
-              <div key={idx} className="flex flex-col items-center gap-1">
-                <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border ${
-                    paired && isExtra
-                      ? "border-[#D96B43] bg-[#FEF6E0]"
-                      : "border-[#2B241E]/15 bg-white"
-                  }`}
-                >
-                  <TokenIllustration iconKey={spec.icon_key} size={34} />
+      <div className="flex w-full flex-col items-center gap-3">
+        <div className="w-full overflow-x-auto">
+          <div className="mx-auto flex w-fit flex-nowrap items-center gap-1.5 rounded-2xl bg-[#FAF6EE] p-3.5">
+            {Array.from({ length: spec.left_count }, (_, idx) => {
+              const isExtra = idx >= spec.right_count;
+              return (
+                <div key={idx} className="flex shrink-0 flex-col items-center gap-1">
+                  <div
+                    className={`flex h-11 w-11 items-center justify-center rounded-xl border ${
+                      paired && isExtra
+                        ? "border-[#D96B43] bg-[#FEF6E0]"
+                        : "border-[#2B241E]/15 bg-white"
+                    }`}
+                  >
+                    <TokenIllustration iconKey={spec.icon_key} size={34} />
+                  </div>
+                  <div className="h-4">
+                    {paired && !isExtra && (
+                      <div className="h-4 w-0.5 border-l-2 border-dashed border-[#388660]" />
+                    )}
+                    {paired && isExtra && (
+                      <span className="text-[10px] font-extrabold text-[#D96B43]">多</span>
+                    )}
+                  </div>
+                  <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2B241E]/15 bg-white/80">
+                    {!isExtra && (
+                      <TokenIllustration iconKey={spec.secondary_icon_key || "star_blue"} size={32} />
+                    )}
+                  </div>
                 </div>
-                <div className="h-4">
-                  {paired && !isExtra && (
-                    <div className="h-4 w-0.5 border-l-2 border-dashed border-[#388660]" />
-                  )}
-                  {paired && isExtra && (
-                    <span className="text-[10px] font-extrabold text-[#D96B43]">多</span>
-                  )}
-                </div>
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2B241E]/15 bg-white/80">
-                  {!isExtra && (
-                    <TokenIllustration iconKey={spec.secondary_icon_key || "star_blue"} size={32} />
-                  )}
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
         <button
           type="button"
@@ -132,7 +156,7 @@ export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElem
     return (
       <div className="flex w-full max-w-xl flex-col items-center gap-3 rounded-2xl border-2 border-[#2B241E]/15 bg-[#FFFDF8] p-4">
         <div className="w-full overflow-x-auto pb-1 pt-10">
-          <div className="relative mx-auto min-w-[440px] px-3">
+          <div className={`relative mx-auto px-3 ${maxV > 10 ? "min-w-[600px]" : "min-w-[440px]"}`}>
             <div
               className="pointer-events-none absolute -top-9 -translate-x-1/2 transition-all duration-200"
               style={{ left: `calc(12px + (100% - 24px) * ${frogPos / maxV})` }}

@@ -78,7 +78,8 @@ def evaluate_time_gate(
     locked = safe_elapsed >= effective_limit
 
     if locked:
-        message = "小眼睛已经探险 15 分钟啦！跟小熊一起闭眼休息、看看远处的绿树吧～"
+        effective_minutes = max(1, (effective_limit + 59) // 60)
+        message = f"小眼睛已经探险 {effective_minutes} 分钟啦！跟小熊一起闭眼休息、看看远处的绿树吧～"
     else:
         minutes_left = max(1, (remaining + 59) // 60)
         message = f"今日探险剩余约 {minutes_left} 分钟"

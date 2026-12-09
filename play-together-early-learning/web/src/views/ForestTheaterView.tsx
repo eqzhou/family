@@ -1,10 +1,10 @@
 import { ArrowLeft, Eye, Loader2, Mic, Sparkles, Star, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import {
   canUseMicrophone,
-  enqueueSpeech,
   recordAndTranscribe,
+  speakSequence,
   speakText,
   stopSpeaking,
 } from "../speech/speechBridge";
@@ -36,6 +36,19 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
   const [history, setHistory] = useState<ExchangeEntry[]>([]);
   const [stars, setStars] = useState(0);
   const [burstKey, setBurstKey] = useState(0);
+  const mountedRef = useRef(true);
+  const sceneEpochRef = useRef(0);
+  const recordAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sceneEpochRef.current += 1;
+      recordAbortRef.current?.abort();
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,7 +65,6 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
       });
     return () => {
       cancelled = true;
-      stopSpeaking();
     };
   }, [reloadSeq]);
 
@@ -64,46 +76,71 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
 
   useEffect(() => {
     if (!activeScene) return;
+    sceneEpochRef.current += 1;
+    recordAbortRef.current?.abort();
+    setRecording(false);
+    setThinking(false);
     setHistory([]);
     setActionError("");
     void speakText(activeScene.opening_line_en, "en-US");
   }, [activeScene?.id]);
 
-  const sendUtterance = async (utterance: string) => {
-    if (!activeScene || thinking || !utterance.trim()) return;
+  const sendUtterance = async (utterance: string, targetScene: RoleplayScenario | null = activeScene) => {
+    const trimmed = utterance.trim().slice(0, 160);
+    if (!targetScene || thinking || !trimmed) return;
+    const myEpoch = sceneEpochRef.current;
     setThinking(true);
     setActionError("");
     try {
-      const res = await apiClient.submitRoleplayReply(child.id, activeScene.id, utterance.trim());
+      const res = await apiClient.submitRoleplayReply(child.id, targetScene.id, trimmed);
+      if (!mountedRef.current || sceneEpochRef.current !== myEpoch) return;
       playSuccessChime();
       setStars((s) => s + 1);
       setBurstKey((k) => k + 1);
-      setHistory((prev) => [...prev.slice(-2), { childText: utterance.trim(), aiReply: res.reply }]);
-      await speakText(res.reply.reply_en, "en-US");
-      if (res.reply.next_prompt_en) {
-        await enqueueSpeech(res.reply.next_prompt_en, "en-US");
-      }
+      setHistory((prev) => [...prev.slice(-2), { childText: trimmed, aiReply: res.reply }]);
+      setThinking(false);
+      void speakSequence(
+        res.reply.next_prompt_en
+          ? [
+              { text: res.reply.reply_en, lang: "en-US" },
+              { text: res.reply.next_prompt_en, lang: "en-US" },
+            ]
+          : [{ text: res.reply.reply_en, lang: "en-US" }],
+      );
     } catch (err: unknown) {
+      if (!mountedRef.current || sceneEpochRef.current !== myEpoch) return;
       setActionError(err instanceof Error ? err.message : "小伙伴信号晃了一下，再试一次吧！");
-    } finally {
       setThinking(false);
     }
   };
 
   const handleVoiceSpeak = async () => {
-    if (recording || thinking) return;
+    if (!activeScene || recording || thinking) return;
+    const targetScene = activeScene;
+    const myEpoch = sceneEpochRef.current;
+    const controller = new AbortController();
+    recordAbortRef.current = controller;
     setRecording(true);
     setActionError("");
+    let heard: string | null = null;
     try {
-      const heard = await recordAndTranscribe(3200);
-      if (!heard) {
-        setActionError("刚刚声音有点轻，可以再点麦克风大声说一次，或者直接点下面的图画卡片回应哦！");
-        return;
-      }
-      await sendUtterance(heard);
+      heard = await recordAndTranscribe(3200, { language: "en", signal: controller.signal });
     } finally {
-      setRecording(false);
+      if (recordAbortRef.current === controller) {
+        recordAbortRef.current = null;
+      }
+      if (mountedRef.current && sceneEpochRef.current === myEpoch) {
+        setRecording(false);
+      }
     }
+    if (!mountedRef.current || controller.signal.aborted || sceneEpochRef.current !== myEpoch) {
+      return;
+    }
+    if (!heard) {
+      setActionError("刚刚声音有点轻，可以再点麦克风大声说一次，或者直接点下面的图画卡片回应哦！");
+      return;
+    }
+    await sendUtterance(heard, targetScene);
   };
 
   return (

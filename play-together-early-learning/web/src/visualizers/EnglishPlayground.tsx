@@ -1,5 +1,5 @@
 import { BookOpen, Eye, Mic, Volume2 } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { getLetterPhonemeTts } from "../data/phonicsCatalog";
 import { canUseMicrophone, recordAndTranscribe, speakText } from "../speech/speechBridge";
 import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
@@ -21,9 +21,20 @@ export function EnglishActivityBoard({
 }: EnglishProps): ReactElement {
   const [litLetters, setLitLetters] = useState<number[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
+  const [voiceMessage, setVoiceMessage] = useState("");
   const [recording, setRecording] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [showWordText, setShowWordText] = useState(false);
+  const mountedRef = useRef(true);
+  const recordAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordAbortRef.current?.abort();
+    };
+  }, []);
 
   if (activity.kind === "listen_pick") {
     return (
@@ -46,8 +57,8 @@ export function EnglishActivityBoard({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-          {activity.options.map((card) => {
+        <div className="grid w-full max-w-xl grid-cols-1 justify-items-center gap-4 sm:grid-cols-3">
+          {activity.options.map((card, cardIdx) => {
             const isPicked = pickedId === card.id;
             const ringStyle =
               isPicked && feedbackStatus === "correct"
@@ -59,13 +70,14 @@ export function EnglishActivityBoard({
               <button
                 key={card.id}
                 type="button"
+                aria-label={showWordText ? card.word : `图画选项 ${cardIdx + 1}`}
                 disabled={disabled}
                 onClick={() => {
                   playTapPop();
                   setPickedId(card.id);
                   onComplete(card.id);
                 }}
-                className={`flex h-44 w-44 flex-col items-center justify-center gap-3 rounded-3xl border-2 p-4 shadow-[0_6px_16px_rgba(43,36,30,0.08)] transition ${ringStyle}`}
+                className={`flex h-44 w-full max-w-[176px] flex-col items-center justify-center gap-3 rounded-3xl border-2 p-4 shadow-[0_6px_16px_rgba(43,36,30,0.08)] transition ${ringStyle}`}
               >
                 <TokenIllustration iconKey={card.icon_key} size={90} tintHex={card.color_hex} />
                 {(showWordText || (isPicked && feedbackStatus === "correct")) && (
@@ -95,13 +107,26 @@ export function EnglishActivityBoard({
     };
 
     const handleVoiceRead = async () => {
+      if (recording || disabled) return;
+      const controller = new AbortController();
+      recordAbortRef.current = controller;
       setRecording(true);
       try {
-        await recordAndTranscribe(2400);
-        // Zero-foundation encouragement: speaking aloud completes the phonics blend!
-        onComplete(target.id);
+        setVoiceMessage("");
+        const transcript = await recordAndTranscribe(2400, { language: "en", signal: controller.signal });
+        if (!mountedRef.current || controller.signal.aborted) return;
+        if (transcript) {
+          onComplete(transcript);
+        } else {
+          setVoiceMessage("这次没听清。可以再读一次，或点「拼读完成」。");
+        }
       } finally {
-        setRecording(false);
+        if (recordAbortRef.current === controller) {
+          recordAbortRef.current = null;
+        }
+        if (mountedRef.current) {
+          setRecording(false);
+        }
       }
     };
 
@@ -115,8 +140,9 @@ export function EnglishActivityBoard({
               <button
                 key={idx}
                 type="button"
+                disabled={disabled || recording}
                 onClick={() => handleTapLetter(idx, ch)}
-                className={`flex h-20 w-20 items-center justify-center rounded-2xl border-2 border-[#2B241E] text-4xl font-extrabold transition ${
+                className={`flex h-20 w-20 items-center justify-center rounded-2xl border-2 border-[#2B241E] text-4xl font-extrabold transition disabled:opacity-50 ${
                   active ? "bg-[#F6D58E] scale-105" : "bg-[#FFFDF8]"
                 }`}
               >
@@ -125,6 +151,7 @@ export function EnglishActivityBoard({
             );
           })}
         </div>
+        {voiceMessage && <p role="status">{voiceMessage}</p>}
         <div className="flex flex-wrap items-center justify-center gap-3">
           {canUseMicrophone() && (
             <button
@@ -139,7 +166,7 @@ export function EnglishActivityBoard({
           )}
           <button
             type="button"
-            disabled={!allLit || disabled}
+            disabled={!allLit || disabled || recording}
             onClick={() => {
               playTapPop();
               onComplete(target.id);
@@ -154,11 +181,20 @@ export function EnglishActivityBoard({
     );
   }
 
-  // 4-page i+1 micro picture book
+  // 4-page i+1 micro picture book (or safe fallback if pages empty)
   const pages = activity.story_pages;
   const current = pages[pageIndex] ?? pages[0];
   if (!current) {
-    return <div />;
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => onComplete(activity.answer_word_id)}
+        className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
+      >
+        继续下一关 →
+      </button>
+    );
   }
   const isLastPage = pageIndex >= pages.length - 1;
 
@@ -181,14 +217,14 @@ export function EnglishActivityBoard({
         />
 
         <div className="flex flex-wrap justify-center gap-2 text-center text-2xl font-extrabold text-[#2B241E]">
-          {current.english_text.split(" ").map((token, idx) => {
-            const clean = token.replace(/[^a-zA-Z]/g, "").toLowerCase();
-            const isFocus = clean === current.highlight_word.toLowerCase();
+          {current.english_text.trim().split(/\s+/).map((token, idx) => {
+            const spokenWord = token.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "");
+            const isFocus = spokenWord.toLowerCase() === current.highlight_word.toLowerCase();
             return (
               <button
                 key={idx}
                 type="button"
-                onClick={() => void speakText(clean || token, "en-US")}
+                onClick={() => void speakText(spokenWord || token, "en-US")}
                 className={`rounded-lg px-2 py-0.5 transition hover:bg-[#F6D58E] ${
                   isFocus ? "bg-[#F6D58E]/70 underline decoration-2" : ""
                 }`}

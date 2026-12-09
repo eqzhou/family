@@ -10,7 +10,7 @@ from early_learning.curriculum.catalog import (
     MATH_SKILL_TITLES_ZH,
     TPR_LIVING_ROOM_TEMPLATES,
 )
-from early_learning.english_engine.generator import select_i_plus_one_words
+from early_learning.english_engine.vocabulary import select_i_plus_one_words
 from pydantic import BaseModel
 
 
@@ -65,7 +65,7 @@ def build_director_cards(
         DirectorCard(
             card_id=f"dir-tpr-{uuid.uuid4().hex[:6]}",
             domain="english",
-            skill_id=target_w.id,
+            skill_id="living_room_en_tpr",
             title_zh="第 1 关：TPR 全身英语律动操（弟弟零看屏）",
             spoken_english_cue=tpr_samples[0][0],
             parent_script_zh=f"手机揣手里点播放语音：{tpr_samples[0][1]}",
@@ -78,7 +78,7 @@ def build_director_cards(
             domain="math",
             skill_id="count_1_5",
             title_zh=f"第 2 关：{MATH_SKILL_TITLES_ZH['count_1_5']}寻宝",
-            spoken_english_cue=f"Let's find {count_n} toys! One, two, three!",
+            spoken_english_cue=f"Let's find {count_n} toys and count them together!",
             parent_script_zh=(
                 f"请弟弟去家里找 **{count_n} 个积木或小勺子**排成一排，"
                 f"握着他的手指点一个数一个（1 到 {count_n}）。"

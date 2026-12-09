@@ -51,6 +51,7 @@ export function FlashSubitizeLab({ childId, onStarEarned }: Props): ReactElement
       const seq = reqSeqRef.current + 1;
       reqSeqRef.current = seq;
       stopSpeaking();
+      setProblem(null);
       setLoadError("");
       setSolved(false);
       setWrongCount(0);
@@ -110,8 +111,10 @@ export function FlashSubitizeLab({ childId, onStarEarned }: Props): ReactElement
       const spec = problem.visual_spec;
       const gA = spec.flash_group_a ?? 0;
       const gB = spec.flash_group_b ?? 0;
-      const explain =
-        gA > 0 && gB > 0
+      const isDice = spec.flash_layout === "dice" && spec.primary_count <= 6;
+      const explain = isDice
+        ? `火眼金睛！一眼认出骰子点阵，正好是 ${expected} 个！`
+        : gA > 0 && gB > 0
           ? `火眼金睛！你看：${gA} 个和 ${gB} 个合起来，正好是 ${expected} 个！`
           : `一眼就看出来啦！一共有 ${expected} 个！`;
       setFeedback(explain);
@@ -120,7 +123,7 @@ export function FlashSubitizeLab({ childId, onStarEarned }: Props): ReactElement
       apiClient.recordMathLabPracticeSafe(childId, {
         skillId: "flash_subitize",
         correct: true,
-        detailNote: `${gA}+${gB}=${expected}`,
+        detailNote: isDice ? `dice=${expected}` : `${gA}+${gB}=${expected}`,
       });
     } else {
       playGentleNudge();
@@ -129,10 +132,15 @@ export function FlashSubitizeLab({ childId, onStarEarned }: Props): ReactElement
       setWrongAns(ans);
       setVisible(true);
       setFlashNonce((n) => n + 1);
+      const isDice = problem.visual_spec.flash_layout === "dice" && problem.visual_spec.primary_count <= 6;
       const nudge =
         nextWrong >= 2
-          ? "这次让卡牌一直亮着，我们把左右两小堆合在一起慢慢数数看！"
-          : "差点就对啦！再闪一次给你看，试着分成两小堆一眼认出来！";
+          ? isDice
+            ? "这次让骰子点阵一直亮着，我们慢慢点一点数清楚！"
+            : "这次让卡牌一直亮着，我们把左右两小堆合在一起慢慢数数看！"
+          : isDice
+            ? "差点就对啦！再闪一次给你看，记住骰子点阵的样子！"
+            : "差点就对啦！再闪一次给你看，试着分成两小堆一眼认出来！";
       setFeedback(nudge);
       void speakText(nudge, "zh-CN");
       apiClient.recordMathLabPracticeSafe(childId, {
@@ -297,12 +305,12 @@ export function FlashSubitizeLab({ childId, onStarEarned }: Props): ReactElement
           const isRight = solved && problem?.expected_answer === val;
           const isWrong = wrongAns === val;
           return (
-            <button
-              key={num}
-              type="button"
-              disabled={solved}
-              onClick={() => handlePickNumber(num)}
-              className={`flex h-15 items-center justify-center rounded-2xl border-2 border-[#2B241E] text-2xl font-extrabold shadow-xs transition active:scale-95 ${
+              <button
+                key={num}
+                type="button"
+                disabled={solved || !problem || Boolean(loadError)}
+                onClick={() => handlePickNumber(num)}
+                className={`flex h-15 items-center justify-center rounded-2xl border-2 border-[#2B241E] text-2xl font-extrabold shadow-xs transition active:scale-95 disabled:opacity-45 ${
                 isRight
                   ? "scale-105 bg-[#388660] text-white"
                   : isWrong

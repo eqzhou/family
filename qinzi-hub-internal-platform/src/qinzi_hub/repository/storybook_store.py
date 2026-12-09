@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 from pathlib import Path
 
 from qinzi_hub.domain.models import IllustratedStorybook
@@ -47,15 +48,79 @@ class StorybookRepository:
 
     def get_book(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
         with self._connect() as conn:
+            return self._read_book(conn, child_id, book_id)
+
+    @staticmethod
+    def _read_book(
+        conn: sqlite3.Connection, child_id: str, book_id: str
+    ) -> IllustratedStorybook | None:
+        row = conn.execute(
+            "SELECT payload_json FROM storybooks WHERE child_id = ? AND id = ?", (child_id, book_id)
+        ).fetchone()
+        return IllustratedStorybook.model_validate_json(row["payload_json"]) if row else None
+
+    @staticmethod
+    def _update_book(conn: sqlite3.Connection, book: IllustratedStorybook) -> None:
+        conn.execute(
+            "UPDATE storybooks SET payload_json = ? WHERE child_id = ? AND id = ?",
+            (book.model_dump_json(), book.child_id, book.id),
+        )
+
+    def set_page_image(
+        self,
+        child_id: str,
+        book_id: str,
+        page_number: int,
+        image_url: str,
+        *,
+        model: str = "",
+        only_if_empty: bool = False,
+    ) -> tuple[IllustratedStorybook, str | None]:
+        """Merge one page atomically and return the file this write made obsolete."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            book = self._read_book(conn, child_id, book_id)
+            if book is None or not 1 <= page_number <= len(book.pages):
+                raise KeyError("绘本或画页已不存在")
+            page = book.pages[page_number - 1]
+            if only_if_empty and page.image_url:
+                # A manual repaint took precedence over the initial render.
+                return book, image_url if image_url != page.image_url else None
+            old_url = page.image_url
+            page.image_url = image_url
+            if model:
+                book.model_used = model
+            if all(p.image_url for p in book.pages):
+                book.status = "ready"
+            self._update_book(conn, book)
+            return book, old_url if old_url != image_url else None
+
+    def recover_interrupted_books(self) -> None:
+        """The single-worker application lost its rendering threads on restart."""
+        with self._connect() as conn:
+            conn.execute(
+                """UPDATE storybooks
+                   SET payload_json = json_set(payload_json, '$.status',
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM json_each(payload_json, '$.pages') p
+                           WHERE COALESCE(json_extract(p.value, '$.image_url'), '') = ''
+                       ) THEN 'partial' ELSE 'ready' END)
+                   WHERE json_extract(payload_json, '$.status') = 'illustrating'"""
+            )
+
+    def finish_illustrating(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            book = self._read_book(conn, child_id, book_id)
+            if book:
+                book.status = "ready" if all(p.image_url for p in book.pages) else "partial"
+                self._update_book(conn, book)
+            return book
+
+    def delete_book(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
+        with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload_json FROM storybooks WHERE child_id = ? AND id = ?",
+                "DELETE FROM storybooks WHERE child_id = ? AND id = ? RETURNING payload_json",
                 (child_id, book_id),
             ).fetchone()
             return IllustratedStorybook.model_validate_json(row["payload_json"]) if row else None
-
-    def delete_book(self, child_id: str, book_id: str) -> None:
-        with self._connect() as conn:
-            conn.execute(
-                "DELETE FROM storybooks WHERE child_id = ? AND id = ?",
-                (child_id, book_id),
-            )

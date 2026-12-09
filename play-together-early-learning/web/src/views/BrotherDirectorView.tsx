@@ -13,6 +13,18 @@ interface Props {
   onExit: () => void;
 }
 
+function renderBoldSegments(text: string): Array<string | ReactElement> {
+  return text.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+      <strong key={idx} className="font-extrabold text-[#D96B43]">
+        {part.slice(2, -2)}
+      </strong>
+    ) : (
+      part
+    ),
+  );
+}
+
 export function BrotherDirectorView({ child, track, onExit }: Props): ReactElement {
   const [session, setSession] = useState<MissionSession | null>(null);
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -22,6 +34,15 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
   const [feedback, setFeedback] = useState("");
   const [loadError, setLoadError] = useState("");
   const nextTimerRef = useRef<number | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -29,8 +50,10 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
       window.clearTimeout(nextTimerRef.current);
       nextTimerRef.current = null;
     }
+    activeSessionIdRef.current = null;
     stopSpeaking();
     setSession(null);
+    setSubmitting(false);
     setLoadError("");
     setDoneAll(false);
     setFeedback("");
@@ -38,7 +61,10 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
     apiClient
       .startSession(child.id, track)
       .then((sess) => {
-        if (!cancelled) setSession(sess);
+        if (!cancelled) {
+          activeSessionIdRef.current = sess.session_id;
+          setSession(sess);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -47,6 +73,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
       });
     return () => {
       cancelled = true;
+      activeSessionIdRef.current = null;
       if (nextTimerRef.current !== null) {
         window.clearTimeout(nextTimerRef.current);
         nextTimerRef.current = null;
@@ -60,25 +87,30 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
 
   const handleRecordOutcome = async (status: "done" | "retry") => {
     if (!session || !step || submitting) return;
+    const mySessionId = session.session_id;
     setSubmitting(true);
     try {
-      const res = await apiClient.submitStep(session.session_id, step.step_id, status, 1);
+      const res = await apiClient.submitStep(mySessionId, step.step_id, status, 1);
+      if (!mountedRef.current || activeSessionIdRef.current !== mySessionId) return;
       if (status === "done") playSuccessChime();
       setFeedback(res.coach_feedback_zh);
       if (res.session_completed) {
         setDoneAll(true);
+        setSubmitting(false);
       } else {
         nextTimerRef.current = window.setTimeout(() => {
+          nextTimerRef.current = null;
+          if (!mountedRef.current || activeSessionIdRef.current !== mySessionId) return;
           setFeedback("");
           setIdx((prev) => Math.min(prev + 1, session.steps.length - 1));
           setSubmitting(false);
         }, 850);
-        return;
       }
     } catch {
+      if (!mountedRef.current || activeSessionIdRef.current !== mySessionId) return;
       setFeedback("网络开小差啦，请再点一次记录哦！");
+      setSubmitting(false);
     }
-    setSubmitting(false);
   };
 
   if (doneAll) {
@@ -89,7 +121,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
         </div>
         <h1 className="text-3xl font-extrabold text-[#2B241E]">这一组客厅陪玩圆满打卡！</h1>
         <p className="text-base leading-relaxed text-[#68594B]">
-          弟弟今天零看屏幕完成了实景互动游戏，记录已存入他的成长档案（未来升入闯关模式将自动衔接）。
+          {child.display_name}今天零看屏幕完成了实景互动游戏，记录已存入成长档案（未来升入闯关模式将自动衔接）。
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
@@ -164,14 +196,16 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
           >
             <Volume2 className="h-7 w-7 shrink-0" />
             <div>
-              <div className="text-xs text-[#68594B]">点我外放英语口令（带动弟弟一起做动作）</div>
+              <div className="text-xs text-[#68594B]">
+                点我外放英语口令（带动{child.display_name}一起做动作）
+              </div>
               <div className="text-lg">{card.spoken_english_cue}</div>
             </div>
           </button>
 
           <div className="rounded-2xl border border-[#2B241E]/15 bg-[#FFFDF8] p-4">
             <p className="text-base leading-relaxed font-semibold text-[#2B241E]">
-              {card.parent_script_zh}
+              {renderBoldSegments(card.parent_script_zh)}
             </p>
           </div>
 
@@ -196,7 +230,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
               onClick={() => void handleRecordOutcome("done")}
               className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-[#2B241E] bg-[#388660] py-3.5 font-extrabold text-white disabled:opacity-50"
             >
-              <CheckCircle2 className="h-5 w-5" /> 弟弟做到啦！
+              <CheckCircle2 className="h-5 w-5" /> {child.display_name}做到啦！
             </button>
           </div>
         </div>

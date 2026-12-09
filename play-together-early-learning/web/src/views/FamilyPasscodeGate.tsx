@@ -4,7 +4,7 @@ import { apiClient } from "../services/apiClient";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
-  onAuthenticated: () => void;
+  onAuthenticated: () => Promise<void> | void;
 }
 
 export function FamilyPasscodeGate({ onAuthenticated }: Props): ReactElement {
@@ -19,7 +19,7 @@ export function FamilyPasscodeGate({ onAuthenticated }: Props): ReactElement {
     setError("");
     try {
       await apiClient.loginFamilyGate(passcode.trim());
-      onAuthenticated();
+      await onAuthenticated();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "口令验证未通过");
     } finally {
@@ -43,9 +43,14 @@ export function FamilyPasscodeGate({ onAuthenticated }: Props): ReactElement {
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="flex w-full flex-col gap-3.5">
+          <label htmlFor="family-passcode-input" className="sr-only">
+            家庭访问口令
+          </label>
           <input
+            id="family-passcode-input"
             type="password"
             autoComplete="current-password"
+            aria-label="家庭访问口令"
             placeholder="输入家庭访问口令"
             value={passcode}
             onChange={(e) => setPasscode(e.target.value)}

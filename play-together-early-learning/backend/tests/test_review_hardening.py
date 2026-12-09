@@ -12,6 +12,7 @@ from early_learning.orchestrator.printable_and_stickers import remove_owned_draw
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from fastapi.testclient import TestClient
 from qinzi_hub.domain.models import (
+    EarnedSticker,
     IllustratedStorybook,
     IllustratedStoryPage,
     LearningAttempt,
@@ -264,3 +265,33 @@ def test_static_cache_control_headers_and_gzip(tmp_path: Path) -> None:
     assert r_js.status_code == 200
     assert r_js.headers.get("cache-control") == "public, max-age=31536000, immutable"
     assert r_js.headers.get("content-encoding") == "gzip"
+
+
+def test_sticker_deletion_cleans_art_outside_gallery_window(tmp_path: Path) -> None:
+    db = tmp_path / "gallery.db"
+    repo = SQLiteLearnerRepository(db)
+    for idx in range(31):
+        repo.save_sticker(
+            EarnedSticker(
+                id=f"stk-{idx}",
+                child_id="sister",
+                english_phrase="a duck",
+                icon_key="duck",
+                color_hex="#ff0",
+                created_at=f"2026-01-{idx + 1:02d}",
+                image_url=f"/api/drawings/stk-{idx}.webp",
+                sketch_url=f"/api/drawings/stk-{idx}-sketch.png",
+            )
+        )
+    client = TestClient(
+        create_app(db_path=db, gateway=DeterministicMockAdapter(), access_passcode="")
+    )
+    files = [(tmp_path / "drawings" / name) for name in ("stk-0.webp", "stk-0-sketch.png")]
+    for path in files:
+        path.write_bytes(b"test drawing")
+    assert "stk-0" not in {s.id for s in repo.list_stickers("sister")}
+    assert client.delete("/api/stickers/brother/stk-0").is_success
+    assert all(path.is_file() for path in files)
+    assert client.delete("/api/stickers/sister/stk-0").is_success
+    assert not any(path.exists() for path in files)
+    assert client.delete("/api/stickers/sister/stk-0").is_success

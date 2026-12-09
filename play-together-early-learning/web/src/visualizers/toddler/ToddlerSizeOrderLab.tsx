@@ -30,9 +30,9 @@ interface SizeToken {
 }
 
 const SIZE_LEVELS: SizeToken[] = [
-  { rank: 0, px: 40, label: "最小" },
-  { rank: 1, px: 64, label: "中等" },
-  { rank: 2, px: 88, label: "最大" },
+  { rank: 0, px: 34, label: "最小" },
+  { rank: 1, px: 52, label: "中等" },
+  { rank: 2, px: 70, label: "最大" },
 ];
 
 const ALL_PERMS: Array<[0 | 1 | 2, 0 | 1 | 2, 0 | 1 | 2]> = [
@@ -124,7 +124,7 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
             : round.ascending
               ? "最大的"
               : "最小的";
-        setFeedback(`选对啦！接下来点【${nextWord}】那一只吧！`);
+        setFeedback(`选对啦！接下来点【${nextWord}】那一${round.unit}吧！`);
         void speakText(`真棒！接下来点${nextWord}！`, "zh-CN");
       }
     } else {
@@ -139,7 +139,7 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
             : round.ascending
               ? "最大的"
               : "最小的";
-      const msg = `仔细比一比个头哦，这一步要先找【${targetWord}】那一只！`;
+      const msg = `仔细比一比个头哦，这一步要先找【${targetWord}】那一${round.unit}！`;
       setFeedback(msg);
       void speakText(msg, "zh-CN");
     }
@@ -162,12 +162,12 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
       </div>
 
       {/* Stepped podium display */}
-      <div className="flex w-full max-w-xl flex-col items-center gap-3 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5">
+      <div className="flex w-full max-w-xl flex-col items-center gap-3 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-3.5 sm:p-5">
         <span className="rounded-full bg-[#FEF6E0] px-4 py-1 text-xs font-extrabold text-[#2B241E]">
           排队领奖台（{round.ascending ? "小 → 中 → 大" : "大 → 中 → 小"}）
         </span>
 
-        <div className="grid w-full grid-cols-3 items-end gap-3 pt-2">
+        <div className="grid w-full grid-cols-3 items-end gap-2 pt-2 sm:gap-3">
           {[0, 1, 2].map((slotIdx) => {
             const item = placed[slotIdx];
             const slotLabel =
@@ -183,7 +183,7 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
             return (
               <div
                 key={slotIdx}
-                className={`flex min-h-[138px] flex-col items-center justify-end gap-2 rounded-2xl border-2 p-3 ${
+                className={`flex min-h-[120px] flex-col items-center justify-end gap-2 overflow-hidden rounded-2xl border-2 p-2 sm:min-h-[138px] sm:p-3 ${
                   item
                     ? "animate-pop border-[#388660] bg-[#EBF7F0]"
                     : "border-dashed border-[#2B241E]/25 bg-[#FAF6EE]"
@@ -192,9 +192,9 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
                 {item ? (
                   <TokenIllustration iconKey={round.iconKey} size={item.px} />
                 ) : (
-                  <span className="mb-8 text-2xl font-extrabold text-[#68594B]/35">?</span>
+                  <span className="mb-6 text-2xl font-extrabold text-[#68594B]/35">?</span>
                 )}
-                <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-extrabold text-[#2B241E]">
+                <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#2B241E] sm:px-2.5 sm:text-xs">
                   {slotLabel}
                 </span>
               </div>
@@ -205,7 +205,7 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
 
       {/* Candidates row */}
       {!solved ? (
-        <div className="grid w-full max-w-xl grid-cols-3 items-end gap-3">
+        <div className="grid w-full max-w-xl grid-cols-3 items-end gap-2 sm:gap-3">
           {round.shuffled.map((tok) => {
             const used = placed.some((p) => p.rank === tok.rank);
             return (
@@ -214,7 +214,7 @@ export function ToddlerSizeOrderLab({ childId, onStarEarned }: Props): ReactElem
                 type="button"
                 disabled={used}
                 onClick={() => handleTapCandidate(tok)}
-                className={`flex min-h-[132px] flex-col items-center justify-center rounded-3xl border-2 p-3 transition active:scale-95 ${
+                className={`flex min-h-[112px] flex-col items-center justify-center overflow-hidden rounded-3xl border-2 p-2 transition active:scale-95 sm:min-h-[132px] sm:p-3 ${
                   used
                     ? "border-dashed border-[#2B241E]/15 bg-[#FAF6EE]/50 opacity-25"
                     : "border-[#2B241E] bg-[#FFFDF8] shadow-sm hover:-translate-y-1 hover:bg-[#FFF9EB]"

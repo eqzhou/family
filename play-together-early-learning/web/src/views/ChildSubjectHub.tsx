@@ -11,6 +11,7 @@ export type { StudioChoice };
 interface Props {
   child: ChildProfile;
   switchingMode?: boolean;
+  errorMsg?: string;
   onToggleMode: (nextMode: AgeInteractionMode) => void;
   onSelectStudio: (choice: StudioChoice) => void;
   onBackHome: () => void;
@@ -19,28 +20,35 @@ interface Props {
 export function ChildSubjectHub({
   child,
   switchingMode = false,
+  errorMsg = "",
   onToggleMode,
   onSelectStudio,
   onBackHome,
 }: Props): ReactElement {
   const isDirector = child.mode === "director";
-  const isToddler = child.id === "brother" || child.age_years <= 4.5;
+  const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
 
-  const featuredIds: [StudioChoice, StudioChoice] = isToddler
+  const featuredIds: [StudioChoice, StudioChoice] = isDirector
+    ? ["math", "english"]
+    : isToddler
     ? ["toddler_play", "toddler_english"]
     : ["math_lab", "phonics_lab"];
 
-  const groupRows: Array<{ heading: string; ids: StudioChoice[] }> = isToddler
-    ? [
-        { heading: "客厅亲子零看屏陪玩卡", ids: ["math", "english"] },
-        { heading: "绘本共读与涂鸦创作", ids: ["storybook", "drawing_book", "vocab_wall"] },
-      ]
-    : [
-        { heading: "数学思维与空间时钟", ids: ["spatial_time", "math"] },
-        { heading: "英语对话与图画词典", ids: ["forest_theater", "english", "vocab_wall"] },
-        { heading: "AI 绘本与神笔创作", ids: ["storybook", "drawing_book"] },
-      ];
+  const groupRows: Array<{ heading: string; ids: StudioChoice[] }> = [];
+  if (isDirector) {
+    groupRows.push({
+      heading: "亲子互动工坊",
+      ids: isToddler
+        ? ["toddler_play", "toddler_english"]
+        : ["math_lab", "phonics_lab", "spatial_time", "forest_theater"],
+    });
+  } else {
+    groupRows.push({ heading: "分科学习", ids: ["math", "english"] });
+    groupRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
+    if (isToddler) groupRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
+  }
+  groupRows.push({ heading: "绘本共读与涂鸦创作", ids: ["storybook", "drawing_book", "vocab_wall"] });
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
@@ -69,6 +77,12 @@ export function ChildSubjectHub({
           {isDirector ? "实景卡模式 · 切换直接点玩" : "直接点玩 · 切换实景卡"}
         </button>
       </header>
+
+      {errorMsg && (
+        <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
+          {errorMsg}
+        </div>
+      )}
 
       <section className="paper-card flex items-center justify-between gap-4 rounded-3xl px-5 py-4 sm:px-7">
         <div className="flex items-center gap-4">

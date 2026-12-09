@@ -8,8 +8,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from early_learning.agents.tutor_agents import PlannerAgent
+from early_learning.artwork import DrawingCreationError
+from early_learning.artwork import remove_owned_drawing_file as remove_owned_drawing_file
 from early_learning.curriculum.catalog import VOCAB_BY_ID
-from early_learning.english_engine.generator import select_i_plus_one_words
+from early_learning.english_engine.vocabulary import select_i_plus_one_words
 from early_learning.math_engine.generator import build_problem
 from early_learning.orchestrator.models import PrintableMathItem, PrintableWorksheetDTO
 from pydantic import BaseModel
@@ -19,27 +21,25 @@ from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.safety.guardrails import sanitize_magic_canvas_prompt
 
-_IRREGULAR_PLURALS = {"fish": "fish", "fox": "foxes", "bus": "buses", "box": "boxes"}
+_IRREGULAR_PLURALS = {
+    "fish": "fish",
+    "fox": "foxes",
+    "bus": "buses",
+    "box": "boxes",
+    "strawberry": "strawberries",
+}
+_MAX_SKETCH_BYTES = 5 * 1024 * 1024
 
 
-class DrawingCreationError(Exception):
-    """Raised when live AI image rendering fails so broken placeholders never pollute the book."""
+def _pluralize_noun(noun: str, qty: int) -> str:
+    if qty == 1 or not noun:
+        return noun
+    if noun in _IRREGULAR_PLURALS:
+        return _IRREGULAR_PLURALS[noun]
+    if len(noun) >= 2 and noun.endswith("y") and noun[-2] not in "aeiou":
+        return f"{noun[:-1]}ies"
+    return f"{noun}s"
 
-
-def remove_owned_drawing_file(drawings_dir: Path | None, url: str | None) -> None:
-    """Safely delete a local drawing file owned under drawings_dir (ignores external/data URLs)."""
-    if drawings_dir is None or not url or not url.startswith("/api/drawings/"):
-        return
-    filename = url.removeprefix("/api/drawings/").split("?", 1)[0].strip()
-    if not filename or "/" in filename or "\\" in filename or ".." in filename:
-        return
-    try:
-        base_dir = drawings_dir.resolve()
-        candidate = (base_dir / filename).resolve()
-        if candidate.parent == base_dir and candidate.is_file():
-            candidate.unlink(missing_ok=True)
-    except OSError:
-        pass
 
 
 class _EnglishCaptionSchema(BaseModel):
@@ -50,10 +50,11 @@ def _decode_png_data_url(data_url: str) -> bytes | None:
     if not data_url or "," not in data_url:
         return None
     header, encoded = data_url.split(",", 1)
-    if "base64" not in header:
+    if "base64" not in header or len(encoded) > (_MAX_SKETCH_BYTES * 4) // 3 + 64:
         return None
     try:
-        return base64.b64decode(encoded)
+        raw = base64.b64decode(encoded)
+        return raw if len(raw) <= _MAX_SKETCH_BYTES else None
     except ValueError:
         return None
 
@@ -96,7 +97,7 @@ def mint_magic_sticker(
     if custom_idea.strip():
         phrase = _translate_idea_to_kid_english(gateway, custom_idea)
     else:
-        plural_noun = base_noun if qty == 1 else _IRREGULAR_PLURALS.get(base_noun, f"{base_noun}s")
+        plural_noun = _pluralize_noun(base_noun, qty)
         parts = [number_word.lower().strip(), color_word.lower().strip(), plural_noun]
         if prep_phrase.strip():
             parts.append(prep_phrase.strip().lower())
@@ -173,11 +174,24 @@ def create_printable_worksheet(
     mastery = repo.list_mastery(child_id)
     skills = planner.select_today_math_skills(child.math_stage, mastery, count=4)
     math_items: list[PrintableMathItem] = []
+    day_seed = date.today().toordinal()
     for idx, sid in enumerate(skills):
-        prob = build_problem(sid, difficulty=1, seed=idx + 10)
+        # Pattern train isn't representable by simple count_a/count_b rows on paper; use subitize_5
+        printable_sid = "subitize_5" if sid == "pattern_ab" else sid
+        prob = build_problem(printable_sid, difficulty=1, seed=day_seed + idx * 17)
         spec = prob.visual_spec
-        cnt_a = spec.primary_count or spec.part_a or spec.left_count or spec.left_total or 3
-        cnt_b = spec.secondary_count or spec.right_count or spec.right_known or 0
+        if spec.kind == "number_line":
+            cnt_a = max(1, spec.line_start)
+            cnt_b = abs(spec.line_delta)
+        elif spec.kind == "mini_shop":
+            cnt_a = max(1, spec.shop_price)
+            cnt_b = spec.shop_paid
+        elif spec.kind == "number_bond" and prob.skill_id in ("add_sub_10", "break_ten_sub"):
+            cnt_a = spec.whole
+            cnt_b = 0
+        else:
+            cnt_a = spec.primary_count or spec.part_a or spec.left_count or spec.left_total or 3
+            cnt_b = spec.secondary_count or spec.right_count or spec.right_known or 0
         math_items.append(
             PrintableMathItem(
                 prompt_zh=prob.prompt_zh,
@@ -189,7 +203,7 @@ def create_printable_worksheet(
         )
 
     known = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
-    words = select_i_plus_one_words(known, stage=child.english_stage, count=4, seed=99)
+    words = select_i_plus_one_words(known, stage=child.english_stage, count=4, seed=day_seed)
     return PrintableWorksheetDTO(
         child_name=child.display_name,
         age_years=child.age_years,

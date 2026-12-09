@@ -86,7 +86,7 @@ def test_vocab_dictionary_storybook_repaint_and_profile_settings(tmp_path: Path)
     assert r1.content == r2.content
     assert gw.tts_calls == 1
 
-    # 3. 48-word Visual Picture Dictionary & practice star mastery
+    # 3. Listening records exposure independently of assessed mastery
     vocab_res = client.get("/api/vocab/sister")
     assert vocab_res.status_code == 200
     words = vocab_res.json()["words"]
@@ -99,7 +99,7 @@ def test_vocab_dictionary_storybook_repaint_and_profile_settings(tmp_path: Path)
     vocab_after = client.get("/api/vocab/sister").json()["words"]
     apple_item = next(x for x in vocab_after if x["id"] == "apple")
     assert apple_item["practiced_count"] == 3
-    assert apple_item["mastery_level"] >= 1
+    assert apple_item["mastery_level"] == 0
 
     # 4. Single-page storybook repaint endpoint writes new WebP file and updates page URL
     book = client.post(

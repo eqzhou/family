@@ -7,11 +7,13 @@ export interface WordFamilyMember {
   word: string;
   iconKey: string;
   decodableSentence: string;
+  rimeTtsOverride?: string;
 }
 
 export interface WordFamilyDef {
   id: string;
   rime: string;
+  label?: string;
   rimeTts: string;
   colorBg: string;
   members: WordFamilyMember[];
@@ -31,7 +33,7 @@ export const CVC_WORD_FAMILIES: WordFamilyDef[] = [
   {
     id: "og",
     rime: "og",
-    rimeTts: "og",
+    rimeTts: "ogg",
     colorBg: "#EBF7F0",
     members: [
       { onset: "d", word: "dog", iconKey: "dog", decodableSentence: "The happy dog can jog!" },
@@ -41,7 +43,7 @@ export const CVC_WORD_FAMILIES: WordFamilyDef[] = [
   {
     id: "un",
     rime: "un",
-    rimeTts: "un",
+    rimeTts: "unn",
     colorBg: "#FEFCE8",
     members: [
       { onset: "s", word: "sun", iconKey: "sun", decodableSentence: "Look up! A big yellow sun!" },
@@ -51,7 +53,7 @@ export const CVC_WORD_FAMILIES: WordFamilyDef[] = [
   {
     id: "en",
     rime: "en",
-    rimeTts: "en",
+    rimeTts: "enn",
     colorBg: "#FFF7ED",
     members: [
       { onset: "h", word: "hen", iconKey: "hen", decodableSentence: "A little red hen has ten eggs!" },
@@ -61,7 +63,7 @@ export const CVC_WORD_FAMILIES: WordFamilyDef[] = [
   {
     id: "ox",
     rime: "ox",
-    rimeTts: "ox",
+    rimeTts: "ocks",
     colorBg: "#FDF2F8",
     members: [
       { onset: "f", word: "fox", iconKey: "fox", decodableSentence: "A little fox is in the box!" },
@@ -69,14 +71,33 @@ export const CVC_WORD_FAMILIES: WordFamilyDef[] = [
     ],
   },
   {
-    id: "ug_up",
+    id: "short_u",
     rime: "u",
+    label: "短元音 u 拼读",
     rimeTts: "uh",
     colorBg: "#EFF6FF",
     members: [
-      { onset: "b", word: "bug", iconKey: "bug", decodableSentence: "A tiny red bug is on a rug!" },
-      { onset: "c", word: "cup", iconKey: "cup", decodableSentence: "A blue cup of warm milk!" },
-      { onset: "b", word: "bus", iconKey: "bus", decodableSentence: "Beep beep! A big yellow bus!" },
+      {
+        onset: "b",
+        word: "bug",
+        iconKey: "bug",
+        rimeTtsOverride: "ugg",
+        decodableSentence: "A tiny red bug is on a rug!",
+      },
+      {
+        onset: "c",
+        word: "cup",
+        iconKey: "cup",
+        rimeTtsOverride: "upp",
+        decodableSentence: "A blue cup of warm milk!",
+      },
+      {
+        onset: "b",
+        word: "bus",
+        iconKey: "bus",
+        rimeTtsOverride: "uss",
+        decodableSentence: "Beep beep! A big yellow bus!",
+      },
     ],
   },
 ];

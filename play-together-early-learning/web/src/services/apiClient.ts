@@ -31,10 +31,16 @@ export class LockedGateError extends Error {
   }
 }
 
+let authRequiredHandler: (() => void) | null = null;
+
+export function setAuthRequiredHandler(handler: (() => void) | null): void {
+  authRequiredHandler = handler;
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     ...init,
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   if (response.status === 423) {
     const body = (await response.json()) as { detail: TimeGateState };
@@ -51,6 +57,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       // ignore non-json error body
     }
     if (response.status === 401) {
+      authRequiredHandler?.();
       throw new AuthRequiredError(detail);
     }
     throw new Error(detail);
@@ -146,9 +153,9 @@ export const apiClient = {
   generateStorybook(
     childId: string,
     payload: {
-      protagonist: string;
-      setting: string;
-      theme: string;
+      protagonist?: string;
+      setting?: string;
+      theme?: string;
       customIdea?: string;
     },
   ): Promise<IllustratedStorybook> {
@@ -156,9 +163,9 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify({
         child_id: childId,
-        protagonist: payload.protagonist,
-        setting: payload.setting,
-        theme: payload.theme,
+        protagonist: payload.protagonist ?? "",
+        setting: payload.setting ?? "",
+        theme: payload.theme ?? "",
         custom_idea: payload.customIdea ?? "",
       }),
     });
@@ -193,8 +200,8 @@ export const apiClient = {
     return requestJson<{ words: VocabWallItem[] }>(`/api/vocab/${childId}`);
   },
 
-  practiceVocabWord(childId: string, wordId: string): Promise<{ mastery: MasteryRecord }> {
-    return requestJson<{ mastery: MasteryRecord }>(`/api/vocab/${childId}/practice`, {
+  practiceVocabWord(childId: string, wordId: string): Promise<{ mastery: MasteryRecord; practiced_count: number }> {
+    return requestJson<{ mastery: MasteryRecord; practiced_count: number }>(`/api/vocab/${childId}/practice`, {
       method: "POST",
       body: JSON.stringify({ word_id: wordId }),
     });

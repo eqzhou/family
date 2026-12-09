@@ -31,6 +31,7 @@ export function CompareAndShopLab({ childId, onStarEarned }: Props): ReactElemen
       const seq = reqSeqRef.current + 1;
       reqSeqRef.current = seq;
       stopSpeaking();
+      setProblem(null);
       setLoadError("");
       setSolved(false);
       setPaired(false);
@@ -54,7 +55,6 @@ export function CompareAndShopLab({ childId, onStarEarned }: Props): ReactElemen
   );
 
   useEffect(() => {
-    stopSpeaking();
     loadChallenge(subMode, difficulty);
     return () => {
       reqSeqRef.current += 1;
@@ -131,7 +131,10 @@ export function CompareAndShopLab({ childId, onStarEarned }: Props): ReactElemen
           message={loadError}
           onRetry={() => loadChallenge(subMode, difficulty)}
         />
-      ) : !problem || !spec ? (
+      ) : !problem ||
+        !spec ||
+        (subMode === "shop" && spec.kind !== "mini_shop") ||
+        (subMode === "compare" && spec.kind !== "compare_diff") ? (
         <p className="py-10 font-bold text-[#68594B]">正在布置场景...</p>
       ) : subMode === "shop" ? (
         <MiniShopPanel

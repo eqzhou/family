@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from early_learning.english_engine.generator import DirectorCard, EnglishActivity, VocabCardDTO
+from early_learning.english_engine.director_cards import DirectorCard
+from early_learning.english_engine.generator import EnglishActivity
+from early_learning.english_engine.vocabulary import VocabCardDTO
 from early_learning.math_engine.models import BuggyRobotProblem, MathProblem
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import (

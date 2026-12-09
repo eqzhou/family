@@ -132,10 +132,19 @@ export function ToddlerFeedDinoLab({ childId, onStarEarned }: Props): ReactEleme
               <span
                 key={i}
                 className={`h-4 w-4 rounded-full border-2 border-[#2B241E] transition ${
-                  i < plateCount ? "bg-[#388660]" : "bg-white"
+                  i < plateCount
+                    ? plateCount > round.target
+                      ? "bg-[#D96B43]"
+                      : "bg-[#388660]"
+                    : "bg-white"
                 }`}
               />
             ))}
+            {plateCount > round.target && (
+              <span className="ml-1 rounded-full bg-[#FFF5EE] px-2 py-0.5 text-[11px] font-extrabold text-[#D96B43]">
+                多放了 {plateCount - round.target} 个
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -174,10 +183,12 @@ export function ToddlerFeedDinoLab({ childId, onStarEarned }: Props): ReactEleme
         <div className="flex flex-wrap items-center justify-center gap-4">
           <button
             type="button"
+            disabled={plateCount >= 6}
             onClick={handleFeedOne}
-            className="tactile-btn inline-flex items-center gap-3 rounded-3xl border-[#2B241E] bg-[#F6D58E] px-7 py-4 text-xl font-extrabold text-[#2B241E] shadow-sm hover:scale-103"
+            className="tactile-btn inline-flex items-center gap-3 rounded-3xl border-[#2B241E] bg-[#F6D58E] px-7 py-4 text-xl font-extrabold text-[#2B241E] shadow-sm hover:scale-103 disabled:opacity-45"
           >
-            <TokenIllustration iconKey={round.snackKey} size={44} />+ 喂 1 个给它！
+            <TokenIllustration iconKey={round.snackKey} size={44} />
+            {plateCount >= 6 ? "餐盘装满啦" : "+ 喂 1 个给它！"}
           </button>
           <button
             type="button"

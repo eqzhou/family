@@ -1,7 +1,8 @@
 from pathlib import Path
 
+import pytest
 from qinzi_hub.domain.models import CostRecord, CostTracker
-from qinzi_hub.gateway.env_slots import load_key_slots
+from qinzi_hub.gateway.env_slots import load_env_map, load_key_slots
 from qinzi_hub.safety.guardrails import (
     evaluate_time_gate,
     sanitize_magic_canvas_prompt,
@@ -115,3 +116,22 @@ def test_magic_canvas_prompt_sanitizer_keeps_kid_friendly_english() -> None:
         "two yellow ducks", "", "", "", has_child_sketch=True
     )
     assert "preserve the child's original composition" in sketch_prompt.lower()
+
+
+def test_active_slot_uses_its_own_relay_when_primary_url_is_unset(tmp_path: Path):
+    config = tmp_path / "slots.conf"
+    config.write_text(
+        "OPENAI_API_KEY=demo\nOPENAI_API_KEY_2=demo\nOPENAI_BASE_URL_2=https://relay.example/v1\n"
+    )
+    (slot,) = load_key_slots(config, include_process_env=False)
+    assert (slot.slot_label, slot.base_url) == ("slot-2", "https://relay.example/v1")
+
+
+def test_explicit_config_path_and_container_pin(tmp_path: Path, monkeypatch):
+    config = tmp_path / "test.conf"
+    monkeypatch.setenv("OPENAI_ENV_PATH", str(config))
+    with pytest.raises(FileNotFoundError, match="OPENAI_ENV_PATH"):
+        load_env_map()
+    config.touch()
+    monkeypatch.setenv("PARENT_DEFAULT_PIN", "2468")
+    assert load_env_map()["PARENT_DEFAULT_PIN"] == "2468"

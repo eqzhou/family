@@ -1,5 +1,5 @@
 import { ArrowLeft, Star } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { type ReactElement, type ReactNode, useEffect } from "react";
 import { stopSpeaking } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
 import { CelebrationBurst } from "./CelebrationBurst";
@@ -35,6 +35,8 @@ export function WorkshopShell<T extends string>({
   onBack,
   children,
 }: Props<T>): ReactElement {
+  useEffect(() => () => stopSpeaking(), []);
+
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-5 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
       <CelebrationBurst burstKey={burstKey} />
@@ -79,6 +81,9 @@ export function WorkshopShell<T extends string>({
               type="button"
               onClick={() => {
                 playTapPop();
+                if (tab.id !== activeTab) {
+                  stopSpeaking();
+                }
                 onSelectTab(tab.id);
               }}
               className={`tactile-btn flex items-center gap-2.5 rounded-2xl p-3 text-left ${

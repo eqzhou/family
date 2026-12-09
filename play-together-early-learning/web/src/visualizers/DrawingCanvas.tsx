@@ -121,8 +121,9 @@ function drawGuideTemplate(ctx: CanvasRenderingContext2D, kind: string): void {
 
 export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElement {
   const domRef = useRef<HTMLCanvasElement | null>(null);
-  const drawingRef = useRef(false);
-  const hasInkRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
+  const lastPtRef = useRef<{ x: number; y: number } | null>(null);
+  const strokeCountRef = useRef(0);
   const hasTemplateRef = useRef(false);
   const historyRef = useRef<ImageData[]>([]);
   const [color, setColor] = useState<string>("#F2B01E");
@@ -133,15 +134,16 @@ export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElem
     const canvas = domRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
+    activePointerIdRef.current = null;
+    lastPtRef.current = null;
+    strokeCountRef.current = 0;
     ctx.fillStyle = PAPER_COLOR;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     if (template) {
       drawGuideTemplate(ctx, template);
       hasTemplateRef.current = true;
-      hasInkRef.current = true;
     } else {
       hasTemplateRef.current = false;
-      hasInkRef.current = false;
     }
     historyRef.current = [ctx.getImageData(0, 0, canvas.width, canvas.height)];
   };
@@ -152,7 +154,9 @@ export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElem
 
   useImperativeHandle(canvasRef, () => ({
     exportPngDataUrl: () => {
-      if (!domRef.current || !hasInkRef.current) return undefined;
+      if (!domRef.current || (!hasTemplateRef.current && strokeCountRef.current <= 0)) {
+        return undefined;
+      }
       return domRef.current.toDataURL("image/png");
     },
   }));
@@ -167,14 +171,15 @@ export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElem
   };
 
   const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== null) return;
     const canvas = domRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    drawingRef.current = true;
-    hasInkRef.current = true;
+    activePointerIdRef.current = e.pointerId;
 
     const pt = toCanvasCoords(e);
+    lastPtRef.current = pt;
     ctx.beginPath();
     ctx.moveTo(pt.x, pt.y);
     ctx.lineCap = "round";
@@ -186,17 +191,24 @@ export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElem
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current || !domRef.current) return;
+    if (activePointerIdRef.current !== e.pointerId || !domRef.current || !lastPtRef.current) {
+      return;
+    }
     const ctx = domRef.current.getContext("2d");
     if (!ctx) return;
     const pt = toCanvasCoords(e);
+    ctx.beginPath();
+    ctx.moveTo(lastPtRef.current.x, lastPtRef.current.y);
     ctx.lineTo(pt.x, pt.y);
     ctx.stroke();
+    lastPtRef.current = pt;
   };
 
-  const handlePointerUp = () => {
-    if (!drawingRef.current || !domRef.current) return;
-    drawingRef.current = false;
+  const handlePointerUp = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (activePointerIdRef.current !== e.pointerId || !domRef.current) return;
+    activePointerIdRef.current = null;
+    lastPtRef.current = null;
+    strokeCountRef.current += 1;
     const ctx = domRef.current.getContext("2d");
     if (ctx) {
       historyRef.current = [
@@ -211,9 +223,9 @@ export function DrawingCanvas({ canvasRef, onTemplatePicked }: Props): ReactElem
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || historyRef.current.length <= 1) return;
     historyRef.current.pop();
+    strokeCountRef.current = Math.max(0, strokeCountRef.current - 1);
     const prev = historyRef.current[historyRef.current.length - 1];
     if (prev) ctx.putImageData(prev, 0, 0);
-    hasInkRef.current = hasTemplateRef.current || historyRef.current.length > 1;
   };
 
   return (

@@ -99,6 +99,7 @@ export function ToddlerSortLab({ childId, onStarEarned }: Props): ReactElement {
   const [leftBag, setLeftBag] = useState<string[]>([]);
   const [rightBag, setRightBag] = useState<string[]>([]);
   const [done, setDone] = useState(false);
+  const [feedbackTone, setFeedbackTone] = useState<"ok" | "retry">("ok");
   const [feedback, setFeedback] = useState("");
 
   const theme = SORT_THEMES[themeIdx] ?? SORT_THEMES[0];
@@ -116,12 +117,14 @@ export function ToddlerSortLab({ childId, onStarEarned }: Props): ReactElement {
     setLeftBag([]);
     setRightBag([]);
     setDone(false);
+    setFeedbackTone("ok");
     setFeedback("");
   };
 
   const handlePutBucket = (side: "left" | "right") => {
     if (done || !currentItem) return;
     if (currentItem.bucket === side) {
+      setFeedbackTone("ok");
       if (side === "left") {
         setLeftBag((prev) => [...prev, currentItem.icon]);
       } else {
@@ -148,6 +151,7 @@ export function ToddlerSortLab({ childId, onStarEarned }: Props): ReactElement {
       }
     } else {
       playGentleNudge();
+      setFeedbackTone("retry");
       const targetName = currentItem.bucket === "left" ? theme.leftLabel : theme.rightLabel;
       const msg = `再看看哦，${currentItem.name}应该去【${targetName}】的篮子里！`;
       setFeedback(msg);
@@ -254,8 +258,18 @@ export function ToddlerSortLab({ childId, onStarEarned }: Props): ReactElement {
       </div>
 
       {feedback && (
-        <div className="animate-pop flex items-center gap-2 rounded-2xl bg-[#EBF7F0] px-5 py-3 text-center text-sm font-extrabold text-[#2B241E]">
-          <Sparkles className="h-4 w-4 shrink-0 text-[#388660]" />
+        <div
+          className={`animate-pop flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${
+            feedbackTone === "ok"
+              ? "bg-[#EBF7F0] text-[#225C3E]"
+              : "bg-[#FFF5EE] text-[#D96B43]"
+          }`}
+        >
+          <Sparkles
+            className={`h-4 w-4 shrink-0 ${
+              feedbackTone === "ok" ? "text-[#388660]" : "text-[#D96B43]"
+            }`}
+          />
           <span>{feedback}</span>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { type ReactElement, Suspense, useEffect, useState } from "react";
+import { type ReactElement, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import type { StudioChoice } from "./data/studioCatalog";
 import {
   BrotherDirectorView,
@@ -17,36 +17,13 @@ import {
   ToddlerPlaygroundView,
   VocabWallView,
 } from "./routes/lazyViews";
-import { apiClient, AuthRequiredError } from "./services/apiClient";
+import { apiClient, AuthRequiredError, setAuthRequiredHandler } from "./services/apiClient";
 import { stopSpeaking } from "./speech/speechBridge";
 import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api";
 import { FamilyPasscodeGate } from "./views/FamilyPasscodeGate";
 import { HomeLandingView } from "./views/HomeLandingView";
-
-const BOOT_CACHE_KEY = "family_boot_cache_v1";
-
-function readCachedBootstrap(): BootstrapDTO | null {
-  try {
-    const raw = window.localStorage.getItem(BOOT_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as BootstrapDTO;
-    return Array.isArray(parsed.children) ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCachedBootstrap(data: BootstrapDTO | null): void {
-  try {
-    if (data === null) {
-      window.localStorage.removeItem(BOOT_CACHE_KEY);
-    } else {
-      window.localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(data));
-    }
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
-}
+import { InlineRetryCard } from "./visualizers/InlineRetryCard";
+import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
 
 type ActiveRoute =
   | { kind: "home" }
@@ -62,40 +39,59 @@ const chunkFallback = (
 );
 
 export function App(): ReactElement {
-  const initialBoot = readCachedBootstrap();
-  const [authState, setAuthState] = useState<"checking" | "locked" | "ready">(
-    initialBoot ? "ready" : "checking",
-  );
-  const [boot, setBoot] = useState<BootstrapDTO | null>(initialBoot);
+  const [boot, setBoot] = useState<BootstrapDTO | null>(null);
+  const [authState, setAuthState] = useState<"checking" | "locked" | "ready">("checking");
   const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
   const [switchingMode, setSwitchingMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const bootSeqRef = useRef(0);
 
-  // Single-RTT bootstrap: 200 renders immediately, 401 opens passcode gate
-  const loadBootstrap = () => {
-    apiClient
-      .getBootstrap()
-      .then((data) => {
-        writeCachedBootstrap(data);
-        setBoot(data);
-        setAuthState("ready");
-        setErrorMsg("");
-      })
-      .catch((err: unknown) => {
-        if (err instanceof AuthRequiredError) {
-          writeCachedBootstrap(null);
-          setBoot(null);
-          setAuthState("locked");
-          return;
-        }
-        setAuthState("ready");
-        setErrorMsg("伴学服务暂未响应，请稍后刷新重试");
-      });
-  };
+  // Silence in-progress TTS synchronously BEFORE route change so new view mount effects are never cut off
+  const navigateTo = useCallback((nextRoute: ActiveRoute) => {
+    stopSpeaking();
+    setErrorMsg("");
+    setRoute(nextRoute);
+  }, []);
+
+  // Single-RTT bootstrap with monotonic sequence guard so stale loads never overwrite newer profile saves
+  const loadBootstrap = useCallback(async () => {
+    const mySeq = bootSeqRef.current + 1;
+    bootSeqRef.current = mySeq;
+    try {
+      const data = await apiClient.getBootstrap();
+      if (bootSeqRef.current !== mySeq) return;
+      setBoot(data);
+      setAuthState("ready");
+      setErrorMsg("");
+    } catch (err: unknown) {
+      if (bootSeqRef.current !== mySeq) return;
+      if (err instanceof AuthRequiredError) {
+        setBoot(null);
+        setAuthState("locked");
+        return;
+      }
+      setErrorMsg("伴学服务暂未响应，请稍后刷新重试");
+    }
+  }, []);
 
   useEffect(() => {
-    loadBootstrap();
-  }, []);
+    try {
+      window.localStorage.removeItem("family_boot_cache_v1");
+    } catch {
+      // Storage may be disabled in a private browsing session.
+    }
+    setAuthRequiredHandler(() => {
+      stopSpeaking();
+      bootSeqRef.current += 1;
+      setRoute({ kind: "home" });
+      setBoot(null);
+      setAuthState("locked");
+    });
+    void loadBootstrap();
+    return () => {
+      setAuthRequiredHandler(null);
+    };
+  }, [loadBootstrap]);
 
   // Quietly warm up frequently used chunks during browser idle time after first paint
   useEffect(() => {
@@ -106,12 +102,8 @@ export function App(): ReactElement {
     return () => window.clearTimeout(timer);
   }, [authState, route.kind]);
 
-  // Immediately silence any in-progress TTS whenever navigating between screens
-  useEffect(() => {
-    stopSpeaking();
-  }, [route]);
-
   if (authState === "checking") {
+    if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
     return (
       <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
         正在打开家庭启蒙工坊...
@@ -120,24 +112,30 @@ export function App(): ReactElement {
   }
 
   if (authState === "locked") {
-    return <FamilyPasscodeGate onAuthenticated={loadBootstrap} />;
+    return <FamilyPasscodeGate onAuthenticated={() => {
+      setAuthState("checking");
+      setErrorMsg("");
+      return loadBootstrap();
+    }} />;
   }
 
   const handleToggleChildMode = async (child: ChildProfile, nextMode: AgeInteractionMode) => {
     setSwitchingMode(true);
+    setErrorMsg("");
+    const mySeq = bootSeqRef.current + 1;
+    bootSeqRef.current = mySeq;
     try {
       const updated = await apiClient.updateChildProfile(child.id, { mode: nextMode });
-      setBoot((prev) => {
-        if (!prev) return prev;
-        const nextBoot = {
-          ...prev,
-          children: prev.children.map((c) => (c.id === updated.id ? updated : c)),
-        };
-        writeCachedBootstrap(nextBoot);
-        return nextBoot;
-      });
-      setRoute((prev) => (prev.kind === "hub" ? { kind: "hub", child: updated } : prev));
-    } catch {
+      if (bootSeqRef.current !== mySeq) {
+        await loadBootstrap();
+        return;
+      }
+      setBoot((prev) => prev && ({
+        ...prev,
+        children: prev.children.map((c) => c.id === updated.id ? updated : c),
+      }));
+    } catch (err: unknown) {
+      if (err instanceof AuthRequiredError || bootSeqRef.current !== mySeq) return;
       setErrorMsg("切换模式失败，请检查网络后重试");
     } finally {
       setSwitchingMode(false);
@@ -150,18 +148,21 @@ export function App(): ReactElement {
   if (route.kind === "hub") {
     const activeChild = resolveLatestChild(route.child);
     return (
-      <Suspense fallback={chunkFallback}>
-        <ChildSubjectHub
-          child={activeChild}
-          switchingMode={switchingMode}
-          onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
-          onSelectStudio={(studio) => setRoute({ kind: "studio", child: activeChild, studio })}
-          onBackHome={() => {
-            loadBootstrap();
-            setRoute({ kind: "home" });
-          }}
-        />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={chunkFallback}>
+          <ChildSubjectHub
+            child={activeChild}
+            switchingMode={switchingMode}
+            errorMsg={errorMsg}
+            onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
+            onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
+            onBackHome={() => {
+              void loadBootstrap();
+              navigateTo({ kind: "home" });
+            }}
+          />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -169,8 +170,8 @@ export function App(): ReactElement {
     const child = resolveLatestChild(route.child);
     const { studio } = route;
     const backToHub = () => {
-      loadBootstrap();
-      setRoute({ kind: "hub", child });
+      void loadBootstrap();
+      navigateTo({ kind: "hub", child });
     };
 
     const renderStudio = (): ReactElement => {
@@ -191,7 +192,7 @@ export function App(): ReactElement {
           <VocabWallView
             child={child}
             onBack={backToHub}
-            onStartEnglishQuiz={() => setRoute({ kind: "studio", child, studio: "english" })}
+            onStartEnglishQuiz={() => navigateTo({ kind: "studio", child, studio: "english" })}
           />
         );
       }
@@ -207,36 +208,44 @@ export function App(): ReactElement {
           child={child}
           track={studio}
           onExit={backToHub}
-          onOpenDrawingBook={() => setRoute({ kind: "studio", child, studio: "drawing_book" })}
+          onOpenDrawingBook={() => navigateTo({ kind: "studio", child, studio: "drawing_book" })}
         />
       );
     };
 
-    return <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>;
+    return (
+      <ChunkErrorBoundary>
+        <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
+      </ChunkErrorBoundary>
+    );
   }
 
   if (route.kind === "parent") {
     return (
-      <Suspense fallback={chunkFallback}>
-        <ParentConsoleView
-          onExit={() => {
-            loadBootstrap();
-            setRoute({ kind: "home" });
-          }}
-          onOpenPrintable={(cid) => setRoute({ kind: "printable", childId: cid })}
-        />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={chunkFallback}>
+          <ParentConsoleView
+            onExit={() => {
+              void loadBootstrap();
+              navigateTo({ kind: "home" });
+            }}
+            onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
+          />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
   if (route.kind === "printable") {
     return (
-      <Suspense fallback={chunkFallback}>
-        <PrintableWorksheetView
-          childId={route.childId}
-          onBack={() => setRoute({ kind: "parent" })}
-        />
-      </Suspense>
+      <ChunkErrorBoundary>
+        <Suspense fallback={chunkFallback}>
+          <PrintableWorksheetView
+            childId={route.childId}
+            onBack={() => navigateTo({ kind: "parent" })}
+          />
+        </Suspense>
+      </ChunkErrorBoundary>
     );
   }
 
@@ -244,8 +253,9 @@ export function App(): ReactElement {
     <HomeLandingView
       boot={boot}
       errorMsg={errorMsg}
-      onOpenParent={() => setRoute({ kind: "parent" })}
-      onSelectChild={(child) => setRoute({ kind: "hub", child })}
+      onRetry={() => void loadBootstrap()}
+      onOpenParent={() => navigateTo({ kind: "parent" })}
+      onSelectChild={(child) => navigateTo({ kind: "hub", child })}
     />
   );
 }

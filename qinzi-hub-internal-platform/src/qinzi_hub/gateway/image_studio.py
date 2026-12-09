@@ -90,9 +90,11 @@ def render_storybook_image(
                         )
                 except (APITimeoutError, APIConnectionError) as exc:
                     last_error = f"网络或生成超时 ({type(exc).__name__})"
-                    continue
+                    break
                 except APIStatusError as exc:
                     last_error = f"模型 {model_name} 返回 HTTP {exc.status_code}"
+                    if exc.status_code in (401, 403, 429):
+                        break
                     continue
                 except (RuntimeError, ValueError) as exc:
                     last_error = f"图像解码异常 ({type(exc).__name__})"

@@ -100,6 +100,7 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
   const [painted, setPainted] = useState<boolean[][]>(() => emptyRightGrid());
   const [showHint, setShowHint] = useState(false);
   const [solved, setSolved] = useState(false);
+  const [isErrorTip, setIsErrorTip] = useState(false);
   const [feedback, setFeedback] = useState(
     "中间虚线是魔法镜子！照着左边的图案，点右边对称的格子画出另一半吧！",
   );
@@ -120,6 +121,7 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
     setPainted(emptyRightGrid());
     setShowHint(false);
     setSolved(false);
+    setIsErrorTip(false);
     setFeedback("照着镜子左边的格子，在右边对称的位置点亮它们吧！");
   };
 
@@ -135,12 +137,23 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
     if (next[r]?.[c]) {
       if (mirrorLeftVal > 0) {
         playMarimbaStep(r + c);
+        if (isErrorTip) {
+          setIsErrorTip(false);
+          setFeedback("照着镜子左边的格子，继续点亮对称的另一半吧！");
+        }
       } else {
         playGentleNudge();
-        setFeedback("咦，照镜子看看左边对应的位置，那里好像是空白的哦，再点一下可以擦掉！");
+        setIsErrorTip(true);
+        const errMsg = "咦，照镜子看看左边对应的位置，那里是空白的哦，再点一下可以擦掉！";
+        setFeedback(errMsg);
+        void speakText(errMsg, "zh-CN");
       }
     } else {
       playTapPop();
+      if (isErrorTip) {
+        setIsErrorTip(false);
+        setFeedback("擦掉啦！照着镜子左边的格子继续画吧！");
+      }
     }
 
     // Check full mirror symmetry match
@@ -199,58 +212,60 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
         </button>
       </div>
 
-      <div className="flex flex-col items-center gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 pt-7 sm:p-6 sm:pt-8">
-        <div className="relative flex items-stretch gap-2.5">
-          {/* Left reference half */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {tpl.leftHalf.map((row, r) =>
-              row.map((val, c) => (
-                <div
-                  key={`L-${r}-${c}`}
-                  className="h-11 w-11 rounded-xl border-2 border-[#2B241E]/20 sm:h-13 sm:w-13"
-                  style={{
-                    backgroundColor:
-                      val === 1 ? tpl.colorHex : val === 2 ? tpl.accentHex : "#FAF6EE",
-                  }}
-                />
-              )),
-            )}
-          </div>
-
-          {/* Center mirror axis flush top-to-bottom */}
-          <div className="relative flex flex-col items-center self-stretch px-1">
-            <span className="absolute -top-5 whitespace-nowrap rounded-full bg-[#FFF5EE] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D96B43]">
-              镜子
-            </span>
-            <div className="h-full w-0 border-l-4 border-dashed border-[#D96B43]" />
-          </div>
-
-          {/* Right interactive half */}
-          <div className="grid grid-cols-3 gap-1.5">
-            {Array.from({ length: 5 }, (_, r) =>
-              Array.from({ length: 3 }, (_, c) => {
-                const mirrorVal = tpl.leftHalf[r]?.[2 - c] ?? 0;
-                const isOn = Boolean(painted[r]?.[c]);
-                const fill =
-                  mirrorVal === 1 ? tpl.colorHex : mirrorVal === 2 ? tpl.accentHex : "#B8AA99";
-                return (
-                  <button
-                    key={`R-${r}-${c}`}
-                    type="button"
-                    onClick={() => handleToggleRightCell(r, c)}
-                    className={`h-11 w-11 rounded-xl border-2 transition active:scale-90 sm:h-13 sm:w-13 ${
-                      isOn
-                        ? "animate-pop border-[#2B241E]"
-                        : showHint && mirrorVal > 0
-                          ? "border-dashed border-[#D96B43] bg-[#FEF6E0]"
-                          : "border-dashed border-[#2B241E]/25 bg-[#FAF6EE] hover:bg-[#FFF9EB]"
-                    }`}
-                    style={isOn ? { backgroundColor: fill } : undefined}
-                    aria-label={`对称格子 第${r + 1}行第${c + 1}列`}
+      <div className="flex w-full max-w-full flex-col items-center gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-3.5 pt-7 sm:p-6 sm:pt-8">
+        <div className="w-full overflow-x-auto pb-1">
+          <div className="relative mx-auto flex w-fit items-stretch gap-2 sm:gap-2.5">
+            {/* Left reference half */}
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
+              {tpl.leftHalf.map((row, r) =>
+                row.map((val, c) => (
+                  <div
+                    key={`L-${r}-${c}`}
+                    className="h-9 w-9 rounded-lg border-2 border-[#2B241E]/20 sm:h-13 sm:w-13 sm:rounded-xl"
+                    style={{
+                      backgroundColor:
+                        val === 1 ? tpl.colorHex : val === 2 ? tpl.accentHex : "#FAF6EE",
+                    }}
                   />
-                );
-              }),
-            )}
+                )),
+              )}
+            </div>
+
+            {/* Center mirror axis flush top-to-bottom */}
+            <div className="relative flex flex-col items-center self-stretch px-0.5 sm:px-1">
+              <span className="absolute -top-5 whitespace-nowrap rounded-full bg-[#FFF5EE] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D96B43]">
+                镜子
+              </span>
+              <div className="h-full w-0 border-l-4 border-dashed border-[#D96B43]" />
+            </div>
+
+            {/* Right interactive half */}
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5">
+              {Array.from({ length: 5 }, (_, r) =>
+                Array.from({ length: 3 }, (_, c) => {
+                  const mirrorVal = tpl.leftHalf[r]?.[2 - c] ?? 0;
+                  const isOn = Boolean(painted[r]?.[c]);
+                  const fill =
+                    mirrorVal === 1 ? tpl.colorHex : mirrorVal === 2 ? tpl.accentHex : "#B8AA99";
+                  return (
+                    <button
+                      key={`R-${r}-${c}`}
+                      type="button"
+                      onClick={() => handleToggleRightCell(r, c)}
+                      className={`h-9 w-9 rounded-lg border-2 transition active:scale-90 sm:h-13 sm:w-13 sm:rounded-xl ${
+                        isOn
+                          ? "animate-pop border-[#2B241E]"
+                          : showHint && mirrorVal > 0
+                            ? "border-dashed border-[#D96B43] bg-[#FEF6E0]"
+                            : "border-dashed border-[#2B241E]/25 bg-[#FAF6EE] hover:bg-[#FFF9EB]"
+                      }`}
+                      style={isOn ? { backgroundColor: fill } : undefined}
+                      aria-label={`对称格子 第${r + 1}行第${c + 1}列`}
+                    />
+                  );
+                }),
+              )}
+            </div>
           </div>
         </div>
 
@@ -272,6 +287,8 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
                 onClick={() => {
                   playTapPop();
                   setPainted(emptyRightGrid());
+                  setIsErrorTip(false);
+                  setFeedback("清空啦！照着镜子左边的格子重新画吧！");
                 }}
                 className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-[#FAF6EE] px-4 py-2 text-xs font-bold"
               >
@@ -292,7 +309,11 @@ export function SymmetryLab({ childId, onStarEarned }: Props): ReactElement {
 
       <div
         className={`flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${
-          solved ? "bg-[#EBF7F0] text-[#388660]" : "bg-[#FEF6E0] text-[#2B241E]"
+          solved
+            ? "bg-[#EBF7F0] text-[#388660]"
+            : isErrorTip
+              ? "bg-[#FFF5EE] text-[#D96B43]"
+              : "bg-[#FEF6E0] text-[#2B241E]"
         }`}
       >
         <Sparkles className="h-4 w-4 shrink-0" />

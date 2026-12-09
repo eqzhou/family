@@ -1,5 +1,5 @@
 import { Star } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import type { MasteryRecord } from "../types/api";
 
 const SKILL_TITLE_ZH: Record<string, string> = {
@@ -33,6 +33,9 @@ const SKILL_TITLE_ZH: Record<string, string> = {
   toddler_shape: "图形与方位",
   buggy_robot_audit: "抓迷糊机器人",
   magic_canvas_prompting: "神笔魔法画",
+  micro_story: "英语绘本共读",
+  magic_canvas: "英语画笔练习",
+  living_room_en_tpr: "客厅动作听指令",
   illustrated_storybook: "AI 短篇绘本",
   phonemic_rhyme: "英语音素磨耳朵",
   phonics_letters: "26 字母自然音",
@@ -41,6 +44,24 @@ const SKILL_TITLE_ZH: Record<string, string> = {
   roleplay_theater: "AI 森林英语对话",
   toddler_en_listen: "宝宝纯图听音",
   toddler_en_chant: "宝宝英语歌谣",
+  living_room_en_wakeup: "客厅英语·早安伸懒腰",
+  living_room_en_brush: "客厅英语·刷牙洗脸歌",
+  living_room_en_hat: "客厅英语·穿戴 Put On",
+  living_room_en_fruit: "客厅英语·水果品尝会",
+  living_room_en_milk: "客厅英语·干杯喝牛奶",
+  living_room_en_more: "客厅英语·礼貌 Please",
+  living_room_en_frog: "客厅英语·青蛙跳跳操",
+  living_room_en_bear: "客厅英语·大棕熊散步",
+  living_room_en_bird: "客厅英语·小鸟定格操",
+  living_room_en_red_blue: "客厅英语·红蓝寻宝",
+  living_room_en_box: "客厅英语·藏猫猫 In/On",
+  living_room_en_body: "客厅英语·摸鼻拍拍手",
+  living_room_en_clap_chant: "客厅英语·拍手转圈谣",
+  living_room_en_duck_chant: "客厅英语·小黄鸭谣",
+  living_room_en_bus_chant: "客厅英语·小巴士谣",
+  living_room_en_star: "客厅英语·晚安星星谣",
+  living_room_en_goodnight: "客厅英语·玩具道晚安",
+  living_room_en_cat_pet: "客厅英语·轻抚小猫咪",
 };
 
 const ENGLISH_LAB_SKILL_IDS = new Set([
@@ -52,6 +73,8 @@ const ENGLISH_LAB_SKILL_IDS = new Set([
   "toddler_en_listen",
   "toddler_en_chant",
   "illustrated_storybook",
+  "micro_story",
+  "magic_canvas",
 ]);
 
 function labelForSkill(skillId: string): string {
@@ -66,6 +89,7 @@ interface Props {
 }
 
 export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null {
+  const [expanded, setExpanded] = useState(false);
   if (masteryList.length === 0) return null;
 
   const isEnglishLabSkill = (m: MasteryRecord) =>
@@ -75,6 +99,8 @@ export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null 
   const skillBadges = masteryList
     .filter((m) => m.domain !== "english" || isEnglishLabSkill(m))
     .sort((a, b) => Number(b.needs_review) - Number(a.needs_review) || b.level - a.level);
+  const visibleBadges = expanded ? skillBadges : skillBadges.slice(0, 14);
+  const hiddenCount = Math.max(0, skillBadges.length - visibleBadges.length);
   const engVocabRecords = masteryList.filter(
     (m) => m.domain === "english" && !isEnglishLabSkill(m),
   );
@@ -93,7 +119,7 @@ export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null 
 
       {skillBadges.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
-          {skillBadges.slice(0, 14).map((rec) => {
+          {visibleBadges.map((rec) => {
             const stars = Math.max(rec.correct_attempts > 0 ? 1 : 0, rec.level);
             return (
               <span
@@ -125,6 +151,24 @@ export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null 
               </span>
             );
           })}
+          {hiddenCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              className="rounded-xl border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-1 text-xs font-extrabold text-[#68594B] hover:bg-[#F3EAD8]"
+            >
+              + 展开其余 {hiddenCount} 项
+            </button>
+          )}
+          {expanded && skillBadges.length > 14 && (
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              className="rounded-xl border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-1 text-xs font-bold text-[#68594B]"
+            >
+              收起
+            </button>
+          )}
         </div>
       )}
     </div>

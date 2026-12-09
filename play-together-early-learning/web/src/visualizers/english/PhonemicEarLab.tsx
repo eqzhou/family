@@ -1,5 +1,5 @@
 import { Ear, Music, Sparkles, Volume2 } from "lucide-react";
-import { type ReactElement, useCallback, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import {
   BEGINNING_SOUND_ROUNDS,
   type BeginningSoundRound,
@@ -23,47 +23,69 @@ function shuffleOptions(match: EarWordOption, distractors: EarWordOption[]): Ear
   return [match, ...distractors].sort(() => Math.random() - 0.5);
 }
 
+function buildOptionsFor(mode: EarMode, idx: number): EarWordOption[] {
+  if (mode === "rhyme") {
+    const r = RHYME_ROUNDS[idx % RHYME_ROUNDS.length] ?? RHYME_ROUNDS[0];
+    return shuffleOptions(r.match, r.distractors);
+  }
+  const b = BEGINNING_SOUND_ROUNDS[idx % BEGINNING_SOUND_ROUNDS.length] ?? BEGINNING_SOUND_ROUNDS[0];
+  return shuffleOptions(b.match, b.distractors);
+}
+
 export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
   const [mode, setMode] = useState<EarMode>("rhyme");
   const [roundIdx, setRoundIdx] = useState(0);
-  const [options, setOptions] = useState<EarWordOption[]>(() => {
-    const r = RHYME_ROUNDS[0];
-    return shuffleOptions(r.match, r.distractors);
-  });
+  const [options, setOptions] = useState<EarWordOption[]>(() => buildOptionsFor("rhyme", 0));
   const [solved, setSolved] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [wrongWord, setWrongWord] = useState<string | null>(null);
+  const [shakeSeq, setShakeSeq] = useState(0);
   const [feedback, setFeedback] = useState("");
 
   const rhymeRound: RhymeRound = RHYME_ROUNDS[roundIdx % RHYME_ROUNDS.length] ?? RHYME_ROUNDS[0];
   const beginRound: BeginningSoundRound =
     BEGINNING_SOUND_ROUNDS[roundIdx % BEGINNING_SOUND_ROUNDS.length] ?? BEGINNING_SOUND_ROUNDS[0];
 
-  const setupRound = useCallback((nextMode: EarMode, idx: number) => {
-    stopSpeaking();
-    setSolved(false);
-    setWrongWord(null);
-    setFeedback("");
-    if (nextMode === "rhyme") {
+  const speakRoundPrompt = (targetMode: EarMode, idx: number) => {
+    if (targetMode === "rhyme") {
       const r = RHYME_ROUNDS[idx % RHYME_ROUNDS.length] ?? RHYME_ROUNDS[0];
-      setOptions(shuffleOptions(r.match, r.distractors));
-      void speakText(`Listen! ${r.anchor.word}... ${r.anchor.word}! Which picture rhymes with ${r.anchor.word}?`, "en-US");
+      void speakText(
+        `Listen! ${r.anchor.word}... ${r.anchor.word}! Which picture rhymes with ${r.anchor.word}?`,
+        "en-US",
+      );
     } else {
-      const b = BEGINNING_SOUND_ROUNDS[idx % BEGINNING_SOUND_ROUNDS.length] ?? BEGINNING_SOUND_ROUNDS[0];
-      setOptions(shuffleOptions(b.match, b.distractors));
-      void speakText(`Listen! ${b.soundCueTts}, ${b.soundCueTts}, ${b.anchor.word}! Which one starts with ${b.soundCueTts}?`, "en-US");
+      const b =
+        BEGINNING_SOUND_ROUNDS[idx % BEGINNING_SOUND_ROUNDS.length] ?? BEGINNING_SOUND_ROUNDS[0];
+      void speakText(
+        `Listen! ${b.soundCueTts}, ${b.soundCueTts}, ${b.anchor.word}! Which one starts with ${b.soundCueTts}?`,
+        "en-US",
+      );
     }
-  }, []);
+  };
 
   useEffect(() => {
-    setupRound(mode, roundIdx);
+    speakRoundPrompt(mode, roundIdx);
     return () => stopSpeaking();
-  }, [mode, roundIdx, setupRound]);
+  }, [mode, roundIdx]);
+
+  const switchRound = (nextMode: EarMode, nextIdx: number) => {
+    stopSpeaking();
+    setMode(nextMode);
+    setRoundIdx(nextIdx);
+    setOptions(buildOptionsFor(nextMode, nextIdx));
+    setSolved(false);
+    setAttempts(0);
+    setWrongWord(null);
+    setFeedback("");
+  };
 
   const anchor = mode === "rhyme" ? rhymeRound.anchor : beginRound.anchor;
   const targetWord = mode === "rhyme" ? rhymeRound.match.word : beginRound.match.word;
 
   const handlePickOption = (opt: EarWordOption) => {
     if (solved) return;
+    const nextAttempt = attempts + 1;
+    setAttempts(nextAttempt);
     if (opt.word === targetWord) {
       playSuccessChime();
       setSolved(true);
@@ -82,13 +104,25 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonemic_rhyme",
         correct: true,
+        attemptNumber: nextAttempt,
         detailNote: `${mode}:${anchor.word}-${opt.word}`,
       });
     } else {
       playGentleNudge();
       setWrongWord(opt.word);
-      void speakText(`${opt.word}... listen again! ${anchor.word}!`, "en-US");
+      setShakeSeq((n) => n + 1);
+      const retryCue =
+        mode === "rhyme"
+          ? `${opt.word}... listen again! ${anchor.word}!`
+          : `${opt.word}... listen again! ${beginRound.soundCueTts}, ${anchor.word}!`;
+      void speakText(retryCue, "en-US");
       setFeedback("再点图片右上角的小喇叭对比听一听，哪个声音最像好朋友？");
+      apiClient.recordEnglishLabPracticeSafe(childId, {
+        skillId: "phonemic_rhyme",
+        correct: false,
+        attemptNumber: nextAttempt,
+        detailNote: `miss:${mode}:${opt.word}`,
+      });
     }
   };
 
@@ -99,7 +133,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
-            setMode("rhyme");
+            if (mode !== "rhyme") switchRound("rhyme", roundIdx);
           }}
           className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
             mode === "rhyme"
@@ -113,7 +147,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
-            setMode("beginning");
+            if (mode !== "beginning") switchRound("beginning", roundIdx);
           }}
           className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
             mode === "beginning"
@@ -168,7 +202,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
             const isWrong = wrongWord === opt.word;
             return (
               <div
-                key={opt.word}
+                key={isWrong ? `${opt.word}-err-${shakeSeq}` : opt.word}
                 className={`relative flex flex-col items-center rounded-3xl border-2 p-4 transition ${
                   isCorrectCard
                     ? "scale-105 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
@@ -211,7 +245,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
             type="button"
             onClick={() => {
               playTapPop();
-              setRoundIdx((n) => n + 1);
+              switchRound(mode, roundIdx + 1);
             }}
             className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-3 text-base font-extrabold text-white active:scale-95"
           >

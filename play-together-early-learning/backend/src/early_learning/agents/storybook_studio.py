@@ -9,11 +9,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from early_learning.agents.nuwa_retelling import requests_nuwa_retelling
 from early_learning.agents.storybook_script import (
+    DEFAULT_ART_STYLE_EN,
     StoryScriptSchema,
     build_fallback_dynamic_script,
+    build_storybook_prompts,
+    is_terse_story_script,
 )
-from early_learning.orchestrator.printable_and_stickers import (
+from early_learning.artwork import (
     DrawingCreationError,
     remove_owned_drawing_file,
 )
@@ -28,12 +32,16 @@ from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 
-_STYLE_BIBLE = (
-    "Award-winning children's picture book illustration, hand-painted watercolor and soft gouache "
-    "with delicate colored-pencil outlines on warm cream cotton paper, gentle golden storybook lighting, "
-    "consistent character design, expressive gentle faces, Beatrix Potter meets Ghibli warmth, "
-    "strictly no text, no letters, no captions, no watermarks."
+_ART_SAFETY_RULES = (
+    "Award-winning children's picture book full-bleed illustration, expressive storytelling "
+    "composition, rich lighting, consistent character design across every page, "
+    "strictly no text, no letters, no Chinese characters, no captions, no watermarks."
 )
+
+
+def _compose_art_style(art_style_en: str) -> str:
+    chosen = art_style_en.strip() or DEFAULT_ART_STYLE_EN
+    return f"{_ART_SAFETY_RULES} Art direction: {chosen}."
 
 
 def _render_and_persist_page(
@@ -78,52 +86,40 @@ def _render_pages_into_store(
     gateway: LLMGateway,
     drawings_dir: Path | None,
 ) -> IllustratedStorybook:
-    write_lock = threading.Lock()
-    current_book = book
-
-    def _paint_one(idx: int) -> bool:
-        nonlocal current_book
-        sp = script.pages[idx]
-        full_prompt = (
-            f"{_STYLE_BIBLE} Main character (keep identical across every page): "
-            f"{script.character_bible_en}. Page {idx + 1} of {len(script.pages)} scene: "
-            f"{sp.scene_illustration_en} ({setting})."
-        )
-        img_url, model_used = _render_and_persist_page(
-            gateway=gateway,
-            prompt=full_prompt,
-            slot_offset=idx,
-            filename_stem=f"{book.id}-p{idx + 1}",
-            drawings_dir=drawings_dir,
-        )
-        if img_url is None:
-            return False
-
-        with write_lock:
-            if book_store.get_book(book.child_id, book.id) is None:
-                remove_owned_drawing_file(drawings_dir, img_url)
-                return False
-            updated_pages = list(current_book.pages)
-            updated_pages[idx] = updated_pages[idx].model_copy(update={"image_url": img_url})
-            current_book = current_book.model_copy(
-                update={
-                    "pages": updated_pages,
-                    "model_used": model_used or current_book.model_used,
-                }
+    def _paint_one(idx: int) -> None:
+        img_url = None
+        try:
+            sp = script.pages[idx]
+            resolved_setting = script.setting_en.strip() or setting.strip()
+            setting_suffix = (
+                f" Setting & atmosphere: {resolved_setting}." if resolved_setting else ""
             )
-            book_store.save_book(current_book)
-        return True
+            style_header = _compose_art_style(script.art_style_en or book.art_style_en)
+            full_prompt = (
+                f"{style_header} Main character (keep identical across every page): "
+                f"{script.character_bible_en}.{setting_suffix} Page {idx + 1} of {len(script.pages)} "
+                f"scene: {sp.scene_illustration_en}."
+            )
+            img_url, model_used = _render_and_persist_page(
+                gateway=gateway,
+                prompt=full_prompt,
+                slot_offset=idx,
+                filename_stem=f"{book.id}-p{idx + 1}",
+                drawings_dir=drawings_dir,
+            )
+            if img_url:
+                _, obsolete = book_store.set_page_image(
+                    book.child_id, book.id, idx + 1, img_url, model=model_used, only_if_empty=True
+                )
+        except Exception:
+            remove_owned_drawing_file(drawings_dir, img_url)
+            return
+        if img_url:
+            remove_owned_drawing_file(drawings_dir, obsolete)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
-        outcomes = list(pool.map(_paint_one, range(len(script.pages))))
-
-    final_status = "ready" if all(outcomes) else "partial"
-    with write_lock:
-        if book_store.get_book(book.child_id, book.id) is None:
-            return current_book
-        current_book = current_book.model_copy(update={"status": final_status})
-        book_store.save_book(current_book)
-    return current_book
+        list(pool.map(_paint_one, range(len(script.pages))))
+    return book_store.finish_illustrating(book.child_id, book.id) or book
 
 
 def generate_illustrated_storybook(
@@ -132,31 +128,27 @@ def generate_illustrated_storybook(
     book_store: StorybookRepository,
     gateway: LLMGateway,
     child: ChildProfile,
-    protagonist: str,
-    setting: str,
-    theme: str,
+    protagonist: str = "",
+    setting: str = "",
+    theme: str = "",
     custom_idea: str = "",
     drawings_dir: Path | None = None,
     background_render: bool = True,
 ) -> IllustratedStorybook:
-    """Author a complete story, dynamically split into 3-10 storyboard pages, and render art."""
-    sys_prompt = (
-        "You are an award-winning bilingual children's picture-book director for ages 3.5 to 6.\n"
-        "Workflow:\n"
-        "1. First write the complete, engaging short story in `full_story_outline_zh`.\n"
-        "2. Do NOT force a fixed 4-page count! Inspect the story's actual length, plot beats, "
-        "and visual scene transitions, then dynamically split it into the natural number of pages "
-        "(anywhere from 3 to 10 pages; one distinct visual action/moment per page—cozy bedtime vignettes "
-        "may naturally be 4-5 pages, adventure/problem-solving stories or detailed user plots should be "
-        "6-9 pages so the story breathes without abrupt jumps).\n"
-        "3. State your storyboard split rationale in `split_reason_zh` (1 short Chinese sentence, e.g. "
-        "'按故事6个情节转场拆分为6页').\n"
-        "4. Lock `character_bible_en` (species, colors, signature hat/scarf/ribbon) for visual consistency.\n"
-        "5. Each page's `english_text`: 7 to 16 simple, musical, read-aloud English words."
-    )
-    usr_prompt = (
-        f"Child age: {child.age_years}. Protagonist: {protagonist}. Setting: {setting}. "
-        f"Theme: {theme}. Custom story or plot wish from parent/child: {custom_idea or 'none (create a full vivid arc)'}."
+    """Author a complete story (from one sentence and/or optional template) and render art."""
+    clean_hero = protagonist.strip()
+    clean_setting = setting.strip()
+    clean_theme = theme.strip()
+    clean_idea = custom_idea.strip()
+    if not (clean_hero or clean_setting or clean_theme or clean_idea):
+        raise ValueError("请至少输入一句故事想法，或选择一个绘本模板")
+
+    sys_prompt, usr_prompt = build_storybook_prompts(
+        age_years=child.age_years,
+        protagonist=clean_hero,
+        setting=clean_setting,
+        theme=clean_theme,
+        custom_idea=clean_idea,
     )
     script = gateway.complete_structured(
         tier="reasoning",
@@ -164,8 +156,50 @@ def generate_illustrated_storybook(
         user_prompt=usr_prompt,
         response_model=StoryScriptSchema,
     )
-    if script is None or len(script.pages) < 3:
-        script = build_fallback_dynamic_script(protagonist, setting, theme, custom_idea)
+    default_nuwa = not (clean_hero or clean_setting or clean_theme) and requests_nuwa_retelling(
+        clean_idea
+    )
+
+    def needs_revision(draft: StoryScriptSchema) -> bool:
+        if default_nuwa and any(
+            "共工" in p.chinese_caption
+            or "不周山" in p.chinese_caption
+            or "gonggong" in p.english_text.lower()
+            or "buzhou" in p.english_text.lower()
+            for p in draft.pages
+        ):
+            return True
+        return is_terse_story_script(draft)
+
+    if script is not None and needs_revision(script):
+        script = gateway.complete_structured(
+            tier="reasoning",
+            system_prompt=sys_prompt,
+            user_prompt=(
+                f"{usr_prompt}\nRevise the draft below. Follow the requested source version. "
+                "Give each page 35–85 Chinese characters and 10–22 English words.\n"
+                + script.model_dump_json()
+            ),
+            response_model=StoryScriptSchema,
+        )
+        if script is None or needs_revision(script):
+            if not default_nuwa:
+                raise DrawingCreationError("这次故事稿未达到绘本要求，请再试一次。")
+            script = None
+
+    if script is None:
+        script = build_fallback_dynamic_script(clean_hero, clean_setting, clean_theme, clean_idea)
+        script.split_reason_zh = f"本地故事模板 · {script.split_reason_zh}"
+
+    resolved_setting = script.setting_en.strip() or clean_setting
+    resolved_art_style = script.art_style_en.strip() or DEFAULT_ART_STYLE_EN
+    resolved_hero = (
+        script.protagonist_summary_zh.strip()[:20]
+        or clean_hero
+        or script.character_bible_en.strip()[:40]
+        or "故事小主角"
+    )
+    resolved_theme = script.theme_summary_zh.strip()[:20] or clean_theme or "一句话原创"
 
     book_id = f"book-{uuid.uuid4().hex[:8]}"
     initial_pages = [
@@ -174,6 +208,7 @@ def generate_illustrated_storybook(
             english_text=sp.english_text.strip(),
             chinese_caption=sp.chinese_caption.strip(),
             highlight_words=[w.lower().strip() for w in sp.highlight_words],
+            scene_illustration_en=sp.scene_illustration_en.strip(),
             image_url=None,
         )
         for idx, sp in enumerate(script.pages)
@@ -184,10 +219,14 @@ def generate_illustrated_storybook(
         child_id=child.id,
         title_en=script.title_en.strip(),
         title_zh=script.title_zh.strip(),
-        protagonist=protagonist,
-        theme=theme,
+        protagonist=resolved_hero,
+        theme=resolved_theme,
         status="illustrating",
         split_reason_zh=script.split_reason_zh.strip(),
+        character_bible_en=script.character_bible_en.strip(),
+        setting_en=resolved_setting,
+        art_style_en=resolved_art_style,
+        story_idea_zh=clean_idea,
         pages=initial_pages,
         created_at=datetime.now().isoformat(timespec="seconds"),
     )
@@ -206,7 +245,7 @@ def generate_illustrated_storybook(
         return _render_pages_into_store(
             book=draft_book,
             script=script,
-            setting=setting,
+            setting=resolved_setting,
             book_store=book_store,
             gateway=gateway,
             drawings_dir=drawings_dir,
@@ -217,7 +256,7 @@ def generate_illustrated_storybook(
         kwargs={
             "book": draft_book,
             "script": script,
-            "setting": setting,
+            "setting": resolved_setting,
             "book_store": book_store,
             "gateway": gateway,
             "drawings_dir": drawings_dir,
@@ -246,12 +285,17 @@ def repaint_storybook_page(
         raise KeyError(f"Invalid page_number: {page_number}")
 
     target_page = book.pages[idx]
-    prompt = (
-        f"{_STYLE_BIBLE} Main character: adorable {book.protagonist}. "
-        f"Story scene for page {page_number}: {target_page.english_text}"
+    character_desc = book.character_bible_en.strip() or f"adorable {book.protagonist}"
+    setting_clause = (
+        f" Setting & atmosphere: {book.setting_en.strip()}." if book.setting_en.strip() else ""
     )
-    old_url = target_page.image_url
-    img_url, _ = _render_and_persist_page(
+    scene_desc = target_page.scene_illustration_en.strip() or target_page.english_text
+    style_header = _compose_art_style(book.art_style_en)
+    prompt = (
+        f"{style_header} Main character (keep identical across every page): {character_desc}."
+        f"{setting_clause} Story scene for page {page_number}: {scene_desc}."
+    )
+    img_url, model_used = _render_and_persist_page(
         gateway=gateway,
         prompt=prompt,
         slot_offset=idx,
@@ -261,13 +305,12 @@ def repaint_storybook_page(
     if img_url is None:
         raise DrawingCreationError("本页插画重绘失败或超时，请稍后再试一次")
 
-    updated_pages = list(book.pages)
-    updated_pages[idx] = target_page.model_copy(update={"image_url": img_url})
-    all_ready = all(p.image_url for p in updated_pages)
-    updated_book = book.model_copy(
-        update={"pages": updated_pages, "status": "ready" if all_ready else "partial"}
-    )
-    book_store.save_book(updated_book)
-    if old_url and old_url != img_url:
-        remove_owned_drawing_file(drawings_dir, old_url)
-    return updated_book
+    try:
+        updated, obsolete = book_store.set_page_image(
+            child_id, book_id, page_number, img_url, model=model_used
+        )
+    except Exception:
+        remove_owned_drawing_file(drawings_dir, img_url)
+        raise
+    remove_owned_drawing_file(drawings_dir, obsolete)
+    return updated

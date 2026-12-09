@@ -52,7 +52,10 @@ class PlannerAgent:
         self, child: ChildProfile, mastery: list[MasteryRecord]
     ) -> tuple[str, str]:
         math_map = {m.skill_id: m for m in mastery if m.domain == "math"}
-        eng_Mastered = [m for m in mastery if m.domain == "english" and m.level >= 1]
+        mastered_words = {
+            m.skill_id for m in mastery
+            if m.domain == "english" and m.level >= 1 and m.skill_id in VOCAB_BY_ID
+        }
 
         cur_math = child.math_stage
         stage_skills = MATH_SKILLS_BY_STAGE.get(cur_math, [])
@@ -66,7 +69,7 @@ class PlannerAgent:
 
         cur_eng = child.english_stage
         thresholds = {"E0": 6, "E1": 14, "E2": 24}
-        if cur_eng in thresholds and len(eng_Mastered) >= thresholds[cur_eng]:
+        if cur_eng in thresholds and len(mastered_words) >= thresholds[cur_eng]:
             idx_e = STAGE_UNLOCK_ORDER_ENGLISH.index(cur_eng)  # type: ignore[arg-type]
             if idx_e + 1 < len(STAGE_UNLOCK_ORDER_ENGLISH):
                 cur_eng = STAGE_UNLOCK_ORDER_ENGLISH[idx_e + 1]
@@ -83,6 +86,11 @@ class PlannerAgent:
             if m.domain == "math" and m.needs_review and m.skill_id in supported_skills
         ]
         stage_pool = MATH_SKILLS_BY_STAGE.get(math_stage, ["count_1_5", "subitize_5"])
+        # Stable ties follow curriculum order. Rotate in unpracticed and weaker skills.
+        records = {m.skill_id: m for m in mastery if m.domain == "math"}
+        stage_pool = sorted(stage_pool, key=lambda sid: (
+            records[sid].level, records[sid].total_attempts
+        ) if sid in records else (0, 0))
         ordered: list[str] = []
         for sid in [*review_first, *stage_pool]:
             if sid not in ordered:
@@ -186,6 +194,29 @@ class EnglishBuddyAgent:
         return pages
 
 
+_LIVING_ROOM_EN_LABELS_ZH: dict[str, str] = {
+    "living_room_en_tpr": "客厅动作听指令",
+    "living_room_en_wakeup": "早安伸懒腰",
+    "living_room_en_brush": "刷牙洗脸歌",
+    "living_room_en_hat": "神奇穿戴 Put On",
+    "living_room_en_fruit": "水果篮品尝会",
+    "living_room_en_milk": "干杯喝牛奶",
+    "living_room_en_more": "礼貌用语 Please",
+    "living_room_en_frog": "绿青蛙跳跳操",
+    "living_room_en_bear": "大棕熊咚咚走",
+    "living_room_en_bird": "小鸟飞与定格",
+    "living_room_en_red_blue": "红蓝寻宝侦探",
+    "living_room_en_box": "玩具藏猫猫 In/On",
+    "living_room_en_body": "摸鼻子拍拍手",
+    "living_room_en_clap_chant": "拍手转圈歌谣",
+    "living_room_en_duck_chant": "小黄鸭手指谣",
+    "living_room_en_bus_chant": "小巴士转轮子",
+    "living_room_en_star": "晚安小星星谣",
+    "living_room_en_goodnight": "给玩具道晚安",
+    "living_room_en_cat_pet": "轻抚小猫咪",
+}
+
+
 class ParentCopilotAgent:
     """Synthesizes 30-second battle report & 3 real-world dinner-table follow-ups for parents."""
 
@@ -203,9 +234,14 @@ class ParentCopilotAgent:
         skill_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in practiced_skills]
         struggle_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in struggled_skills]
         word_notes = [
-            f"{w}（{VOCAB_BY_ID[w].parent_note_zh}）" if w in VOCAB_BY_ID else w
+            f"{w}（{VOCAB_BY_ID[w].parent_note_zh}）"
+            if w in VOCAB_BY_ID
+            else _LIVING_ROOM_EN_LABELS_ZH.get(
+                w, "客厅英语实景互动" if w.startswith("living_room_en_") else w
+            )
             for w in english_words[:4]
         ]
+        sample_dinner_word = next((w for w in english_words if w in VOCAB_BY_ID), "apple")
 
         if skill_names and word_notes:
             headline = f"{child.display_name}今日完成数学与英语双科微闯关，表现很棒！"
@@ -236,7 +272,7 @@ class ParentCopilotAgent:
             ),
             dinner_table_prompts=[
                 "🍽️ 晚饭摆碗筷时：请孩子帮忙数一数全家一共需要几双筷子、还差几把勺子（具象分合数感）。",
-                f"🍎 吃水果或收拾玩具时：指着对应颜色实物自然说出英文（如 {english_words[0] if english_words else 'apple'}），跟孩子击掌，不考中文意思。",
+                f"🍎 吃水果或收拾玩具时：指着对应颜色实物自然说出英文（如 {sample_dinner_word}），跟孩子击掌，不考中文意思。",
                 "🤖 睡前闲聊 1 分钟：让孩子把今天发现的小规律或小故事讲给爸妈听（费曼输出）。",
             ],
         )

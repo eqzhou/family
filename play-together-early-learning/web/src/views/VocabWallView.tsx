@@ -1,5 +1,5 @@
 import { ArrowLeft, Star, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
@@ -19,6 +19,8 @@ const CATEGORIES: Array<{ id: string; label: string; icon: string }> = [
   { id: "number", label: "数字", icon: "num_3" },
   { id: "animal", label: "动物", icon: "duck" },
   { id: "food", label: "食物", icon: "apple" },
+  { id: "object", label: "事物", icon: "bus" },
+  { id: "body_family", label: "身体", icon: "nose" },
   { id: "action", label: "动作", icon: "jump" },
 ];
 
@@ -32,6 +34,16 @@ export function VocabWallView({
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
+  const tapSeqRef = useRef(0);
+  const lastTapRef = useRef<{ id: string; at: number }>({ id: "", at: 0 });
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -52,27 +64,30 @@ export function VocabWallView({
     };
   }, [child.id, reloadSeq]);
 
-  const filtered = words.filter((w) =>
-    activeCat === "all"
-      ? true
-      : activeCat === "action"
-        ? w.category === "action" || w.category === "body_family"
-        : w.category === activeCat,
-  );
+  const filtered = words.filter((w) => activeCat === "all" || w.category === activeCat);
 
   const handleTapWord = async (item: VocabWallItem) => {
+    const now = Date.now();
+    if (lastTapRef.current.id === item.id && now - lastTapRef.current.at < 350) {
+      return;
+    }
+    lastTapRef.current = { id: item.id, at: now };
+    const mySeq = tapSeqRef.current + 1;
+    tapSeqRef.current = mySeq;
+
     playMarimbaStep(item.practiced_count % 6);
     setSpeakingId(item.id);
     void apiClient
       .practiceVocabWord(child.id, item.id)
       .then((res) => {
+        if (!mountedRef.current) return;
         setWords((prev) =>
           prev.map((w) =>
             w.id === item.id
               ? {
                   ...w,
                   mastery_level: res.mastery.level,
-                  practiced_count: res.mastery.total_attempts,
+                  practiced_count: Math.max(res.practiced_count, w.practiced_count),
                 }
               : w,
           ),
@@ -80,10 +95,12 @@ export function VocabWallView({
       })
       .catch(() => undefined);
     await speakText(item.word, "en-US");
-    setSpeakingId((cur) => (cur === item.id ? null : cur));
+    if (mountedRef.current && tapSeqRef.current === mySeq) {
+      setSpeakingId((cur) => (cur === item.id ? null : cur));
+    }
   };
 
-  const masteredTotal = words.filter((w) => w.practiced_count > 0).length;
+  const practicedTotal = words.filter((w) => w.practiced_count > 0).length;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 py-6 sm:px-8">
@@ -111,11 +128,11 @@ export function VocabWallView({
             {child.display_name}的有声图画词典（先点读认识，再闯关）
           </h1>
           <p className="mt-1 text-sm text-[#68594B]">
-            点任意图卡即可听纯正发音并点亮熟练星标 · 全程零中文干扰建立英语直觉
+            点图卡听发音，去听音辨图闯关积累熟练星标。
           </p>
         </div>
         <div className="rounded-2xl bg-[#FEF6E0] px-4 py-2 text-sm font-extrabold text-[#2B241E]">
-          已点读认识 {masteredTotal} / {words.length || 48} 词
+          已练习 {practicedTotal} / {words.length || 48} 词
         </div>
       </section>
 
@@ -148,7 +165,7 @@ export function VocabWallView({
         <main className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
           {filtered.map((item) => {
             const isSpeaking = speakingId === item.id;
-            const stars = Math.max(item.practiced_count > 0 ? 1 : 0, item.mastery_level);
+            const stars = item.mastery_level;
             return (
               <button
                 key={item.id}

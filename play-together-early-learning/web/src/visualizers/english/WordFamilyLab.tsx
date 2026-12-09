@@ -1,12 +1,12 @@
 import { BookOpen, Mic, Sparkles, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { getLetterPhonemeTts } from "../../data/phonicsCatalog";
 import { CVC_WORD_FAMILIES, type WordFamilyDef } from "../../data/wordFamiliesAndSight";
 import { apiClient } from "../../services/apiClient";
 import {
   canUseMicrophone,
-  enqueueSpeech,
   recordAndTranscribe,
+  speakSequence,
   speakText,
   stopSpeaking,
 } from "../../speech/speechBridge";
@@ -26,13 +26,24 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
   const [feedback, setFeedback] = useState(
     "先点左边滑块换首字母，再依次点两个音块，听它们怎么神奇地拼成整个单词！",
   );
+  const mountedRef = useRef(true);
+  const activeWordRef = useRef("");
+  const scoredWordsRef = useRef<Set<string>>(new Set());
+  const recordAbortRef = useRef<AbortController | null>(null);
 
   const family: WordFamilyDef = CVC_WORD_FAMILIES[familyIdx] ?? CVC_WORD_FAMILIES[0];
   const member = family.members[memberIdx % family.members.length] ?? family.members[0];
   const rimeSuffix = member.word.slice(member.onset.length);
+  const rimeTts = member.rimeTtsOverride ?? family.rimeTts;
+  activeWordRef.current = member.word;
 
   useEffect(() => {
-    return () => stopSpeaking();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordAbortRef.current?.abort();
+      stopSpeaking();
+    };
   }, []);
 
   const onsetPhonemeCue =
@@ -43,21 +54,30 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
           .map((c) => getLetterPhonemeTts(c))
           .join(" ");
 
+  const cancelOngoingRecord = () => {
+    recordAbortRef.current?.abort();
+    recordAbortRef.current = null;
+    setRecording(false);
+  };
+
   const handleSelectFamily = (idx: number) => {
     playTapPop();
+    cancelOngoingRecord();
     setFamilyIdx(idx);
     setMemberIdx(0);
     setBlendedOnce(false);
     const nextFam = CVC_WORD_FAMILIES[idx] ?? CVC_WORD_FAMILIES[0];
     const first = nextFam.members[0];
     if (first) {
-      setFeedback(`切换到 -${nextFam.rime} 词族！试试拼出 ${first.word} 吧！`);
+      const famTitle = nextFam.label ?? `-${nextFam.rime} 词族`;
+      setFeedback(`切换到 ${famTitle}！试试拼出 ${first.word} 吧！`);
       void speakText(`${first.word}!`, "en-US");
     }
   };
 
   const handleSelectMember = (idx: number) => {
     playMarimbaStep(idx + 1);
+    cancelOngoingRecord();
     setMemberIdx(idx);
     setBlendedOnce(false);
     const next = family.members[idx];
@@ -67,39 +87,61 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
   };
 
   const handleBlendPlay = async () => {
+    cancelOngoingRecord();
     playSuccessChime();
     setBlendedOnce(true);
     setFeedback(`太棒啦！${member.onset} + ${rimeSuffix} → ${member.word}！试着跟读下面整句绘本小句子吧！`);
-    onStarEarned();
-    apiClient.recordEnglishLabPracticeSafe(childId, {
-      skillId: "cvc_word_family",
-      correct: true,
-      detailNote: `${family.id}:${member.word}`,
-    });
-    await speakText(onsetPhonemeCue, "en-US");
-    await enqueueSpeech(rimeSuffix, "en-US");
-    await enqueueSpeech(member.word, "en-US");
-  };
-
-  const handleVoiceRead = async () => {
-    setRecording(true);
-    try {
-      const heard = await recordAndTranscribe(2500);
-      playSuccessChime();
+    if (!scoredWordsRef.current.has(member.word)) {
+      scoredWordsRef.current.add(member.word);
       onStarEarned();
-      setFeedback(
-        heard
-          ? `听见你自信开口读 “${heard}” 啦！Super reader! 🌟`
-          : `勇敢张嘴就是最棒的！再来听一遍 “${member.word}” 吧！`,
-      );
-      void speakText(`Awesome! ${member.word}!`, "en-US");
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "cvc_word_family",
         correct: true,
-        detailNote: `voice:${member.word}`,
+        detailNote: `${family.id}:${member.word}`,
       });
+    }
+    await speakSequence([
+      { text: onsetPhonemeCue, lang: "en-US" },
+      { text: rimeTts, lang: "en-US" },
+      { text: member.word, lang: "en-US" },
+    ]);
+  };
+
+  const handleVoiceRead = async () => {
+    if (recording) return;
+    const expectedWord = member.word;
+    const controller = new AbortController();
+    recordAbortRef.current = controller;
+    setRecording(true);
+    try {
+      const heard = await recordAndTranscribe(2500, { language: "en", signal: controller.signal });
+      if (!mountedRef.current || controller.signal.aborted || activeWordRef.current !== expectedWord) {
+        return;
+      }
+      playSuccessChime();
+      const voiceKey = `voice:${expectedWord}`;
+      if (!scoredWordsRef.current.has(voiceKey)) {
+        scoredWordsRef.current.add(voiceKey);
+        onStarEarned();
+        apiClient.recordEnglishLabPracticeSafe(childId, {
+          skillId: "cvc_word_family",
+          correct: true,
+          detailNote: voiceKey,
+        });
+      }
+      setFeedback(
+        heard
+          ? `听见你自信开口读 “${heard}” 啦！Super reader! 🌟`
+          : `勇敢张嘴就是最棒的！再来听一遍 “${expectedWord}” 吧！`,
+      );
+      void speakText(`Awesome! ${expectedWord}!`, "en-US");
     } finally {
-      setRecording(false);
+      if (recordAbortRef.current === controller) {
+        recordAbortRef.current = null;
+      }
+      if (mountedRef.current) {
+        setRecording(false);
+      }
     }
   };
 
@@ -116,7 +158,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
               familyIdx === idx ? "scale-105 bg-[#F6D58E]" : "bg-[#FFFDF8] hover:bg-[#FFF9EB]"
             }`}
           >
-            -{fam.rime} 词族
+            {fam.label ?? `-${fam.rime} 词族`}
           </button>
         ))}
       </div>
@@ -128,7 +170,9 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
       >
         {/* Onset switcher pills */}
         <div className="flex flex-wrap items-center justify-center gap-2.5">
-          <span className="text-xs font-extrabold text-[#68594B]">滑动换开头字母：</span>
+          <span className="text-xs font-extrabold text-[#68594B]">
+            {family.label ? "切换拼读单词：" : "滑动换开头字母："}
+          </span>
           {family.members.map((m, idx) => (
             <button
               key={m.word}
@@ -152,37 +196,37 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
             <TokenIllustration iconKey={member.iconKey} size={108} />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={() => {
                 playMarimbaStep(0);
                 void speakText(onsetPhonemeCue, "en-US");
               }}
-              className="flex h-20 min-w-[76px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#F6D58E] px-4 text-4xl font-extrabold text-[#2B241E] shadow-sm transition active:scale-95"
+              className="flex h-15 min-w-[54px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#F6D58E] px-3 text-2xl font-extrabold text-[#2B241E] shadow-sm transition active:scale-95 sm:h-20 sm:min-w-[76px] sm:px-4 sm:text-4xl"
             >
               {member.onset}
             </button>
 
-            <span className="text-2xl font-extrabold text-[#68594B]">+</span>
+            <span className="text-lg font-extrabold text-[#68594B] sm:text-2xl">+</span>
 
             <button
               type="button"
               onClick={() => {
                 playMarimbaStep(3);
-                void speakText(rimeSuffix, "en-US");
+                void speakText(rimeTts, "en-US");
               }}
-              className="flex h-20 min-w-[96px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-white px-5 text-4xl font-extrabold text-[#D96B43] shadow-sm transition active:scale-95"
+              className="flex h-15 min-w-[66px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-white px-3 text-2xl font-extrabold text-[#D96B43] shadow-sm transition active:scale-95 sm:h-20 sm:min-w-[96px] sm:px-5 sm:text-4xl"
             >
               {rimeSuffix}
             </button>
 
-            <span className="text-2xl font-extrabold text-[#68594B]">=</span>
+            <span className="text-lg font-extrabold text-[#68594B] sm:text-2xl">=</span>
 
             <button
               type="button"
               onClick={() => void handleBlendPlay()}
-              className="flex h-20 items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#388660] px-5 text-3xl font-extrabold text-white shadow-sm transition hover:scale-105 active:scale-95 sm:text-4xl"
+              className="flex h-15 items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#388660] px-3.5 text-2xl font-extrabold text-white shadow-sm transition hover:scale-105 active:scale-95 sm:h-20 sm:px-5 sm:text-4xl"
             >
               {member.word}
             </button>
@@ -217,14 +261,14 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
             <BookOpen className="h-3.5 w-3.5 text-[#388660]" /> 可解码绘本小句（点整句或单个词朗读）
           </span>
           <div className="flex flex-wrap justify-center gap-1.5 text-xl font-extrabold text-[#2B241E]">
-            {member.decodableSentence.split(" ").map((tok, i) => {
-              const clean = tok.replace(/[^a-zA-Z]/g, "").toLowerCase();
-              const isFocus = clean === member.word.toLowerCase();
+            {member.decodableSentence.trim().split(/\s+/).map((tok, i) => {
+              const spokenWord = tok.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "");
+              const isFocus = spokenWord.toLowerCase() === member.word.toLowerCase();
               return (
                 <button
                   key={i}
                   type="button"
-                  onClick={() => void speakText(clean || tok, "en-US")}
+                  onClick={() => void speakText(spokenWord || tok, "en-US")}
                   className={`rounded-lg px-1.5 py-0.5 hover:bg-[#F6D58E] ${
                     isFocus ? "bg-[#F6D58E]/80 underline decoration-2" : ""
                   }`}

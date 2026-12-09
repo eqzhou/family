@@ -19,7 +19,7 @@ class CachedTTSService:
         self._cache_dir.mkdir(parents=True, exist_ok=True)
 
     def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None:
-        normalized = " ".join(text.strip().split())[:600]
+        normalized = " ".join(text.strip().split())
         if not normalized:
             return None
 

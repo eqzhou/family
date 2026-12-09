@@ -7,6 +7,7 @@ import type { MathProblem } from "../../types/api";
 import { InlineRetryCard } from "../InlineRetryCard";
 import { TokenIllustration } from "../SvgIcons";
 import { NumberLineEstimatePanel } from "./NumberLineEstimatePanel";
+import { NumberLineTrack } from "./NumberLineTrack";
 
 interface Props {
   childId: string;
@@ -21,6 +22,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
   const [hopAnimKey, setHopAnimKey] = useState<number>(0);
   const [solved, setSolved] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [feedbackTone, setFeedbackTone] = useState<"ok" | "retry">("ok");
   const [loadError, setLoadError] = useState("");
   const tickRefs = useRef<Record<number, HTMLButtonElement | null>>({});
   const reqSeqRef = useRef(0);
@@ -32,9 +34,11 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
       const seq = reqSeqRef.current + 1;
       reqSeqRef.current = seq;
       stopSpeaking();
+      setProblem(null);
       setLoadError("");
       setSolved(false);
       setFeedback("");
+      setFeedbackTone("ok");
       apiClient
         .getMathLabChallenge(childId, "number_line", diff)
         .then((prob) => {
@@ -54,7 +58,6 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
   );
 
   useEffect(() => {
-    stopSpeaking();
     if (mode === "hop") {
       loadHopProblem(difficulty);
     }
@@ -91,6 +94,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
     if (frogPos === expected) {
       playSuccessChime();
       setSolved(true);
+      setFeedbackTone("ok");
       const msg = `跳得太准啦！从 ${start} ${delta >= 0 ? "往前" : "往回"}跳 ${Math.abs(delta)} 步，正好落在 ${expected}！`;
       setFeedback(msg);
       onStarEarned();
@@ -102,6 +106,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
       });
     } else {
       playGentleNudge();
+      setFeedbackTone("retry");
       const hint = `现在停在 ${frogPos}，检查一下从 ${start} ${delta >= 0 ? "向右" : "向左"}一共跳满 ${Math.abs(delta)} 步了吗？`;
       setFeedback(hint);
       void speakText(hint, "zh-CN");
@@ -115,9 +120,6 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
   const hopMax = problem?.visual_spec.line_max ?? 10;
   const startTick = problem?.visual_spec.line_start ?? 0;
   const netSteps = frogPos - startTick;
-  const hopTicks = Array.from({ length: hopMax + 1 }, (_, i) => i);
-  const startPct = (startTick / hopMax) * 100;
-  const curPct = (frogPos / hopMax) * 100;
 
   return (
     <div className="flex flex-col items-center gap-5">
@@ -126,6 +128,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
+            if (mode !== "hop") stopSpeaking();
             setMode("hop");
           }}
           className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
@@ -140,6 +143,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
+            if (mode !== "estimate") stopSpeaking();
             setMode("estimate");
           }}
           className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
@@ -154,6 +158,7 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
           type="button"
           onClick={() => {
             playTapPop();
+            stopSpeaking();
             setDifficulty((d) => (d === 1 ? 2 : 1));
           }}
           className="rounded-full border border-[#2B241E]/30 bg-[#FAF6EE] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B]"
@@ -167,7 +172,10 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
           childId={childId}
           lineMax={lineMax}
           onStarEarned={onStarEarned}
-          onFeedback={setFeedback}
+          onFeedback={(msg, isRetry) => {
+            setFeedback(msg);
+            setFeedbackTone(isRetry ? "retry" : "ok");
+          }}
         />
       ) : loadError ? (
         <InlineRetryCard message={loadError} onRetry={() => loadHopProblem(difficulty)} />
@@ -190,89 +198,15 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
           </div>
           <p className="text-center text-sm font-bold text-[#68594B]">{problem.prompt_zh}</p>
 
-          <div className="w-full overflow-x-auto pb-2 pt-14">
-            <div
-              className={`relative mx-auto px-4 ${
-                hopMax > 10 ? "min-w-[600px] max-w-2xl" : "w-full max-w-xl"
-              }`}
-            >
-              {/* Curved SVG rainbow jump arc from start to current position */}
-              {netSteps !== 0 && (
-                <svg
-                  viewBox="0 0 100 24"
-                  preserveAspectRatio="none"
-                  className="pointer-events-none absolute inset-x-4 -top-8 h-9 w-[calc(100%-32px)] overflow-visible"
-                >
-                  <path
-                    d={`M ${startPct} 22 Q ${(startPct + curPct) / 2} 2 ${curPct} 22`}
-                    fill="none"
-                    stroke={netSteps > 0 ? "#388660" : "#2F72B0"}
-                    strokeWidth="1.6"
-                    strokeDasharray="2.5 1.8"
-                  />
-                </svg>
-              )}
-
-              {/* Bouncing watercolor frog */}
-              <div
-                key={`frog-${hopAnimKey}`}
-                className="animate-frog-hop pointer-events-none absolute -top-12 -translate-x-1/2 transition-all duration-200"
-                style={{ left: `calc(16px + (100% - 32px) * ${frogPos / hopMax})` }}
-              >
-                <TokenIllustration iconKey="frog" size={46} />
-              </div>
-
-              <div className="h-2 w-full rounded-full bg-[#2B241E]/20" />
-
-              <div className="relative -mt-3 flex items-start justify-between">
-                {hopTicks.map((tick) => {
-                  const isLandmark = tick === 0 || tick % 5 === 0;
-                  const isStart = tick === startTick;
-                  const isCur = tick === frogPos;
-                  const inSpan =
-                    (tick >= startTick && tick <= frogPos) ||
-                    (tick <= startTick && tick >= frogPos);
-                  return (
-                    <button
-                      key={tick}
-                      ref={(el) => {
-                        tickRefs.current[tick] = el;
-                      }}
-                      type="button"
-                      disabled={solved}
-                      onClick={() => moveFrogTo(tick)}
-                      className="flex flex-col items-center gap-1 focus:outline-none"
-                    >
-                      <span
-                        className={`h-4 w-4 rounded-full border-2 transition ${
-                          isCur
-                            ? "scale-125 border-[#2B241E] bg-[#388660]"
-                            : isStart
-                              ? "border-[#2B241E] bg-[#F6D58E]"
-                              : inSpan
-                                ? "border-[#388660] bg-[#EBF7F0]"
-                                : isLandmark
-                                  ? "border-[#2B241E] bg-[#FFFDF8]"
-                                  : "border-[#2B241E]/40 bg-white"
-                        }`}
-                      />
-                      <span
-                        className={`text-xs font-extrabold ${
-                          isCur
-                            ? "text-[#388660]"
-                            : isLandmark
-                              ? "text-[#2B241E]"
-                              : "text-[#68594B]"
-                        }`}
-                      >
-                        {tick}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
+          <NumberLineTrack
+            hopMax={hopMax}
+            startTick={startTick}
+            frogPos={frogPos}
+            hopAnimKey={hopAnimKey}
+            solved={solved}
+            tickRefs={tickRefs}
+            onSelectTick={moveFrogTo}
+          />
 
           <div className="flex flex-wrap items-center justify-center gap-3">
             <button
@@ -336,8 +270,18 @@ export function NumberLineLab({ childId, onStarEarned }: Props): ReactElement {
       )}
 
       {feedback && (
-        <div className="animate-pop flex items-center gap-2 rounded-2xl bg-[#EBF7F0] px-5 py-3 text-center text-sm font-extrabold text-[#2B241E]">
-          <Sparkles className="h-4 w-4 shrink-0 text-[#388660]" />
+        <div
+          className={`animate-pop flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${
+            feedbackTone === "ok"
+              ? "bg-[#EBF7F0] text-[#225C3E]"
+              : "bg-[#FFF5EE] text-[#D96B43]"
+          }`}
+        >
+          <Sparkles
+            className={`h-4 w-4 shrink-0 ${
+              feedbackTone === "ok" ? "text-[#388660]" : "text-[#D96B43]"
+            }`}
+          />
           <span>{feedback}</span>
         </div>
       )}

@@ -2,7 +2,7 @@ import { ArrowLeft, Sparkles, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import {
-  enqueueSpeech,
+  speakSequence,
   speakText,
   stopSpeaking,
   subscribeSpeaking,
@@ -17,7 +17,6 @@ import type {
   ChildProfile,
   MissionSession,
   ParentReport,
-  TrainingTrack,
 } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { EnglishActivityBoard } from "../visualizers/EnglishPlayground";
@@ -27,15 +26,14 @@ import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
   child: ChildProfile;
-  track: Exclude<TrainingTrack, "mixed">;
+  track: "math" | "english";
   onExit: () => void;
   onOpenDrawingBook: () => void;
 }
 
-const TRACK_LABELS: Record<Exclude<TrainingTrack, "mixed">, string> = {
+const TRACK_LABELS: Record<"math" | "english", string> = {
   math: "数学思维专训",
   english: "英语听说拼读专训",
-  storybook: "有声英语绘本窝",
 };
 
 export function SisterExplorerView({
@@ -57,12 +55,21 @@ export function SisterExplorerView({
   const [loadError, setLoadError] = useState("");
   const [finishedReport, setFinishedReport] = useState<ParentReport | null>(null);
   const mountedRef = useRef(true);
+  const runTokenRef = useRef(0);
+  const timersRef = useRef<number[]>([]);
+
+  const clearPendingTimers = () => {
+    timersRef.current.forEach((id) => window.clearTimeout(id));
+    timersRef.current = [];
+  };
 
   useEffect(() => {
     mountedRef.current = true;
     const unsub = subscribeSpeaking(setSpeaking);
     return () => {
       mountedRef.current = false;
+      runTokenRef.current += 1;
+      clearPendingTimers();
       unsub();
       stopSpeaking();
     };
@@ -70,10 +77,15 @@ export function SisterExplorerView({
 
   useEffect(() => {
     let cancelled = false;
+    runTokenRef.current += 1;
+    clearPendingTimers();
     setSession(null);
     setLoadError("");
     setFinishedReport(null);
+    setStreakStars(0);
     setStepIdx(0);
+    setSubmitting(false);
+    setFeedbackStatus("idle");
     apiClient
       .startSession(child.id, track)
       .then((sess) => {
@@ -114,7 +126,9 @@ export function SisterExplorerView({
 
   const handleAnswer = async (answer: string) => {
     if (!session || !currentStep || submitting) return;
+    const myToken = runTokenRef.current;
     setSubmitting(true);
+    setFeedbackStatus("idle");
     try {
       const res = await apiClient.submitStep(
         session.session_id,
@@ -122,6 +136,7 @@ export function SisterExplorerView({
         answer,
         attemptNum,
       );
+      if (!mountedRef.current || runTokenRef.current !== myToken) return;
       setCoachMsg(res.coach_feedback_zh);
       setFeedbackStatus(res.correct ? "correct" : "retry");
       if (res.correct) {
@@ -135,37 +150,44 @@ export function SisterExplorerView({
       } else {
         playGentleNudge();
       }
-      // Sequence speech cleanly without overlapping or truncating praise before next step
-      const speechDone = (async () => {
-        if (res.correct && res.spoken_english_replay) {
-          await speakText(res.spoken_english_replay, "en-US");
-          if (mountedRef.current && res.coach_feedback_zh) {
-            await enqueueSpeech(res.coach_feedback_zh, "zh-CN");
-          }
-        } else if (res.coach_feedback_zh) {
-          await speakText(res.coach_feedback_zh, "zh-CN");
-        }
-      })();
+      // Atomic single-epoch sequence so interrupting replay never leaks stale praise into the next step
+      const speechItems: Array<{ text: string; lang: "en-US" | "zh-CN" }> = [];
+      if (res.correct && res.spoken_english_replay) {
+        speechItems.push({ text: res.spoken_english_replay, lang: "en-US" });
+      }
+      if (res.coach_feedback_zh) {
+        speechItems.push({ text: res.coach_feedback_zh, lang: "zh-CN" });
+      }
+      const speechDone =
+        speechItems.length > 0 ? speakSequence(speechItems) : Promise.resolve(true);
 
       if (res.session_completed) {
         setFinishedReport(res.parent_report);
       } else if (res.step_completed) {
         await Promise.race([
           speechDone,
-          new Promise<void>((resolve) => window.setTimeout(resolve, 3600)),
+          new Promise<void>((resolve) => {
+            timersRef.current.push(window.setTimeout(resolve, 3600));
+          }),
         ]);
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 260));
-        if (mountedRef.current) {
+        if (!mountedRef.current || runTokenRef.current !== myToken) return;
+        await new Promise<void>((resolve) => {
+          timersRef.current.push(window.setTimeout(resolve, 260));
+        });
+        if (mountedRef.current && runTokenRef.current === myToken) {
           setStepIdx((prev) => Math.min(prev + 1, session.steps.length - 1));
         }
       } else {
         setAttemptNum((prev) => prev + 1);
       }
     } catch (err: unknown) {
+      if (!mountedRef.current || runTokenRef.current !== myToken) return;
       setFeedbackStatus("retry");
       setCoachMsg(err instanceof Error ? `${err.message}，请再点一次试试！` : "网络开小差啦，再点一次试试哦！");
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current && runTokenRef.current === myToken) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -189,7 +211,7 @@ export function SisterExplorerView({
             onClick={() => setReloadSeq((n) => n + 1)}
             className="tactile-btn rounded-full border-[#225C3E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
           >
-            {track === "storybook" ? "再生成一本新绘本" : `再练一组${TRACK_LABELS[track]}`}
+            再练一组{TRACK_LABELS[track]}
           </button>
           <button
             type="button"
@@ -296,6 +318,7 @@ export function SisterExplorerView({
             key={currentStep.step_id}
             buggy={currentStep.buggy_robot}
             disabled={submitting}
+            feedbackStatus={feedbackStatus}
             onSelectStep={(idxStr) => void handleAnswer(idxStr)}
           />
         ) : currentStep.kind === "english" && currentStep.english_activity ? (

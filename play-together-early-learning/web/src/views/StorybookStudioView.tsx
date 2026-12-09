@@ -1,15 +1,15 @@
-import { ArrowLeft, BookOpen, PlusCircle, Sparkles } from "lucide-react";
+import { ArrowLeft, BookOpen, PlusCircle } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import type { ChildProfile, IllustratedStorybook } from "../types/api";
-import { ConfirmDeleteButton } from "../visualizers/ConfirmDeleteButton";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import {
   type StorybookCreateDraft,
   StorybookCreatorPanel,
 } from "../visualizers/StorybookCreatorPanel";
 import { StorybookReaderPanel } from "../visualizers/StorybookReaderPanel";
+import { StorybookShelfGrid } from "../visualizers/StorybookShelfGrid";
 
 interface Props {
   child: ChildProfile;
@@ -23,20 +23,33 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
   const [pageIdx, setPageIdx] = useState<number>(0);
   const [showChinese, setShowChinese] = useState<boolean>(true);
   const [creating, setCreating] = useState<boolean>(false);
-  const [repainting, setRepainting] = useState<boolean>(false);
+  const [repaintingTarget, setRepaintingTarget] = useState<{
+    bookId: string;
+    pageNumber: number;
+  } | null>(null);
   const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
   const [loadError, setLoadError] = useState<string>("");
   const [reloadSeq, setReloadSeq] = useState<number>(0);
   const [errorMsg, setErrorMsg] = useState<string>("");
   const autoPlayRunRef = useRef<number>(0);
   const showChineseRef = useRef<boolean>(true);
+  const mountedRef = useRef<boolean>(true);
+  const activeBookIdRef = useRef<string | null>(null);
   showChineseRef.current = showChinese;
+  activeBookIdRef.current = activeBook?.id ?? null;
 
   const stopAutoPlay = () => {
     autoPlayRunRef.current += 1;
     setAutoPlaying(false);
     stopSpeaking();
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,16 +79,32 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
 
   useEffect(() => {
     if (!activeBook || activeBook.status !== "illustrating") return;
+    let cancelled = false;
+    const pollBookId = activeBook.id;
+    let inFlight = false;
     const timer = window.setInterval(() => {
+      if (inFlight) return;
+      inFlight = true;
       apiClient
-        .getStorybookDetail(child.id, activeBook.id)
+        .getStorybookDetail(child.id, pollBookId)
         .then((fresh) => {
-          setActiveBook(fresh);
-          setShelf((prev) => prev.map((b) => (b.id === fresh.id ? fresh : b)));
+          if (cancelled || !mountedRef.current) return;
+          setShelf((prev) =>
+            prev.some((b) => b.id === fresh.id)
+              ? prev.map((b) => (b.id === fresh.id ? fresh : b))
+              : prev,
+          );
+          if (activeBookIdRef.current === pollBookId) {
+            setActiveBook(fresh);
+          }
         })
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => { inFlight = false; });
     }, 2500);
-    return () => window.clearInterval(timer);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, [activeBook?.id, activeBook?.status, child.id]);
 
   const handleGenerateBook = async (draft: StorybookCreateDraft) => {
@@ -85,6 +114,7 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     stopAutoPlay();
     try {
       const created = await apiClient.generateStorybook(child.id, draft);
+      if (!mountedRef.current) return;
       setShelf((prev) => [created, ...prev]);
       setActiveBook(created);
       setPageIdx(0);
@@ -94,28 +124,41 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
         void speakText(created.pages[0].english_text, "en-US");
       }
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "短篇绘本编剧请求超时，请再试一次");
     } finally {
-      setCreating(false);
+      if (mountedRef.current) {
+        setCreating(false);
+      }
     }
   };
 
   const handleRepaintCurrent = async () => {
-    if (!activeBook || repainting) return;
-    setRepainting(true);
+    if (!activeBook || repaintingTarget) return;
+    const currentPage = activeBook.pages[pageIdx] ?? activeBook.pages[0];
+    if (!currentPage) return;
+    const targetBookId = activeBook.id;
+    const targetPageNo = currentPage.page_number;
+    setRepaintingTarget({ bookId: targetBookId, pageNumber: targetPageNo });
     setErrorMsg("");
     try {
-      const updated = await apiClient.repaintStorybookPage(
-        child.id,
-        activeBook.id,
-        pageIdx + 1,
+      const updated = await apiClient.repaintStorybookPage(child.id, targetBookId, targetPageNo);
+      if (!mountedRef.current) return;
+      setShelf((prev) =>
+        prev.some((b) => b.id === updated.id)
+          ? prev.map((b) => (b.id === updated.id ? updated : b))
+          : prev,
       );
-      setActiveBook(updated);
-      setShelf((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+      if (activeBookIdRef.current === targetBookId) {
+        setActiveBook(updated);
+      }
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "本页重绘失败，请稍后重试");
     } finally {
-      setRepainting(false);
+      if (mountedRef.current) {
+        setRepaintingTarget(null);
+      }
     }
   };
 
@@ -133,16 +176,16 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
       setPageIdx(i);
       const pg = activeBook.pages[i];
       if (pg) {
-        await speakText(pg.english_text, "en-US");
-        if (autoPlayRunRef.current !== myRun) break;
+        const enDone = await speakText(pg.english_text, "en-US");
+        if (!enDone || autoPlayRunRef.current !== myRun) break;
         if (showChineseRef.current) {
-          await speakText(pg.chinese_caption, "zh-CN");
-          if (autoPlayRunRef.current !== myRun) break;
+          const zhDone = await speakText(pg.chinese_caption, "zh-CN");
+          if (!zhDone || autoPlayRunRef.current !== myRun) break;
         }
       }
       await new Promise((r) => setTimeout(r, 650));
     }
-    if (autoPlayRunRef.current === myRun) {
+    if (autoPlayRunRef.current === myRun && mountedRef.current) {
       setAutoPlaying(false);
     }
   };
@@ -152,14 +195,18 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     stopAutoPlay();
     try {
       await apiClient.deleteStorybook(child.id, bookId);
-      const nextShelf = shelf.filter((b) => b.id !== bookId);
-      setShelf(nextShelf);
-      if (activeBook?.id === bookId) {
-        setActiveBook(nextShelf[0] ?? null);
-        setPageIdx(0);
-        if (nextShelf.length === 0) setTab("create");
-      }
+      if (!mountedRef.current) return;
+      setShelf((prev) => {
+        const nextShelf = prev.filter((b) => b.id !== bookId);
+        if (activeBookIdRef.current === bookId) {
+          setActiveBook(nextShelf[0] ?? null);
+          setPageIdx(0);
+          if (nextShelf.length === 0) setTab("create");
+        }
+        return nextShelf;
+      });
     } catch (err: unknown) {
+      if (!mountedRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "删除绘本失败，请稍后重试");
     }
   };
@@ -239,10 +286,20 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
               pageIdx={pageIdx}
               showChinese={showChinese}
               autoPlaying={autoPlaying}
-              repaintingPage={repainting}
+              repaintingPage={
+                repaintingTarget?.bookId === activeBook.id &&
+                repaintingTarget.pageNumber ===
+                  (activeBook.pages[pageIdx]?.page_number ?? activeBook.pages[0]?.page_number)
+              }
               onChangePage={(idx) => {
                 if (autoPlaying) stopAutoPlay();
                 setPageIdx(idx);
+              }}
+              onManualSpeak={() => {
+                if (autoPlaying) {
+                  autoPlayRunRef.current += 1;
+                  setAutoPlaying(false);
+                }
               }}
               onToggleChinese={() => setShowChinese((v) => !v)}
               onToggleAutoPlay={() => void handleAutoPlayBook()}
@@ -250,76 +307,21 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
             />
           )}
 
-          <section className="flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-5 w-5 text-[#D89216]" />
-                <h2 className="text-xl font-extrabold text-[#2B241E]">
-                  家庭短篇绘本书架（共 {shelf.length} 本）
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTab("create")}
-                className="text-sm font-extrabold text-[#D96B43] hover:underline"
-              >
-                + 再编一本新故事
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3">
-              {shelf.map((bk) => {
-                const cover = bk.pages[0]?.image_url;
-                const isSelected = activeBook?.id === bk.id;
-                return (
-                  <div
-                    key={bk.id}
-                    className={`flex flex-col justify-between gap-3 rounded-3xl border-2 p-4 transition ${
-                      isSelected
-                        ? "border-[#D96B43] bg-[#FFF9EB]"
-                        : "border-[#2B241E] bg-[#FFFDF8]"
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stopAutoPlay();
-                        setActiveBook(bk);
-                        setPageIdx(0);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                      }}
-                      className="flex flex-col gap-2.5 text-left"
-                    >
-                      {cover ? (
-                        <img
-                          src={cover}
-                          alt={bk.title_zh}
-                          className="aspect-square w-full rounded-2xl border border-[#2B241E]/15 object-cover"
-                        />
-                      ) : (
-                        <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-[#FAF6EE] text-xs font-extrabold text-[#68594B]">
-                          水彩封面绘制中...
-                        </div>
-                      )}
-                      <div>
-                        <h3 className="font-extrabold text-[#2B241E]">{bk.title_zh}</h3>
-                        <p className="text-xs font-semibold text-[#68594B]">{bk.title_en}</p>
-                      </div>
-                    </button>
-                    <div className="flex items-center justify-between border-t border-[#2B241E]/10 pt-2 text-xs font-bold text-[#68594B]">
-                      <span>
-                        共 {bk.pages.length} 页{bk.status === "illustrating" ? "（绘制中）" : ""}
-                      </span>
-                      <ConfirmDeleteButton
-                        ariaLabel="删除绘本"
-                        onConfirmDelete={() => void handleDeleteBook(bk.id)}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <StorybookShelfGrid
+            shelf={shelf}
+            activeBookId={activeBook?.id ?? null}
+            onSelectBook={(bk) => {
+              stopAutoPlay();
+              setActiveBook(bk);
+              setPageIdx(0);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onCreateNew={() => {
+              stopAutoPlay();
+              setTab("create");
+            }}
+            onDeleteBook={(bookId) => void handleDeleteBook(bookId)}
+          />
         </>
       )}
     </div>

@@ -45,8 +45,9 @@ export function PrintableWorksheetView({ childId, onBack }: Props): ReactElement
         </button>
         <button
           type="button"
+          disabled={!sheet || Boolean(loadError)}
           onClick={() => window.print()}
-          className="inline-flex items-center gap-2 rounded-xl border-2 border-[#2B241E] bg-[#388660] px-5 py-2.5 font-extrabold text-white"
+          className="inline-flex items-center gap-2 rounded-xl border-2 border-[#2B241E] bg-[#388660] px-5 py-2.5 font-extrabold text-white disabled:opacity-45"
         >
           <Printer className="h-5 w-5" /> 连接打印机 / 导出 A4 PDF
         </button>
@@ -75,29 +76,37 @@ export function PrintableWorksheetView({ childId, onBack }: Props): ReactElement
 
           <h2 className="mt-6 mb-3 text-lg font-extrabold">一、手指点一点 · 数感与分合涂色</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {sheet.math_items.map((item, idx) => (
-              <div key={idx} className="rounded-xl border border-[#2B241E]/40 p-4">
-                <p className="text-sm font-bold">{item.prompt_zh}</p>
-                <div className="my-3 flex flex-wrap items-center gap-1.5">
-                  {Array.from({ length: Math.min(12, item.count_a) }, (_, i) => (
-                    <TokenIllustration key={`a-${i}`} iconKey={item.icon_key} size={32} />
-                  ))}
-                  {item.count_b > 0 &&
-                    Array.from({ length: Math.min(10, item.count_b) }, (_, i) => (
-                      <TokenIllustration
-                        key={`b-${i}`}
-                        iconKey="star"
-                        size={32}
-                        tintHex="#3578B8"
-                      />
-                    ))}
+            {sheet.math_items.map((item, idx) => {
+              const iconPx = item.count_a + item.count_b > 12 ? 26 : 32;
+              return (
+                <div key={idx} className="rounded-xl border border-[#2B241E]/40 p-4">
+                  <p className="text-sm font-bold">{item.prompt_zh}</p>
+                  <div className="my-3 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[#FAF6EE]/70 p-2">
+                      {Array.from({ length: item.count_a }, (_, i) => (
+                        <TokenIllustration key={`a-${i}`} iconKey={item.icon_key} size={iconPx} />
+                      ))}
+                    </div>
+                    {item.count_b > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-dashed border-[#2F72B0]/40 bg-[#F4F9FE] p-2">
+                        {Array.from({ length: item.count_b }, (_, i) => (
+                          <TokenIllustration
+                            key={`b-${i}`}
+                            iconKey="star"
+                            size={iconPx}
+                            tintHex="#3578B8"
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between border-t border-dashed border-[#2B241E]/30 pt-2">
+                    <span className="font-bold">{item.equation_display}</span>
+                    <span className="inline-block h-8 w-16 rounded-lg border-2 border-[#2B241E]" />
+                  </div>
                 </div>
-                <div className="flex items-center justify-between border-t border-dashed border-[#2B241E]/30 pt-2">
-                  <span className="font-bold">{item.equation_display}</span>
-                  <span className="inline-block h-8 w-16 rounded-lg border-2 border-[#2B241E]" />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <h2 className="mt-7 mb-3 text-lg font-extrabold">

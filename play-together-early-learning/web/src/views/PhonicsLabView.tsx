@@ -1,5 +1,4 @@
-import { type ReactElement, useEffect, useState } from "react";
-import { stopSpeaking } from "../speech/speechBridge";
+import { type ReactElement, useState } from "react";
 import type { ChildProfile } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { LetterSoundsLab } from "../visualizers/english/LetterSoundsLab";
@@ -25,11 +24,6 @@ export function PhonicsLabView({ child, onBack }: Props): ReactElement {
   const [activeTab, setActiveTab] = useState<PhonicsTab>("ear");
   const [stars, setStars] = useState<number>(0);
   const [burstKey, setBurstKey] = useState<number>(0);
-
-  useEffect(() => {
-    stopSpeaking();
-    return () => stopSpeaking();
-  }, [activeTab]);
 
   const handleStarEarned = () => {
     setStars((s) => s + 1);

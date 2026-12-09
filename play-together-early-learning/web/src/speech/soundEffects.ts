@@ -18,8 +18,8 @@ function getAudioCtx(): AudioContext | null {
     if (!sharedCtx) {
       sharedCtx = new AudioCtor();
     }
-    if (sharedCtx.state === "suspended") {
-      void sharedCtx.resume();
+    if (sharedCtx.state !== "running") {
+      void sharedCtx.resume().catch(() => undefined);
     }
     return sharedCtx;
   } catch {

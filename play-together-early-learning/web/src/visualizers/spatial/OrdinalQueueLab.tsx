@@ -1,4 +1,4 @@
-import { CheckCircle2, Sparkles, Volume2 } from "lucide-react";
+import { CheckCircle2, Eye, Sparkles, Volume2 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { apiClient } from "../../services/apiClient";
 import { speakText, stopSpeaking } from "../../speech/speechBridge";
@@ -96,6 +96,7 @@ function createChallenge(): QueueChallenge {
 export function OrdinalQueueLab({ childId, onStarEarned }: Props): ReactElement {
   const [challenge, setChallenge] = useState<QueueChallenge>(() => createChallenge());
   const [selectedSet, setSelectedSet] = useState<number[]>([]);
+  const [showOrderHint, setShowOrderHint] = useState(false);
   const [solved, setSolved] = useState(false);
   const [feedback, setFeedback] = useState("");
 
@@ -103,6 +104,7 @@ export function OrdinalQueueLab({ childId, onStarEarned }: Props): ReactElement 
     const next = createChallenge();
     setChallenge(next);
     setSelectedSet([]);
+    setShowOrderHint(false);
     setSolved(false);
     setFeedback("");
     void speakText(next.promptZh, "zh-CN");
@@ -229,6 +231,16 @@ export function OrdinalQueueLab({ childId, onStarEarned }: Props): ReactElement 
           >
             ← 左边起点
           </span>
+          <button
+            type="button"
+            onClick={() => {
+              playTapPop();
+              setShowOrderHint((v) => !v);
+            }}
+            className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/20 bg-[#FAF6EE] px-2.5 py-1 text-[11px] font-bold text-[#68594B]"
+          >
+            <Eye className="h-3.5 w-3.5" /> {showOrderHint ? "隐藏序号" : "看序号提示"}
+          </button>
           <span
             className={`rounded-full px-3 py-1 ${
               challenge.kind === "pick_nth_right"
@@ -260,11 +272,13 @@ export function OrdinalQueueLab({ childId, onStarEarned }: Props): ReactElement 
                         : "border-[#2B241E]/20 bg-[#FAF6EE] hover:border-[#2B241E]"
                   }`}
                 >
-                  <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#68594B]">
-                    {challenge.kind === "pick_nth_right"
-                      ? `右第 ${challenge.animals.length - idx}`
-                      : `左第 ${idx + 1}`}
-                  </span>
+                  {(solved || showOrderHint) && (
+                    <span className="whitespace-nowrap rounded-full bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#68594B]">
+                      {challenge.kind === "pick_nth_right"
+                        ? `右第 ${challenge.animals.length - idx}`
+                        : `左第 ${idx + 1}`}
+                    </span>
+                  )}
                   <TokenIllustration iconKey={an.key} size={52} />
                   <span className="whitespace-nowrap text-xs font-extrabold text-[#2B241E]">
                     {an.name}

@@ -1,5 +1,5 @@
 import { CheckCircle2, Puzzle, RotateCcw, Sparkles, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import {
   SIGHT_SENTENCE_MISSIONS,
   SIGHT_WORD_TILES,
@@ -32,7 +32,9 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
   const [missionIdx, setMissionIdx] = useState(0);
   const [tray, setTray] = useState<string[]>([]);
   const [solved, setSolved] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [feedback, setFeedback] = useState("");
+  const scoredFreeRef = useRef<Set<string>>(new Set());
 
   const mission = SIGHT_SENTENCE_MISSIONS[missionIdx % SIGHT_SENTENCE_MISSIONS.length] ?? SIGHT_SENTENCE_MISSIONS[0];
   const targetSentence = mission.targetWords.join(" ");
@@ -41,6 +43,7 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
     stopSpeaking();
     setTray([]);
     setSolved(false);
+    setAttempts(0);
     setFeedback("");
     if (mode === "mission") {
       void speakText(targetSentence, "en-US");
@@ -68,18 +71,24 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
     playTapPop();
     void speakText(sentence, "en-US");
     if (mode === "free") {
-      onStarEarned();
       setFeedback(`好听的英文句子：“${sentence}”！`);
-      apiClient.recordEnglishLabPracticeSafe(childId, {
-        skillId: "sight_words_build",
-        correct: true,
-        detailNote: `free:${sentence.slice(0, 60)}`,
-      });
+      const normalized = sentence.toLowerCase();
+      if (tray.length >= 3 && !scoredFreeRef.current.has(normalized)) {
+        scoredFreeRef.current.add(normalized);
+        onStarEarned();
+        apiClient.recordEnglishLabPracticeSafe(childId, {
+          skillId: "sight_words_build",
+          correct: true,
+          detailNote: `free:${sentence.slice(0, 60)}`,
+        });
+      }
     }
   };
 
   const handleCheckMission = () => {
     if (solved) return;
+    const nextAttempt = attempts + 1;
+    setAttempts(nextAttempt);
     const normTray = tray.map((w) => w.toLowerCase());
     const normTarget = mission.targetWords.map((w) => w.toLowerCase());
     const exact =
@@ -94,12 +103,19 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "sight_words_build",
         correct: true,
+        attemptNumber: nextAttempt,
         detailNote: mission.id,
       });
     } else {
       playGentleNudge();
       setFeedback("再点上面的小喇叭听一遍句子顺序，轻轻点已放的词卡可以撤回调整哦！");
       void speakText(targetSentence, "en-US");
+      apiClient.recordEnglishLabPracticeSafe(childId, {
+        skillId: "sight_words_build",
+        correct: false,
+        attemptNumber: nextAttempt,
+        detailNote: `miss:${mission.id}`,
+      });
     }
   };
 
@@ -216,7 +232,7 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
 
           <button
             type="button"
-            disabled={tray.length === 0}
+            disabled={tray.length === 0 || (mode === "mission" && solved)}
             onClick={() => {
               playTapPop();
               setTray([]);
@@ -238,8 +254,9 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
             <button
               key={tile.word}
               type="button"
+              disabled={mode === "mission" && solved}
               onClick={() => handleAddTile(tile.word)}
-              className={`inline-flex items-center gap-1.5 rounded-2xl border-2 px-3.5 py-2 text-base font-extrabold text-[#2B241E] shadow-2xs transition hover:scale-105 active:scale-95 ${GROUP_STYLE[tile.group]}`}
+              className={`inline-flex items-center gap-1.5 rounded-2xl border-2 px-3.5 py-2 text-base font-extrabold text-[#2B241E] shadow-2xs transition hover:scale-105 active:scale-95 disabled:opacity-45 ${GROUP_STYLE[tile.group]}`}
             >
               {tile.iconKey && <TokenIllustration iconKey={tile.iconKey} size={24} />}
               <span>{tile.word}</span>

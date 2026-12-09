@@ -1,30 +1,13 @@
-import { Wand2 } from "lucide-react";
-import { type ReactElement, useState } from "react";
-import { TokenIllustration } from "./SvgIcons";
-
-const PROTAGONISTS = [
-  { id: "two fluffy yellow ducklings", label: "两只小黄鸭", icon: "duck" },
-  { id: "a cute pink-eared rabbit", label: "粉耳朵小兔", icon: "rabbit" },
-  { id: "a friendly baby green dinosaur", label: "好奇小恐龙", icon: "dino" },
-  { id: "a cozy brown bear cub", label: "红围巾小熊", icon: "bear" },
-  { id: "a cheerful orange kitten", label: "爱笑小橘猫", icon: "cat" },
-  { id: "a brave little puppy", label: "勇敢小狗狗", icon: "dog" },
-] as const;
-
-const SETTINGS = [
-  { id: "by a sunny lotus pond", label: "阳光荷花池" },
-  { id: "in a magical rainbow forest", label: "彩虹蘑菇森林" },
-  { id: "on a soft marshmallow cloud island", label: "软绵绵云朵岛" },
-  { id: "in a cozy woodland treehouse", label: "森林小树屋" },
-] as const;
-
-const THEMES = [
-  "快乐分享好东西",
-  "勇敢尝试第一次",
-  "晚安月亮哄睡故事",
-  "姐弟手拉手大冒险",
-  "认识颜色与数数寻宝",
-] as const;
+import { Mic, RefreshCw, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import {
+  ONE_SENTENCE_INSPIRATIONS,
+  STORYBOOK_PROTAGONISTS,
+  STORYBOOK_SETTINGS,
+  STORYBOOK_THEMES,
+} from "../data/storybookTemplates";
+import { canUseMicrophone, recordAndTranscribe } from "../speech/speechBridge";
+import { StorybookTemplatePicker } from "./StorybookTemplatePicker";
 
 export interface StorybookCreateDraft {
   protagonist: string;
@@ -40,102 +23,228 @@ interface Props {
 }
 
 export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): ReactElement {
-  const [protagonist, setProtagonist] = useState<string>(PROTAGONISTS[0].id);
-  const [setting, setSetting] = useState<string>(SETTINGS[0].id);
-  const [theme, setTheme] = useState<string>(THEMES[0]);
   const [customIdea, setCustomIdea] = useState<string>("");
+  const [protagonist, setProtagonist] = useState<string>("");
+  const [setting, setSetting] = useState<string>("");
+  const [theme, setTheme] = useState<string>("");
+  const [showTemplates, setShowTemplates] = useState<boolean>(false);
+  const [ideaOffset, setIdeaOffset] = useState<number>(0);
+  const [localHint, setLocalHint] = useState<string>("");
+  const [recording, setRecording] = useState<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
+  const recordAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordAbortRef.current?.abort();
+    };
+  }, []);
+
+  const selectedHero = STORYBOOK_PROTAGONISTS.find((p) => p.id === protagonist);
+  const selectedSetting = STORYBOOK_SETTINGS.find((s) => s.id === setting);
+  const selectedTags = [selectedHero?.label, selectedSetting?.label, theme].filter(
+    (v): v is string => Boolean(v),
+  );
+  const hasTemplate = selectedTags.length > 0;
+  const hasIdea = customIdea.trim().length > 0;
+  const visibleIdeas = Array.from(
+    { length: 4 },
+    (_, i) => ONE_SENTENCE_INSPIRATIONS[(ideaOffset + i) % ONE_SENTENCE_INSPIRATIONS.length],
+  );
+
+  const toggleValue = (current: string, target: string, setter: (v: string) => void) => {
+    setLocalHint("");
+    setter(current === target ? "" : target);
+  };
+
+  const handleRandomTemplate = () => {
+    setLocalHint("");
+    const p = STORYBOOK_PROTAGONISTS[Math.floor(Math.random() * STORYBOOK_PROTAGONISTS.length)];
+    const s = STORYBOOK_SETTINGS[Math.floor(Math.random() * STORYBOOK_SETTINGS.length)];
+    const t = STORYBOOK_THEMES[Math.floor(Math.random() * STORYBOOK_THEMES.length)];
+    setProtagonist(p.id);
+    setSetting(s.id);
+    setTheme(t);
+    setShowTemplates(true);
+  };
+
+  const handleVoiceIdea = async () => {
+    if (recording || creating) return;
+    const controller = new AbortController();
+    recordAbortRef.current = controller;
+    setRecording(true);
+    setLocalHint("正在听你说故事想法（中文或英文都可以）...");
+    try {
+      const text = await recordAndTranscribe(4000, { language: null, signal: controller.signal });
+      if (!mountedRef.current || controller.signal.aborted) return;
+      if (text) {
+        setCustomIdea((prev) => (prev.trim() ? `${prev.trim()}，${text}` : text));
+        setLocalHint("");
+      } else {
+        setLocalHint("没听清声音，可以再试一次或直接打字输入一句话哦！");
+      }
+    } finally {
+      if (recordAbortRef.current === controller) recordAbortRef.current = null;
+      if (mountedRef.current) setRecording(false);
+    }
+  };
+
+  const handleSubmit = () => {
+    if (creating) return;
+    if (!hasIdea && !hasTemplate) {
+      setLocalHint("请先写一句故事想法，点一条灵感，或展开下方挑选一个绘本模板哦！");
+      return;
+    }
+    setLocalHint("");
+    onSubmit({ protagonist, setting, theme, customIdea: customIdea.trim() });
+  };
 
   return (
-    <section className="flex flex-col gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-6">
-      <div>
-        <h2 className="text-xl font-extrabold text-[#2B241E]">
-          定制专属绘本 · 按故事长短智能拆页配画
-        </h2>
-        <p className="mt-1 text-xs font-semibold text-[#68594B]">
-          先构思完整故事，再按实际画面转场自动拆为 3–10 页，后台四通道并发绘制水彩插画
-        </p>
+    <section className="paper-card flex flex-col gap-5 rounded-3xl p-5 sm:p-7">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-extrabold text-[#2B241E] sm:text-2xl">
+            AI 绘画故事屋 · 一句话生成完整绘本
+          </h2>
+          <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
+            直接写一句话让大模型原创编剧并手绘全书，也可按需搭配主角、场景和主题模板
+          </p>
+        </div>
+
+        <div className="flex rounded-2xl border border-[#2B241E]/20 bg-[#FAF6EE] p-1 text-xs font-extrabold">
+          <button
+            type="button"
+            onClick={() => setShowTemplates(false)}
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
+              !showTemplates ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5" /> 一句话生成
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowTemplates(true)}
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
+              showTemplates ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            模板可选{selectedTags.length > 0 ? ` (${selectedTags.length})` : ""}
+          </button>
+        </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl bg-[#FAF6EE] p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-16 text-xs font-extrabold text-[#68594B]">选主角</span>
-          {PROTAGONISTS.map((p) => (
+      <div className="space-y-3 rounded-2xl border border-[#2B241E]/12 bg-[#FAF6EE] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label htmlFor="storybook-idea-input" className="text-sm font-extrabold text-[#2B241E]">
+            {hasTemplate ? "补充一句故事想法（可选，将与模板融合）" : "用一句话说出你想画的故事"}
+          </label>
+          <div className="flex items-center gap-2">
+            {canUseMicrophone() && (
+              <button
+                type="button"
+                disabled={recording || creating}
+                onClick={() => void handleVoiceIdea()}
+                className="tactile-btn inline-flex items-center gap-1 rounded-full border-[#2B241E]/25 bg-[#EBF3FA] px-3 py-1 text-xs font-extrabold text-[#204E7A] disabled:opacity-55"
+              >
+                <Mic className="h-3.5 w-3.5" />
+                {recording ? "聆听中..." : "语音说故事"}
+              </button>
+            )}
             <button
-              key={p.id}
               type="button"
-              onClick={() => setProtagonist(p.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] px-3 py-1.5 text-sm font-extrabold transition ${
-                protagonist === p.id ? "bg-[#F6D58E]" : "bg-[#FFFDF8] hover:bg-[#FFF9EB]"
-              }`}
+              onClick={() => setIdeaOffset((n) => (n + 4) % ONE_SENTENCE_INSPIRATIONS.length)}
+              className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/20 bg-[#FFFDF8] px-3 py-1 text-xs font-bold text-[#68594B] hover:bg-[#FFF9EB]"
             >
-              <TokenIllustration iconKey={p.icon} size={28} />
-              {p.label}
+              <RefreshCw className="h-3 w-3" /> 换一批灵感
             </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-16 text-xs font-extrabold text-[#68594B]">选场景</span>
-          {SETTINGS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSetting(s.id)}
-              className={`rounded-xl border-2 border-[#2B241E] px-3 py-1.5 text-sm font-extrabold transition ${
-                setting === s.id ? "bg-[#F6D58E]" : "bg-[#FFFDF8] hover:bg-[#FFF9EB]"
-              }`}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="w-16 text-xs font-extrabold text-[#68594B]">选主题</span>
-          {THEMES.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTheme(t)}
-              className={`rounded-xl border-2 border-[#2B241E] px-3 py-1.5 text-sm font-extrabold transition ${
-                theme === t ? "bg-[#F6D58E]" : "bg-[#FFFDF8] hover:bg-[#FFF9EB]"
-              }`}
-            >
-              {t}
-            </button>
-          ))}
+          </div>
         </div>
 
         <textarea
+          id="storybook-idea-input"
           rows={3}
           value={customIdea}
-          onChange={(e) => setCustomIdea(e.target.value)}
-          placeholder="可选：写一句小愿望，或直接粘贴一整段你想讲给孩子听的故事正文——AI 会按故事实际情节长度自动拆成合适的页数并逐页画出来"
-          className="mt-1 w-full rounded-xl border-2 border-[#2B241E]/25 bg-white px-3.5 py-2.5 text-sm font-semibold leading-relaxed"
+          onChange={(e) => {
+            setCustomIdea(e.target.value);
+            if (localHint) setLocalHint("");
+          }}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+              e.preventDefault();
+              handleSubmit();
+            }
+          }}
+          placeholder="写一句话就够啦！例如：一只怕黑的小刺猬，坐着热气球给月亮送草莓蛋糕（也支持粘贴完整故事，AI 自动拆为 3–10 页并逐页绘制水彩插画）"
+          className="w-full rounded-2xl border-2 border-[#D96B43]/35 bg-white px-4 py-3 text-sm font-semibold leading-relaxed text-[#2B241E] focus:border-[#D96B43] focus:outline-none"
         />
+
+        <div className="flex flex-wrap gap-1.5">
+          {visibleIdeas.map((idea) => (
+            <button
+              key={idea}
+              type="button"
+              onClick={() => {
+                setCustomIdea(idea);
+                setLocalHint("");
+              }}
+              className={`rounded-full border px-3 py-1 text-left text-xs font-bold transition ${
+                customIdea.trim() === idea
+                  ? "border-[#D96B43] bg-[#FFF5EE] text-[#9C441F]"
+                  : "border-[#2B241E]/15 bg-[#FFFDF8] text-[#5C4E41] hover:border-[#D96B43]/45 hover:bg-[#FFF9EB]"
+              }`}
+            >
+              “{idea}”
+            </button>
+          ))}
+        </div>
+
+        {hasIdea && !hasTemplate && (
+          <p className="inline-flex items-center gap-1.5 rounded-xl bg-[#EBF7F0] px-3 py-1.5 text-xs font-bold text-[#225C3E]">
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            纯一句话原创模式：大模型将完全围绕这句话设计主角形象、场景世界与全书水彩插画
+          </p>
+        )}
       </div>
 
-      {errorMsg && (
+      <StorybookTemplatePicker
+        open={showTemplates}
+        protagonist={protagonist}
+        setting={setting}
+        theme={theme}
+        selectedTags={selectedTags}
+        onToggleOpen={() => setShowTemplates((v) => !v)}
+        onToggleProtagonist={(id) => toggleValue(protagonist, id, setProtagonist)}
+        onToggleSetting={(id) => toggleValue(setting, id, setSetting)}
+        onToggleTheme={(t) => toggleValue(theme, t, setTheme)}
+        onClear={() => {
+          setProtagonist("");
+          setSetting("");
+          setTheme("");
+        }}
+        onRandomize={handleRandomTemplate}
+      />
+
+      {(errorMsg || localHint) && (
         <p className="rounded-xl bg-[#FFF5EE] px-4 py-2.5 text-sm font-bold text-[#D96B43]">
-          {errorMsg}
+          {errorMsg || localHint}
         </p>
       )}
 
       <button
         type="button"
         disabled={creating}
-        onClick={() =>
-          onSubmit({
-            protagonist,
-            setting,
-            theme,
-            customIdea: customIdea.trim(),
-          })
-        }
-        className="inline-flex items-center justify-center gap-2 self-center rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-8 py-3.5 text-base font-extrabold text-white shadow-[0_4px_14px_rgba(217,107,67,0.28)] transition hover:scale-105 disabled:opacity-60"
+        onClick={handleSubmit}
+        className="tactile-btn inline-flex items-center justify-center gap-2 self-center rounded-full border-[#2B241E] bg-[#D96B43] px-8 py-3.5 text-base font-extrabold text-white shadow-[0_4px_14px_rgba(217,107,67,0.28)] hover:bg-[#C95C34] disabled:opacity-60"
       >
         <Wand2 className="h-5 w-5" />
-        {creating ? "正在构思故事与智能拆页分镜（约 5 秒）..." : "智能拆页生成短篇绘本故事！"}
+        {creating
+          ? "大模型正在创作故事与分镜（约 5 秒），随后并发绘图..."
+          : hasIdea && !hasTemplate
+            ? "一句话生成完整水彩绘本！"
+            : "智能拆页生成水彩绘本故事！"}
       </button>
     </section>
   );

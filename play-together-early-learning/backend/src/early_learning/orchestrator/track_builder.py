@@ -29,11 +29,14 @@ def build_steps_for_track(
     if track == "storybook":
         word_sel = select_i_plus_one_words(known_words, stage=child.english_stage, count=4)
         story_act = build_english_activity("micro_story", word_sel, child_name=child.display_name)
-        story_act.story_pages = english_buddy.build_story_pages(word_sel, child)
+        story_pages = english_buddy.build_story_pages(word_sel, child)
+        story_act.story_pages = story_pages
+        story_act.spoken_english = " ".join(p.english_text for p in story_pages)
+        story_act.answer_word_id = story_pages[0].highlight_word
         steps.append(
             MissionStep(step_id="step-0", index=0, kind="english", english_activity=story_act)
         )
-        return steps, [w.id for w in word_sel.target_words]
+        return steps, list(dict.fromkeys(p.highlight_word for p in story_pages))
 
     # Brother 3.5yo zero-screen Director mode (supports dedicated math, dedicated english, or mixed)
     if child.mode == "director":
@@ -67,24 +70,22 @@ def build_steps_for_track(
         steps.append(MissionStep(step_id="step-3", index=3, kind="buggy_robot", buggy_robot=buggy))
         return steps, []
 
-    # Sister Explorer mode: Dedicated ENGLISH track (3 listen-pick picture cards + 1 CVC phonics blend)
+    # Introduce letter blending at E2. Earlier sessions practice picture/sound matching.
     if track == "english":
-        word_sel = select_i_plus_one_words(known_words, stage=child.english_stage, count=4)
-        for idx in range(3):
+        blend = child.english_stage in ("E2", "E3")
+        listen_count = 3 if blend else 4
+        word_sel = select_i_plus_one_words(
+            known_words, stage=child.english_stage, count=listen_count
+        )
+        for idx in range(4):
+            kind = "cvc_blend" if blend and idx == 3 else "listen_pick"
             act = build_english_activity(
-                "listen_pick",
-                word_sel,
-                child_name=child.display_name,
-                focus_index=idx,
+                kind, word_sel, child_name=child.display_name, focus_index=idx
             )
             steps.append(
                 MissionStep(step_id=f"step-{idx}", index=idx, kind="english", english_activity=act)
             )
-        cvc_act = build_english_activity("cvc_blend", word_sel, child_name=child.display_name)
-        steps.append(
-            MissionStep(step_id="step-3", index=3, kind="english", english_activity=cvc_act)
-        )
-        return steps, [w.id for w in word_sel.target_words]
+        return steps, list(dict.fromkeys(s.english_activity.answer_word_id for s in steps))
 
     # Legacy Mixed 5-step track
     math_skills = planner.select_today_math_skills(child.math_stage, mastery, count=2)
@@ -101,6 +102,11 @@ def build_steps_for_track(
     steps.append(MissionStep(step_id="step-3", index=3, kind="english", english_activity=act1))
 
     story_act = build_english_activity("micro_story", word_sel, child_name=child.display_name)
-    story_act.story_pages = english_buddy.build_story_pages(word_sel, child)
+    story_pages = english_buddy.build_story_pages(word_sel, child)
+    story_act.story_pages = story_pages
+    story_act.spoken_english = " ".join(p.english_text for p in story_pages)
+    story_act.answer_word_id = story_pages[0].highlight_word
     steps.append(MissionStep(step_id="step-4", index=4, kind="english", english_activity=story_act))
-    return steps, [w.id for w in word_sel.target_words]
+    return steps, list(
+        dict.fromkeys([act1.answer_word_id, *(p.highlight_word for p in story_pages)])
+    )

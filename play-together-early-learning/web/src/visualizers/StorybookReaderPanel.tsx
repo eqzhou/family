@@ -20,6 +20,7 @@ interface Props {
   autoPlaying: boolean;
   repaintingPage: boolean;
   onChangePage: (idx: number) => void;
+  onManualSpeak?: () => void;
   onToggleChinese: () => void;
   onToggleAutoPlay: () => void;
   onRepaintCurrentPage: () => void;
@@ -32,11 +33,12 @@ export function StorybookReaderPanel({
   autoPlaying,
   repaintingPage,
   onChangePage,
+  onManualSpeak,
   onToggleChinese,
   onToggleAutoPlay,
   onRepaintCurrentPage,
 }: Props): ReactElement {
-  const touchStartX = useRef<number | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const currentPage = book.pages[pageIdx] ?? book.pages[0];
   if (!currentPage) return <div />;
 
@@ -52,16 +54,20 @@ export function StorybookReaderPanel({
   };
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
+    const t = e.touches[0];
+    touchStartRef.current = t ? { x: t.clientX, y: t.clientY } : null;
   };
 
   const handleTouchEnd = (e: TouchEvent<HTMLDivElement>) => {
-    if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const delta = endX - touchStartX.current;
-    touchStartX.current = null;
-    if (Math.abs(delta) > 48) {
-      goToPage(delta < 0 ? pageIdx + 1 : pageIdx - 1);
+    if (!touchStartRef.current) return;
+    const t = e.changedTouches[0];
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      goToPage(dx < 0 ? pageIdx + 1 : pageIdx - 1);
     }
   };
 
@@ -169,15 +175,18 @@ export function StorybookReaderPanel({
             <span>点任意单词慢读 · 支持左右滑动翻页</span>
           </div>
 
-          <div className="flex flex-wrap gap-2 text-2xl font-extrabold leading-relaxed text-[#2B241E]">
-            {currentPage.english_text.split(" ").map((tok, i) => {
-              const clean = tok.replace(/[^a-zA-Z]/g, "").toLowerCase();
-              const highlighted = currentPage.highlight_words.includes(clean);
+          <div className="flex flex-wrap gap-1.5 text-xl font-extrabold leading-relaxed text-[#2B241E] sm:text-2xl">
+            {currentPage.english_text.trim().split(/\s+/).map((tok, i) => {
+              const spokenWord = tok.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "");
+              const highlighted = currentPage.highlight_words.includes(spokenWord.toLowerCase());
               return (
                 <button
                   key={i}
                   type="button"
-                  onClick={() => void speakText(clean || tok, "en-US")}
+                  onClick={() => {
+                    onManualSpeak?.();
+                    void speakText(spokenWord || tok, "en-US");
+                  }}
                   className={`rounded-xl px-2 py-0.5 transition hover:bg-[#F6D58E] ${
                     highlighted ? "bg-[#F6D58E]/75 underline decoration-2" : ""
                   }`}
@@ -189,19 +198,36 @@ export function StorybookReaderPanel({
           </div>
 
           {showChinese && (
-            <p className="rounded-2xl bg-[#FAF6EE] px-4 py-3 text-base font-semibold leading-relaxed text-[#68594B]">
+            <p className="rounded-2xl bg-[#FAF6EE] px-4 py-3.5 text-base font-semibold leading-7 text-[#43372C]">
               {currentPage.chinese_caption}
             </p>
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => void speakText(currentPage.english_text, "en-US")}
-              className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-5 py-2.5 text-sm font-extrabold"
-            >
-              <Volume2 className="h-5 w-5" /> 朗读本页
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onManualSpeak?.();
+                  void speakText(currentPage.english_text, "en-US");
+                }}
+                className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-sm font-extrabold"
+              >
+                <Volume2 className="h-4 w-4" /> 朗读英文
+              </button>
+              {showChinese && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onManualSpeak?.();
+                    void speakText(currentPage.chinese_caption, "zh-CN");
+                  }}
+                  className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E]/30 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#FFF9EB]"
+                >
+                  <Volume2 className="h-4 w-4 text-[#D96B43]" /> 朗读中文
+                </button>
+              )}
+            </div>
 
             <div className="flex items-center gap-2">
               <button

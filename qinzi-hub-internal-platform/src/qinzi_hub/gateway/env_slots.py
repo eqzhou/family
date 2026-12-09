@@ -44,8 +44,9 @@ def _discover_default_env_path() -> Path | None:
     explicit = os.environ.get("OPENAI_ENV_PATH", "").strip()
     if explicit:
         explicit_path = Path(explicit).expanduser()
-        if explicit_path.is_file():
-            return explicit_path
+        if not explicit_path.is_file():
+            raise FileNotFoundError("OPENAI_ENV_PATH does not point to a configuration file")
+        return explicit_path
 
     cwd = Path.cwd().resolve()
     for directory in (cwd, *cwd.parents):
@@ -55,9 +56,6 @@ def _discover_default_env_path() -> Path | None:
         if (directory / ".git").exists():
             break
 
-    global_fallback = Path.home() / ".config" / "short-drama" / "openai.env"
-    if global_fallback.is_file():
-        return global_fallback
     return None
 
 
@@ -90,6 +88,7 @@ def load_env_map(
             "DAILY_BUDGET_USD",
             "ENABLE_AI_STICKER_IMAGE",
             "FAMILY_ACCESS_CODE",
+            "PARENT_DEFAULT_PIN",
         ):
             proc_val = os.environ.get(env_key)
             if proc_val is not None and proc_val.strip():
@@ -106,7 +105,8 @@ def load_key_slots(
     """Return ordered deduplicated key slots, placing the active OPENAI_API_KEY first."""
     values = load_env_map(env_path=env_path, include_process_env=include_process_env)
     active_key = values.get("OPENAI_API_KEY", "").strip()
-    active_url = values.get("OPENAI_BASE_URL", "").strip() or DEFAULT_OPENAI_BASE_URL
+    active_url = values.get("OPENAI_BASE_URL", "").strip()
+    default_url = active_url or DEFAULT_OPENAI_BASE_URL
 
     numbered_slots: list[KeySlot] = []
     matched_active_slot: KeySlot | None = None
@@ -115,7 +115,7 @@ def load_key_slots(
         slot_key = values.get(f"OPENAI_API_KEY_{idx}", "").strip()
         if not slot_key:
             continue
-        slot_url = values.get(f"OPENAI_BASE_URL_{idx}", "").strip() or active_url
+        slot_url = values.get(f"OPENAI_BASE_URL_{idx}", "").strip() or default_url
         slot = KeySlot(slot_label=f"slot-{idx}", api_key=slot_key, base_url=slot_url)
         if active_key and slot_key == active_key and matched_active_slot is None:
             matched_active_slot = KeySlot(
@@ -130,7 +130,7 @@ def load_key_slots(
     if matched_active_slot is not None:
         ordered.append(matched_active_slot)
     elif active_key:
-        ordered.append(KeySlot(slot_label="primary", api_key=active_key, base_url=active_url))
+        ordered.append(KeySlot(slot_label="primary", api_key=active_key, base_url=default_url))
 
     seen_keys = {s.api_key for s in ordered}
     for slot in numbered_slots:
