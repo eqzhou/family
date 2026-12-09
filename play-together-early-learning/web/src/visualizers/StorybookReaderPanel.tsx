@@ -18,6 +18,7 @@ interface Props {
   pageIdx: number;
   showChinese: boolean;
   autoPlaying: boolean;
+  repaintBusy: boolean;
   repaintingPage: boolean;
   onChangePage: (idx: number) => void;
   onManualSpeak?: () => void;
@@ -31,6 +32,7 @@ export function StorybookReaderPanel({
   pageIdx,
   showChinese,
   autoPlaying,
+  repaintBusy,
   repaintingPage,
   onChangePage,
   onManualSpeak,
@@ -44,6 +46,8 @@ export function StorybookReaderPanel({
 
   const paintedCount = book.pages.filter((p) => Boolean(p.image_url)).length;
   const isPainting = book.status === "illustrating";
+  const firstMissing = book.pages.findIndex((page) => !page.image_url);
+  const otherRepaint = repaintBusy && !repaintingPage;
 
   const goToPage = (targetIdx: number) => {
     const clamped = Math.max(0, Math.min(book.pages.length - 1, targetIdx));
@@ -104,17 +108,28 @@ export function StorybookReaderPanel({
             }`}
           >
             {autoPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            {autoPlaying ? "停止连播" : "整本自动讲故事"}
+            {autoPlaying ? "停止连播" : pageIdx === 0 ? "整本自动讲故事" : "从本页继续讲"}
           </button>
         </div>
       </div>
 
       {isPainting && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#FEF6E0] px-4 py-2.5 text-xs font-extrabold text-[#2B241E]">
-          <span className="inline-flex items-center gap-2">
+          <span role="status" className="inline-flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-[#D96B43]" />
-            后台四通道并发绘制水彩画中：已完成 {paintedCount} / {book.pages.length} 页（可左右滑动边画边读）
+            已画好 {paintedCount} / {book.pages.length} 页，现在就可以翻页听故事。
           </span>
+        </div>
+      )}
+
+      {!isPainting && firstMissing >= 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FEF6E0] px-4 py-2.5 text-sm font-bold text-[#2B241E]">
+          <span>还有 {book.pages.length - paintedCount} 页待补画，故事可以照常阅读。</span>
+          {pageIdx !== firstMissing && (
+            <button type="button" onClick={() => goToPage(firstMissing)} className="underline">
+              去第 {book.pages[firstMissing].page_number} 页补画
+            </button>
+          )}
         </div>
       )}
 
@@ -135,12 +150,12 @@ export function StorybookReaderPanel({
               {!isPainting && (
                 <button
                   type="button"
-                  disabled={repaintingPage}
+                  disabled={repaintBusy}
                   onClick={onRepaintCurrentPage}
                   className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-[#2B241E] shadow-xs backdrop-blur-xs transition hover:bg-[#F6D58E] disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3 w-3 ${repaintingPage ? "animate-spin" : ""}`} />
-                  {repaintingPage ? "重绘中..." : "重绘此页"}
+                  {repaintingPage ? "重绘中…" : otherRepaint ? "正在绘制其他页" : "重绘此页"}
                 </button>
               )}
             </>
@@ -156,10 +171,11 @@ export function StorybookReaderPanel({
               ) : (
                 <button
                   type="button"
+                  disabled={repaintBusy}
                   onClick={onRepaintCurrentPage}
-                  className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-xs font-extrabold"
+                  className="disabled:opacity-60 inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-xs font-extrabold"
                 >
-                  <RefreshCw className="h-4 w-4" /> 补画本页水彩插画
+                  <RefreshCw className="h-4 w-4" /> {otherRepaint ? "正在绘制其他页" : "补画本页水彩插画"}
                 </button>
               )}
             </div>
@@ -258,6 +274,8 @@ export function StorybookReaderPanel({
             <button
               key={p.page_number}
               type="button"
+              aria-label={`第 ${p.page_number} 页${!p.image_url && !isPainting ? "，待补画" : ""}`}
+              aria-current={active ? "page" : undefined}
               onClick={() => goToPage(idx)}
               className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-extrabold transition ${
                 active

@@ -196,7 +196,7 @@ export function App(): ReactElement {
           />
         );
       }
-      if (studio === "storybook") return <StorybookStudioView child={child} onBack={backToHub} />;
+      if (studio === "storybook") return <StorybookStudioView key={child.id} child={child} onBack={backToHub} />;
       if (studio === "drawing_book") {
         return <MagicDrawingBookView child={child} onBack={backToHub} />;
       }

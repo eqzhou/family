@@ -33,5 +33,7 @@ uv run pytest -v
 uv run ruff check .
 
 # 前端类型检查与生产构建
-cd play-together-early-learning/web && pnpm build
+cd play-together-early-learning/web
+pnpm test  # 草稿回归测试使用 Node.js 22.6 或更高版本
+pnpm build
 ```

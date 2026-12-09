@@ -1,33 +1,33 @@
 import { Mic, RefreshCw, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ONE_SENTENCE_INSPIRATIONS,
   STORYBOOK_PROTAGONISTS,
   STORYBOOK_SETTINGS,
   STORYBOOK_THEMES,
 } from "../data/storybookTemplates";
+import {
+  getStorybookDraft,
+  MAX_STORY_IDEA_LENGTH,
+  type StorybookCreateDraft,
+  subscribeDraft,
+  updateStorybookDraft,
+} from "../services/storybookDraft";
 import { canUseMicrophone, recordAndTranscribe } from "../speech/speechBridge";
 import { StorybookTemplatePicker } from "./StorybookTemplatePicker";
 
-export interface StorybookCreateDraft {
-  protagonist: string;
-  setting: string;
-  theme: string;
-  customIdea: string;
-}
-
 interface Props {
+  childId: string;
   creating: boolean;
   errorMsg: string;
   onSubmit: (draft: StorybookCreateDraft) => void;
 }
 
-export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): ReactElement {
-  const [customIdea, setCustomIdea] = useState<string>("");
-  const [protagonist, setProtagonist] = useState<string>("");
-  const [setting, setSetting] = useState<string>("");
-  const [theme, setTheme] = useState<string>("");
-  const [showTemplates, setShowTemplates] = useState<boolean>(false);
+export function StorybookCreatorPanel({ childId, creating, errorMsg, onSubmit }: Props): ReactElement {
+  const draft = useSyncExternalStore(subscribeDraft, () => getStorybookDraft(childId));
+  const { customIdea, protagonist, setting, theme } = draft;
+  const [storageFailed, setStorageFailed] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(Boolean(protagonist || setting || theme));
   const [ideaOffset, setIdeaOffset] = useState<number>(0);
   const [localHint, setLocalHint] = useState<string>("");
   const [recording, setRecording] = useState<boolean>(false);
@@ -54,9 +54,12 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
     (_, i) => ONE_SENTENCE_INSPIRATIONS[(ideaOffset + i) % ONE_SENTENCE_INSPIRATIONS.length],
   );
 
-  const toggleValue = (current: string, target: string, setter: (v: string) => void) => {
+  const ideaLength = Array.from(customIdea.trim()).length;
+  const tooLong = ideaLength > MAX_STORY_IDEA_LENGTH;
+
+  const changeDraft = (patch: Partial<StorybookCreateDraft>) => {
+    setStorageFailed(!updateStorybookDraft(childId, patch));
     setLocalHint("");
-    setter(current === target ? "" : target);
   };
 
   const handleRandomTemplate = () => {
@@ -64,9 +67,7 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
     const p = STORYBOOK_PROTAGONISTS[Math.floor(Math.random() * STORYBOOK_PROTAGONISTS.length)];
     const s = STORYBOOK_SETTINGS[Math.floor(Math.random() * STORYBOOK_SETTINGS.length)];
     const t = STORYBOOK_THEMES[Math.floor(Math.random() * STORYBOOK_THEMES.length)];
-    setProtagonist(p.id);
-    setSetting(s.id);
-    setTheme(t);
+    changeDraft({ protagonist: p.id, setting: s.id, theme: t });
     setShowTemplates(true);
   };
 
@@ -80,8 +81,8 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
       const text = await recordAndTranscribe(4000, { language: null, signal: controller.signal });
       if (!mountedRef.current || controller.signal.aborted) return;
       if (text) {
-        setCustomIdea((prev) => (prev.trim() ? `${prev.trim()}，${text}` : text));
-        setLocalHint("");
+        const previous = getStorybookDraft(childId).customIdea.trim();
+        changeDraft({ customIdea: previous ? `${previous}，${text}` : text });
       } else {
         setLocalHint("没听清声音，可以再试一次或直接打字输入一句话哦！");
       }
@@ -92,17 +93,17 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
   };
 
   const handleSubmit = () => {
-    if (creating) return;
+    if (creating || recording || tooLong) return;
     if (!hasIdea && !hasTemplate) {
       setLocalHint("请先写一句故事想法，点一条灵感，或展开下方挑选一个绘本模板哦！");
       return;
     }
     setLocalHint("");
-    onSubmit({ protagonist, setting, theme, customIdea: customIdea.trim() });
+    onSubmit(draft);
   };
 
   return (
-    <section className="paper-card flex flex-col gap-5 rounded-3xl p-5 sm:p-7">
+    <fieldset disabled={creating} className="paper-card min-w-0 flex flex-col gap-5 rounded-3xl p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-extrabold text-[#2B241E] sm:text-2xl">
@@ -167,12 +168,11 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
           id="storybook-idea-input"
           rows={3}
           value={customIdea}
-          onChange={(e) => {
-            setCustomIdea(e.target.value);
-            if (localHint) setLocalHint("");
-          }}
+          aria-invalid={tooLong}
+          aria-describedby={tooLong ? "storybook-idea-limit" : undefined}
+          onChange={(e) => changeDraft({ customIdea: e.target.value })}
           onKeyDown={(e) => {
-            if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+            if (!e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229 && (e.metaKey || e.ctrlKey) && e.key === "Enter") {
               e.preventDefault();
               handleSubmit();
             }
@@ -181,15 +181,19 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
           className="w-full rounded-2xl border-2 border-[#D96B43]/35 bg-white px-4 py-3 text-sm font-semibold leading-relaxed text-[#2B241E] focus:border-[#D96B43] focus:outline-none"
         />
 
+        {tooLong && (
+          <p id="storybook-idea-limit" role="alert" className="text-sm font-bold text-[#9C441F]">
+            故事想法最多 {MAX_STORY_IDEA_LENGTH} 字，请删减 {ideaLength - MAX_STORY_IDEA_LENGTH} 字后再生成。
+          </p>
+        )}
+        {storageFailed && <p role="status">此浏览器暂时无法保存草稿，刷新前请先复制故事想法。</p>}
+
         <div className="flex flex-wrap gap-1.5">
           {visibleIdeas.map((idea) => (
             <button
               key={idea}
               type="button"
-              onClick={() => {
-                setCustomIdea(idea);
-                setLocalHint("");
-              }}
+              onClick={() => changeDraft({ customIdea: idea })}
               className={`rounded-full border px-3 py-1 text-left text-xs font-bold transition ${
                 customIdea.trim() === idea
                   ? "border-[#D96B43] bg-[#FFF5EE] text-[#9C441F]"
@@ -216,14 +220,10 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
         theme={theme}
         selectedTags={selectedTags}
         onToggleOpen={() => setShowTemplates((v) => !v)}
-        onToggleProtagonist={(id) => toggleValue(protagonist, id, setProtagonist)}
-        onToggleSetting={(id) => toggleValue(setting, id, setSetting)}
-        onToggleTheme={(t) => toggleValue(theme, t, setTheme)}
-        onClear={() => {
-          setProtagonist("");
-          setSetting("");
-          setTheme("");
-        }}
+        onToggleProtagonist={(id) => changeDraft({ protagonist: protagonist === id ? "" : id })}
+        onToggleSetting={(id) => changeDraft({ setting: setting === id ? "" : id })}
+        onToggleTheme={(t) => changeDraft({ theme: theme === t ? "" : t })}
+        onClear={() => changeDraft({ protagonist: "", setting: "", theme: "" })}
         onRandomize={handleRandomTemplate}
       />
 
@@ -235,17 +235,17 @@ export function StorybookCreatorPanel({ creating, errorMsg, onSubmit }: Props): 
 
       <button
         type="button"
-        disabled={creating}
+        disabled={creating || recording || tooLong}
         onClick={handleSubmit}
         className="tactile-btn inline-flex items-center justify-center gap-2 self-center rounded-full border-[#2B241E] bg-[#D96B43] px-8 py-3.5 text-base font-extrabold text-white shadow-[0_4px_14px_rgba(217,107,67,0.28)] hover:bg-[#C95C34] disabled:opacity-60"
       >
         <Wand2 className="h-5 w-5" />
         {creating
-          ? "大模型正在创作故事与分镜（约 5 秒），随后并发绘图..."
+          ? "正在编写故事和分镜…"
           : hasIdea && !hasTemplate
             ? "一句话生成完整水彩绘本！"
             : "智能拆页生成水彩绘本故事！"}
       </button>
-    </section>
+    </fieldset>
   );
 }

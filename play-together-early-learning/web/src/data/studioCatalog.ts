@@ -139,8 +139,8 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
     storybook: {
       id: "storybook",
       title: "短篇绘本屋",
-      voiceLabel: "短篇绘本屋！选喜欢的小动物，变出一本会自己讲故事的水彩绘本！",
-      subtitle: "选主角生成多页水彩故事 · 自动连播哄睡",
+      voiceLabel: "短篇绘本屋！说说你想听的故事，一起把它画成一本书吧！",
+      subtitle: "一句话创作水彩绘本 · 中英双语伴读",
       badge: "有声绘本",
       artIcon: "studio_storybook",
       cardBg: "bg-[#FDF6FB] hover:bg-[#F9EBF5]",

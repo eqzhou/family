@@ -39,6 +39,7 @@ export function StorybookTemplatePicker({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
+          aria-expanded={open}
           onClick={onToggleOpen}
           className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#2B241E]"
         >
@@ -82,6 +83,7 @@ export function StorybookTemplatePicker({
               <button
                 key={p.id}
                 type="button"
+                aria-pressed={protagonist === p.id}
                 onClick={() => onToggleProtagonist(p.id)}
                 className={`tactile-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-extrabold ${
                   protagonist === p.id
@@ -101,6 +103,7 @@ export function StorybookTemplatePicker({
               <button
                 key={s.id}
                 type="button"
+                aria-pressed={setting === s.id}
                 onClick={() => onToggleSetting(s.id)}
                 className={`tactile-btn rounded-xl px-3 py-1.5 text-sm font-extrabold ${
                   setting === s.id
@@ -119,6 +122,7 @@ export function StorybookTemplatePicker({
               <button
                 key={t}
                 type="button"
+                aria-pressed={theme === t}
                 onClick={() => onToggleTheme(t)}
                 className={`tactile-btn rounded-xl px-3 py-1.5 text-sm font-extrabold ${
                   theme === t

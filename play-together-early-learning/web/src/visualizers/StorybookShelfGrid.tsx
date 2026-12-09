@@ -39,6 +39,7 @@ export function StorybookShelfGrid({
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3">
         {shelf.map((bk) => {
           const cover = bk.pages[0]?.image_url;
+          const missingPages = bk.pages.filter((page) => !page.image_url).length;
           const isSelected = activeBookId === bk.id;
           return (
             <div
@@ -60,7 +61,7 @@ export function StorybookShelfGrid({
                   />
                 ) : (
                   <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-[#FAF6EE] text-xs font-extrabold text-[#68594B]">
-                    水彩封面绘制中...
+                    {bk.status === "illustrating" ? "正在绘制封面…" : "封面待补画"}
                   </div>
                 )}
                 <div>
@@ -70,7 +71,8 @@ export function StorybookShelfGrid({
               </button>
               <div className="flex items-center justify-between border-t border-[#2B241E]/10 pt-2 text-xs font-bold text-[#68594B]">
                 <span>
-                  共 {bk.pages.length} 页{bk.status === "illustrating" ? "（绘制中）" : ""}
+                  共 {bk.pages.length} 页
+                  {bk.status === "illustrating" ? ` · 已画 ${bk.pages.length - missingPages} 页` : missingPages > 0 && ` · ${missingPages} 页待补画`}
                 </span>
                 <ConfirmDeleteButton
                   ariaLabel="删除绘本"
