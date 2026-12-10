@@ -13,6 +13,15 @@ export function buildInviteUrl(origin: string, code: string): string {
   return `${origin.replace(/\/$/, "")}/?invite=${encodeURIComponent(code)}`;
 }
 
+/** Returns a cleaned relative URL with `invite` removed while preserving other params/hash. */
+export function stripInviteFromUrl(href: string): string {
+  const parsed = new URL(href, "http://localhost");
+  if (!parsed.searchParams.has("invite")) return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  parsed.searchParams.delete("invite");
+  const query = parsed.searchParams.toString();
+  return `${parsed.pathname}${query ? `?${query}` : ""}${parsed.hash}`;
+}
+
 /** Removes the invite query while preserving the current SPA history state. */
 export function stripInviteQueryParam(): void {
   if (typeof window === "undefined") return;

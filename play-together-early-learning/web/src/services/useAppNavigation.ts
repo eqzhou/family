@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { stopSpeaking } from "../speech/speechBridge";
 import type { ChildProfile } from "../types/api";
+import { stripInviteFromUrl } from "./inviteLink";
 import { type ActiveRoute, historyDepth, parseViewHistoryRoute, toViewHistoryState } from "./viewHistory";
 
 export function useAppNavigation(userId: string, children: ChildProfile[]) {
@@ -11,7 +12,8 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
   useEffect(() => {
     stopSpeaking();
     setRoute({ kind: "home" });
-    window.history.replaceState(toViewHistoryState({ kind: "home" }, userId), "", window.location.href);
+    const targetUrl = userId ? stripInviteFromUrl(window.location.href) : window.location.href;
+    window.history.replaceState(toViewHistoryState({ kind: "home" }, userId), "", targetUrl);
     const onPop = (event: PopStateEvent) => {
       stopSpeaking();
       const next = parseViewHistoryRoute(event.state, userId, childrenRef.current) ?? { kind: "home" };

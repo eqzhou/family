@@ -136,3 +136,33 @@ def test_secure_cookie_clearing_matches_forwarded_https(tmp_path: Path, operatio
         )
     assert result.status_code == 200
     assert "Secure" in result.headers["set-cookie"] and "Max-Age=0" in result.headers["set-cookie"]
+
+
+@pytest.mark.parametrize("operation", ["delete", "reset"])
+def test_clear_cookie_strips_sliding_renewal_cookie_in_same_response(
+    tmp_path: Path, operation: str
+) -> None:
+    from datetime import timedelta
+
+    from qinzi_hub.repository.auth_repo import AuthRepository
+    from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
+
+    app, alice, _, admin, _, _ = accounts(tmp_path)
+    current = alice.get("/api/auth/sessions").json()["sessions"][0]["id"]
+    # Move expiry into the sliding renewal window (< 50% of 90-day TTL remaining)
+    AuthRepository(tmp_path / "api.db").renew_session(
+        current,
+        new_expires_at=format_utc_iso(utc_now() + timedelta(days=10)),
+        last_seen_at=format_utc_iso(utc_now() - timedelta(hours=1)),
+    )
+    if operation == "delete":
+        result = alice.delete(f"/api/auth/sessions/{current}")
+    else:
+        result = alice.post(
+            f"/api/admin/users/{admin['id']}/reset-password",
+            json={"new_password": "reset-pass-456"},
+        )
+    assert result.status_code == 200
+    cookies = result.headers.get_list("set-cookie")
+    assert cookies and all("Max-Age=0" in header for header in cookies)
+    assert alice.get("/api/auth/me").status_code == 401

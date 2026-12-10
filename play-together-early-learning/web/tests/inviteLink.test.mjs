@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildInviteUrl, readInviteCodeFromSearch, stripInviteQueryParam } from "../src/services/inviteLink.ts";
+import {
+  buildInviteUrl,
+  readInviteCodeFromSearch,
+  stripInviteFromUrl,
+  stripInviteQueryParam,
+} from "../src/services/inviteLink.ts";
 
 test("invite links decode, trim and uppercase only the invite parameter", () => {
   assert.equal(readInviteCodeFromSearch("?invite=%20hello-2026%20&tab=login"), "HELLO-2026");
@@ -30,4 +35,10 @@ test("successful auth query cleanup preserves SPA history without pushing an ent
   });
   stripInviteQueryParam();
   assert.deepEqual(calls, [[state, "", "/"]]);
+});
+
+test("stripInviteFromUrl drops only the invite parameter when entering authenticated navigation", () => {
+  assert.equal(stripInviteFromUrl("https://family.example/?invite=FAM-2026"), "/");
+  assert.equal(stripInviteFromUrl("https://family.example/?invite=FAM-2026&tab=home#top"), "/?tab=home#top");
+  assert.equal(stripInviteFromUrl("https://family.example/?foo=1"), "/?foo=1");
 });

@@ -19,6 +19,8 @@ class ChangePasswordReq(BaseModel):
 
 
 def clear_request_cookie(request: Request, response: Response) -> None:
+    request.state.renewed_session_token = None
+    del response.headers["set-cookie"]
     clear_session_cookie(
         response,
         secure=is_secure_request(request.url.scheme, request.headers.get("x-forwarded-proto")),
