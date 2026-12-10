@@ -103,6 +103,32 @@ class _RecastSchema(BaseModel):
     co_star_line_en: str = ""
 
 
+_CJK_OR_FULLWIDTH_RE = re.compile(r"[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]+")
+
+
+def _safe_english_address(child_name: str) -> str:
+    """Return an ASCII English nickname for prompts so Chinese names never leak into English lines."""
+    ascii_only = re.sub(r"[^A-Za-z ]+", "", child_name).strip()
+    return ascii_only if len(ascii_only) >= 2 else "little friend"
+
+
+def _ensure_pure_english(text: str, fallback: str) -> str:
+    """Strip any stray Chinese characters from English theater dialogue and normalize punctuation."""
+    cleaned = sanitize_tutor_hint(text, set(), 3, fallback)
+    if _CJK_OR_FULLWIDTH_RE.search(cleaned):
+        stripped = _CJK_OR_FULLWIDTH_RE.sub("", cleaned)
+        stripped = re.sub(r"\s*,\s*([.!?])", r"\1", stripped)
+        stripped = re.sub(r"\s+([,.!?])", r"\1", stripped)
+        stripped = re.sub(r",\s*,+", ",", stripped)
+        stripped = re.sub(r"\s{2,}", " ", stripped).strip(" ,")
+        if len(re.findall(r"[A-Za-z]+", stripped)) < 2:
+            return fallback
+        if stripped and stripped[-1] not in ".!?":
+            stripped += "!"
+        return stripped
+    return cleaned
+
+
 def _infer_prop_icon(scenario: RoleplayScenario, act: TheaterAct, utterance: str) -> str:
     low = utterance.lower()
     for qr in act.quick_replies:
@@ -237,20 +263,23 @@ def evaluate_roleplay_turn(
         )
     )
 
+    english_nickname = _safe_english_address(child_name)
     sys_prompt = (
-        f"You are {scenario.host_name_zh} ({scenario.host_name_en}) performing in a magical 3-act "
-        f"children's English puppet theater ('{scenario.title_en}') with co-star "
-        f"{scenario.co_star_name_zh or 'your friend'} for a 4-7yo beginner named {child_name}.\n"
+        f"You are {scenario.host_name_en} performing in a magical 3-act "
+        f"children's English puppet theater ('{scenario.title_en}') for a 4-7yo beginner "
+        f"(call them '{english_nickname}', 'my friend', or 'little star'—NEVER use Chinese!).\n"
         f"Current act: Act {act_number} ({current_act.act_title_zh}). {stage_goal}\n"
-        "STRICT SLA Recasting & Theater Rules:\n"
+        "STRICT SLA Recasting & Pure-English Theater Rules:\n"
         "1. NEVER correct, criticize, or mention mistakes.\n"
-        "2. `reply_en`: warm, lively in-character English reaction (1-2 simple sentences, <=18 words).\n"
-        "3. `recast_sentence_en`: one natural easy English model sentence (4-9 words) gently expanding the child's idea.\n"
-        "4. `praise_zh`: warm encouraging Chinese note (<=24 chars).\n"
-        "5. `next_prompt_en`: next super-easy English cue for the stage (<=14 words).\n"
-        "6. `host_emotion`: one of happy/excited/surprised/proud/cozy.\n"
-        "7. `stage_action_zh`: one vivid Chinese stage-action caption (10-24 chars) describing what happens on stage.\n"
-        "8. `co_star_line_en`: short cheerful English cheer (<=7 words) from the co-star for Acts 2-3, or empty string for Act 1."
+        "2. ALL English fields (`reply_en`, `recast_sentence_en`, `next_prompt_en`, `co_star_line_en`) "
+        "MUST be 100% PURE ENGLISH ONLY with ZERO Chinese characters (NEVER write 姐姐 or 弟弟!).\n"
+        "3. `reply_en`: warm, lively in-character English reaction (1-2 simple sentences, <=18 words).\n"
+        "4. `recast_sentence_en`: one natural easy English model sentence (4-9 words) gently expanding the child's idea.\n"
+        "5. `praise_zh`: warm encouraging Chinese note (<=24 chars).\n"
+        "6. `next_prompt_en`: next super-easy English cue for the stage (<=14 words).\n"
+        "7. `host_emotion`: one of happy/excited/surprised/proud/cozy.\n"
+        "8. `stage_action_zh`: one vivid Chinese stage-action caption (10-24 chars) describing what happens on stage.\n"
+        "9. `co_star_line_en`: short cheerful pure-English cheer (<=7 words) from the co-star for Acts 2-3, or empty string for Act 1."
     )
     history_lines = [
         f"- {role}: {text[:100]}" for role, text in (history or [])[-6:] if text.strip()
@@ -268,19 +297,17 @@ def evaluate_roleplay_turn(
         return fallback
 
     co_star_line = (
-        sanitize_tutor_hint(llm_res.co_star_line_en, set(), 3, fallback.co_star_line_en)
+        _ensure_pure_english(llm_res.co_star_line_en, fallback.co_star_line_en)
         if (act_number >= 2 or show_completed)
         else ""
     )
     return RoleplayTurnResponse(
-        reply_en=sanitize_tutor_hint(llm_res.reply_en, set(), 3, fallback.reply_en),
-        recast_sentence_en=sanitize_tutor_hint(
-            llm_res.recast_sentence_en, set(), 3, fallback.recast_sentence_en
+        reply_en=_ensure_pure_english(llm_res.reply_en, fallback.reply_en),
+        recast_sentence_en=_ensure_pure_english(
+            llm_res.recast_sentence_en, fallback.recast_sentence_en
         ),
         praise_zh=sanitize_tutor_hint(llm_res.praise_zh, set(), 3, fallback.praise_zh),
-        next_prompt_en=sanitize_tutor_hint(
-            llm_res.next_prompt_en, set(), 3, fallback.next_prompt_en
-        ),
+        next_prompt_en=_ensure_pure_english(llm_res.next_prompt_en, fallback.next_prompt_en),
         host_emotion=llm_res.host_emotion,
         stage_prop_icon=fallback.stage_prop_icon,
         stage_action_zh=sanitize_tutor_hint(

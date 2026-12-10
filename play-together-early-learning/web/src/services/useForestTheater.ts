@@ -118,7 +118,10 @@ export function useForestTheater(child: ChildProfile) {
     setCurtainKey((k) => k + 1);
     setPhase("stage");
     const firstPrompt = scenario.acts[0]?.prompt_en || scenario.opening_line_en;
-    void speakText(firstPrompt, "en-US", { voice: scenario.host_voice });
+    void speakText(firstPrompt, "en-US", {
+      voice: scenario.host_voice,
+      style: scenario.tts_style,
+    });
   };
 
   const backToLobby = () => {
@@ -143,7 +146,10 @@ export function useForestTheater(child: ChildProfile) {
     const encorePrompt = "Encore! Want to play one more fun line together?";
     setPromptOverride(encorePrompt);
     setPhase("stage");
-    void speakText(encorePrompt, "en-US", { voice: activeScene.host_voice });
+    void speakText(encorePrompt, "en-US", {
+      voice: activeScene.host_voice,
+      style: activeScene.tts_style,
+    });
   };
 
   const sendUtterance = async (
@@ -178,14 +184,16 @@ export function useForestTheater(child: ChildProfile) {
       setHistory((prev) => [...prev, { actNumber: currentAct, childText: trimmed, aiReply: reply }]);
       setThinking(false);
 
-      const spokenTurns: Array<{ text: string; lang: "en-US"; voice?: string }> = [
-        { text: reply.reply_en, lang: "en-US", voice: targetScene.host_voice },
+      const stageStyle = targetScene.tts_style || "theater_lively";
+      const spokenTurns: Array<{ text: string; lang: "en-US"; voice?: string; style?: string }> = [
+        { text: reply.reply_en, lang: "en-US", voice: targetScene.host_voice, style: stageStyle },
       ];
       if (reply.co_star_line_en) {
         spokenTurns.push({
           text: reply.co_star_line_en,
           lang: "en-US",
-          voice: targetScene.co_star_voice || "shimmer",
+          voice: targetScene.co_star_voice || "marin",
+          style: stageStyle,
         });
       }
 
@@ -202,6 +210,7 @@ export function useForestTheater(child: ChildProfile) {
             text: targetScene.finale_line_en,
             lang: "en-US",
             voice: targetScene.host_voice,
+            style: stageStyle,
           });
         }
         void speakSequence(spokenTurns);
@@ -217,6 +226,7 @@ export function useForestTheater(child: ChildProfile) {
           text: reply.next_prompt_en,
           lang: "en-US",
           voice: targetScene.host_voice,
+          style: stageStyle,
         });
       }
       void speakSequence(spokenTurns);
@@ -258,17 +268,29 @@ export function useForestTheater(child: ChildProfile) {
           speakerZh: activeScene.host_name_zh,
           textEn: activeScene.acts[0]?.prompt_en || activeScene.opening_line_en,
           voice: activeScene.host_voice,
+          style: activeScene.tts_style,
         },
         ...history.flatMap((h) => {
           const items: TheaterReplayLine[] = [
-            { speakerZh: child.display_name, textEn: h.aiReply.recast_sentence_en, voice: "nova" },
-            { speakerZh: activeScene.host_name_zh, textEn: h.aiReply.reply_en, voice: activeScene.host_voice },
+            {
+              speakerZh: child.display_name,
+              textEn: h.aiReply.recast_sentence_en,
+              voice: "coral",
+              style: "kid_cheerful",
+            },
+            {
+              speakerZh: activeScene.host_name_zh,
+              textEn: h.aiReply.reply_en,
+              voice: activeScene.host_voice,
+              style: activeScene.tts_style,
+            },
           ];
           if (h.aiReply.co_star_line_en && activeScene.co_star_name_zh) {
             items.push({
               speakerZh: activeScene.co_star_name_zh,
               textEn: h.aiReply.co_star_line_en,
-              voice: activeScene.co_star_voice || "shimmer",
+              voice: activeScene.co_star_voice || "marin",
+              style: activeScene.tts_style,
             });
           }
           return items;
@@ -282,7 +304,12 @@ export function useForestTheater(child: ChildProfile) {
     setReplaying(true);
     try {
       await speakSequence(
-        replayLines.map((line) => ({ text: line.textEn, lang: "en-US" as const, voice: line.voice })),
+        replayLines.map((line) => ({
+          text: line.textEn,
+          lang: "en-US" as const,
+          voice: line.voice,
+          style: line.style,
+        })),
       );
     } finally {
       if (mountedRef.current && sceneEpochRef.current === myEpoch) setReplaying(false);

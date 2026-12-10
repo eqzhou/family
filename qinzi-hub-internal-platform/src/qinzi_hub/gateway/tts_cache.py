@@ -18,12 +18,21 @@ class CachedTTSService:
         self._cache_dir = cache_dir
         self._cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None:
+    def speak(
+        self,
+        text: str,
+        *,
+        voice: str = "marin",
+        speed: float = 1.0,
+        style: str = "auto",
+    ) -> bytes | None:
         normalized = " ".join(text.strip().split())
         if not normalized:
             return None
 
-        digest = hashlib.sha256(f"v1|{voice}|{speed:.2f}|{normalized}".encode()).hexdigest()[:28]
+        clean_style = style.strip().lower() or "auto"
+        key_raw = f"v2|{voice}|{clean_style}|{speed:.2f}|{normalized}"
+        digest = hashlib.sha256(key_raw.encode()).hexdigest()[:28]
         cache_file = self._cache_dir / f"{digest}.mp3"
 
         if cache_file.is_file():
@@ -34,7 +43,10 @@ class CachedTTSService:
             except OSError:
                 pass
 
-        fresh = self._gateway.speak(normalized, voice=voice, speed=speed)
+        try:
+            fresh = self._gateway.speak(normalized, voice=voice, speed=speed, style=clean_style)
+        except TypeError:
+            fresh = self._gateway.speak(normalized, voice=voice, speed=speed)
         if fresh:
             tmp_file = self._cache_dir / f".{digest}.{uuid.uuid4().hex[:8]}.tmp"
             try:

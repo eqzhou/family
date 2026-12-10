@@ -27,6 +27,7 @@ interface QueueItem {
   lang: SpeechLang;
   voice?: string;
   speed?: number;
+  style?: string;
   epoch: number;
   resolve: (completed: boolean) => void;
 }
@@ -119,13 +120,13 @@ async function drainQueue(): Promise<void> {
 export function speakText(
   text: string,
   lang: SpeechLang = "zh-CN",
-  options?: { mode?: SpeechMode; voice?: string; speed?: number },
+  options?: { mode?: SpeechMode; voice?: string; speed?: number; style?: string },
 ): Promise<boolean> {
   const trimmed = text.trim();
   if (!trimmed) return Promise.resolve(false);
 
   const mode = options?.mode ?? "replace";
-  const dedupKey = `${lang}|${options?.voice?.trim() || ""}|${options?.speed ?? ""}|${trimmed}`;
+  const dedupKey = `${lang}|${options?.voice?.trim() || ""}|${options?.style?.trim() || ""}|${options?.speed ?? ""}|${trimmed}`;
   const now = Date.now();
 
   if (
@@ -149,7 +150,13 @@ export function speakText(
 
   return new Promise<boolean>((resolve) => {
     speechQueue.push({
-      text: trimmed, lang, voice: options?.voice, speed: options?.speed, epoch: myEpoch, resolve,
+      text: trimmed,
+      lang,
+      voice: options?.voice,
+      speed: options?.speed,
+      style: options?.style,
+      epoch: myEpoch,
+      resolve,
     });
     void drainQueue();
   });
@@ -158,13 +165,13 @@ export function speakText(
 export function enqueueSpeech(
   text: string,
   lang: SpeechLang = "zh-CN",
-  options?: { voice?: string; speed?: number },
+  options?: { voice?: string; speed?: number; style?: string },
 ): Promise<boolean> {
   return speakText(text, lang, { ...options, mode: "queue" });
 }
 
 export function speakSequence(
-  items: Array<{ text: string; lang: SpeechLang; voice?: string; speed?: number }>,
+  items: Array<{ text: string; lang: SpeechLang; voice?: string; speed?: number; style?: string }>,
 ): Promise<boolean> {
   const clean = items
     .map((item) => ({ ...item, text: item.text.trim() }))
@@ -175,7 +182,7 @@ export function speakSequence(
   flushQueue();
   cleanupActivePlayback();
   const myEpoch = speechEpoch;
-  lastStartedKey = `${clean[0].lang}|${clean[0].voice?.trim() || ""}|${clean[0].speed ?? ""}|${clean[0].text}`;
+  lastStartedKey = `${clean[0].lang}|${clean[0].voice?.trim() || ""}|${clean[0].style?.trim() || ""}|${clean[0].speed ?? ""}|${clean[0].text}`;
   lastStartedAt = Date.now();
 
   const promises = clean.map(

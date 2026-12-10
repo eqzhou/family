@@ -6,10 +6,21 @@ from early_learning.curriculum.catalog import EnglishStage, MathStage
 from early_learning.orchestrator.models import TrainingTrack
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import AgeInteractionMode
+from qinzi_hub.gateway.tts_styles import ALLOWED_TTS_VOICES
 
-ALLOWED_TTS_VOICES = frozenset(
-    {"alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse"}
-)
+__all__ = [
+    "ALLOWED_TTS_VOICES",
+    "MAX_STT_UPLOAD_BYTES",
+    "HeartbeatReq",
+    "LoginReq",
+    "MagicCanvasReq",
+    "StartSessionReq",
+    "SubmitStepReq",
+    "TTSReq",
+    "UnlockReq",
+    "UpdateProfileReq",
+]
+
 MAX_STT_UPLOAD_BYTES = 10 * 1024 * 1024
 
 
@@ -60,5 +71,6 @@ class MagicCanvasReq(BaseModel):
 
 class TTSReq(BaseModel):
     text: str = Field(max_length=1200)
-    voice: str = "coral"
-    speed: float = Field(default=0.9, ge=0.5, le=1.5)
+    voice: str = "marin"
+    speed: float = Field(default=1.0, ge=0.5, le=1.5)
+    style: str = Field(default="auto", max_length=32)

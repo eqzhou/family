@@ -8,6 +8,7 @@ export type SpeechLang = "zh-CN" | "en-US";
 export interface SpeechVoiceOptions {
   voice?: string;
   speed?: number;
+  style?: string;
 }
 
 const MAX_CACHE_ENTRIES = 200;
@@ -197,11 +198,12 @@ export async function fetchTtsBlob(
   isCurrentEpoch: () => boolean,
   voiceOpts?: SpeechVoiceOptions,
 ): Promise<Blob | null> {
-  const voice = voiceOpts?.voice?.trim() || (lang === "en-US" ? "coral" : "nova");
+  const voice = voiceOpts?.voice?.trim() || "marin";
   const speed = typeof voiceOpts?.speed === "number"
     ? Math.max(0.65, Math.min(1.25, voiceOpts.speed))
-    : (lang === "en-US" ? 0.86 : 0.94);
-  const cacheKey = `${lang}|${voice}|${speed.toFixed(2)}|${text}`;
+    : 1.0;
+  const style = voiceOpts?.style?.trim() || "auto";
+  const cacheKey = `v2|${lang}|${voice}|${style}|${speed.toFixed(2)}|${text}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) {
     audioBlobCache.delete(cacheKey);
@@ -220,6 +222,7 @@ export async function fetchTtsBlob(
         text,
         voice,
         speed,
+        style,
       }),
     });
     if (!isCurrentEpoch() || res.status !== 200) return null;

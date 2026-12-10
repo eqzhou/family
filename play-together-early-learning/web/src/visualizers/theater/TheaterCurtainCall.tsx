@@ -7,6 +7,7 @@ export interface TheaterReplayLine {
   speakerZh: string;
   textEn: string;
   voice?: string;
+  style?: string;
 }
 
 interface Props {

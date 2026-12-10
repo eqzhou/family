@@ -30,7 +30,9 @@ class LLMGateway(Protocol):
         response_model: type[TModel],
     ) -> TModel | None: ...
 
-    def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None: ...
+    def speak(
+        self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
+    ) -> bytes | None: ...
 
     def transcribe(
         self, audio_bytes: bytes, *, filename: str = "speech.webm", language: str | None = None

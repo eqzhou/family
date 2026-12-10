@@ -5,12 +5,22 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from qinzi_hub.gateway.tts_styles import ALLOWED_TTS_VOICES
 
 StageTheme = Literal["meadow", "pond", "sunset", "magic", "ocean", "night", "picnic", "road"]
 TheaterCategory = Literal["生活日常", "动物派对", "奇幻冒险", "睡前晚安"]
-ALLOWED_TTS_VOICES = frozenset({
-    "alloy", "ash", "ballad", "coral", "echo", "fable", "nova", "onyx", "sage", "shimmer", "verse",
-})
+TheaterVoiceStyle = Literal["theater_warm", "theater_lively", "theater_bedtime"]
+__all__ = [
+    "ALLOWED_TTS_VOICES",
+    "ROLEPLAY_SCENARIOS",
+    "SCENARIOS_BY_ID",
+    "RoleplayQuickReply",
+    "RoleplayScenario",
+    "StageTheme",
+    "TheaterAct",
+    "TheaterCategory",
+    "TheaterVoiceStyle",
+]
 
 
 class RoleplayQuickReply(BaseModel):
@@ -51,10 +61,11 @@ class RoleplayScenario(BaseModel):
     host_name_zh: str
     host_name_en: str
     host_icon: str
-    host_voice: str = "coral"
+    host_voice: str = "marin"
     co_star_name_zh: str = ""
     co_star_icon: str = ""
-    co_star_voice: str = "shimmer"
+    co_star_voice: str = "cedar"
+    tts_style: TheaterVoiceStyle = "theater_lively"
     setting_bg: str
     opening_line_en: str
     parent_hint_zh: str
@@ -87,13 +98,14 @@ def _act(number: int, title: str, cue: str, prompt: str, hint: str,
 
 def _show(key: str, title: str, english: str, category: TheaterCategory, theme: StageTheme,
           host: _CastSpec, friend: _CastSpec, bg: str, badge: str, finale: str,
-          acts: list[TheaterAct], stars: int = 1) -> RoleplayScenario:
+          acts: list[TheaterAct], stars: int = 1,
+          tts_style: TheaterVoiceStyle = "theater_lively") -> RoleplayScenario:
     first = acts[0]
     return RoleplayScenario(
         id=key, title_zh=title, title_en=english, category_tag=category, stage_theme=theme,
         difficulty_stars=stars, host_name_zh=host[0], host_name_en=host[1],
         host_icon=host[2], host_voice=host[3], co_star_name_zh=friend[0],
-        co_star_icon=friend[2], co_star_voice=friend[3], setting_bg=bg,
+        co_star_icon=friend[2], co_star_voice=friend[3], tts_style=tts_style, setting_bg=bg,
         opening_line_en=first.prompt_en, parent_hint_zh=first.parent_hint_zh,
         quick_replies=first.quick_replies, acts=acts, finale_badge_zh=badge, finale_line_en=finale,
     )
@@ -101,7 +113,7 @@ def _show(key: str, title: str, english: str, category: TheaterCategory, theme: 
 
 ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
     _show("fruit_shop", "森林水果小店", "Forest Fruit Shop", "生活日常", "sunset",
-          ("店长小棕熊", "Benny", "bear", "ballad"), ("小猫收银员", "Mimi", "cat", "coral"),
+          ("店长小棕熊", "Benny", "bear", "cedar"), ("小猫收银员", "Mimi", "cat", "marin"),
           "#FFF8F0", "水果店VIP小顾客", "Thank you, little shopper! Your family will love these treats!", [
         _act(1, "挑选甜甜水果", "夕阳照进水果小店，四只果篮轻轻摇晃", "Welcome to my fruit shop! What fruit would you like?", "挑一个喜欢的水果，说出名称或点图片，加上please更有礼貌。", (
             ("red_apple", "A red apple, please!", "apple"),
@@ -121,9 +133,9 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
             ("love_shop", "I love your shop!", "apple"),
             ("goodbye", "Goodbye, friends!", "hands"),
         ), "You are a lovely little shopper!"),
-    ]),
+    ], tts_style="theater_warm"),
     _show("park_friends", "阳光公园交朋友", "Sunny Park Friends", "生活日常", "meadow",
-          ("长耳小兔子", "Rosie", "rabbit", "shimmer"), ("小狗伙伴", "Pip", "dog", "fable"),
+          ("长耳小兔子", "Rosie", "rabbit", "marin"), ("小狗伙伴", "Pip", "dog", "cedar"),
           "#F2FBF6", "阳光公园好朋友", "Hooray! Playing and sharing with you makes our park happy!", [
         _act(1, "一起动起来", "阳光洒在软软草地，小兔向你挥手邀请", "Hello, friend! What shall we play in the park?", "选一个动作邀请伙伴，边说Let's边做动作也可以。", (
             ("jump", "Let's jump!", "jump"),
@@ -145,7 +157,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
         ), "Hooray for our new friend!"),
     ]),
     _show("animal_parade", "池塘动物点名会", "Pond Animal Parade", "动物派对", "pond",
-          ("小黄鸭队长", "Daisy", "duck", "alloy"), ("青蛙鼓手", "Freddie", "frog", "echo"),
+          ("小黄鸭队长", "Daisy", "duck", "coral"), ("青蛙鼓手", "Freddie", "frog", "verse"),
           "#F2F8FE", "池塘巡游小队长", "Quack, hooray! You helped every animal shine in our parade!", [
         _act(1, "找到巡游伙伴", "池塘边升起小旗，荷叶后探出可爱脑袋", "Quack, quack! Which animal do you see by the pond?", "看图找到动物，用I see介绍巡游伙伴。", (
             ("frog", "I see a green frog!", "frog"),
@@ -167,7 +179,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
         ), "One big cheer for everyone!"),
     ]),
     _show("rainbow_gifts", "彩虹神奇礼盒", "Rainbow Magic Box", "奇幻冒险", "magic",
-          ("小橘猫魔术师", "Mimi", "cat", "coral"), ("狐狸魔法助手", "Felix", "fox", "sage"),
+          ("小橘猫魔术师", "Mimi", "cat", "marin"), ("狐狸魔法助手", "Felix", "fox", "sage"),
           "#FDF6FB", "彩虹礼物小魔法师", "Ta-da! Your kind words made the brightest magic of all!", [
         _act(1, "点亮彩虹颜色", "彩虹光落在魔法盒上，小猫轻轻举起魔杖", "Meow! What color shall we put in our magic box?", "选择喜欢的颜色，用I like说出心意。", (
             ("red", "I like red!", "color_red"),
@@ -189,7 +201,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
         ), "Kindness is our favorite magic!"),
     ]),
     _show("dino_picnic", "恐龙草地野餐会", "Dino Picnic Party", "动物派对", "picnic",
-          ("恐龙大厨", "Dodo", "dino", "echo"), ("小鸭野餐员", "Daisy", "duck", "alloy"),
+          ("恐龙大厨", "Dodo", "dino", "cedar"), ("小鸭野餐员", "Daisy", "duck", "marin"),
           "#FFF9E8", "恐龙野餐分享家", "Roar, hooray! A picnic tastes better when we share with friends!", [
         _act(1, "装好野餐篮", "小恐龙铺开格子餐布，空空野餐篮等着你", "Roar! What shall we put in our picnic basket?", "选一样野餐食物，试着说Let's bring。", (
             ("bring_apple", "Let's bring an apple!", "apple"),
@@ -209,9 +221,9 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
             ("offer_berries", "Have some strawberries!", "strawberry"),
             ("offer_banana", "Have a banana!", "banana"),
         ), "Yum! Sharing tastes so good!"),
-    ]),
+    ], tts_style="theater_warm"),
     _show("magic_bus", "魔法巴士出发啦", "Magic Bus Adventure", "奇幻冒险", "road",
-          ("小狗司机", "Pip", "dog", "fable"), ("斑马向导", "Ziggy", "zebra", "verse"),
+          ("小狗司机", "Pip", "dog", "ballad"), ("斑马向导", "Ziggy", "zebra", "coral"),
           "#FFF5E8", "魔法巴士小向导", "Beep, beep! Thank you for taking us on a wonderful journey!", [
         _act(1, "选个神奇目的地", "星星巴士停在站台，小狗司机打开车门", "Beep, beep! Where shall our magic bus go today?", "选择目的地，说Let's go to…。", (
             ("to_pond", "Let's go to the pond!", "frog"),
@@ -233,7 +245,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
         ), "Hooray! What a lovely trip!"),
     ], stars=2),
     _show("ocean_treasure", "海底星光寻宝记", "Ocean Treasure Hunt", "奇幻冒险", "ocean",
-          ("章鱼船长", "Ollie", "octopus", "sage"), ("小鱼探险家", "Finn", "fish", "shimmer"),
+          ("章鱼船长", "Ollie", "octopus", "sage"), ("小鱼探险家", "Finn", "fish", "marin"),
           "#ECF9FF", "海底爱心寻宝家", "You found our treasure! The ocean shines brighter with a friend like you!", [
         _act(1, "认识海底伙伴", "蓝色泡泡托起小舞台，章鱼船长挥手欢迎", "Hello, explorer! Who shall we invite to find our ocean treasure?", "选一位伙伴，试着说Come with me。", (
             ("invite_fish", "Fish, come with me!", "fish"),
@@ -255,7 +267,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
         ), "Treasure is sweeter with friends!"),
     ], stars=2),
     _show("bedtime_castle", "星星城堡说晚安", "Starry Bedtime Castle", "睡前晚安", "night",
-          ("温柔星星女王", "Luna", "queen", "nova"), ("抱抱小熊", "Benny", "bear", "ballad"),
+          ("温柔星星女王", "Luna", "queen", "marin"), ("抱抱小熊", "Benny", "bear", "cedar"),
           "#F1EEFF", "星星城堡晚安守护者", "Good night, little star. Sleep well and dream of our happy forest!", [
         _act(1, "挑个睡前小伙伴", "星光洒进安静城堡，女王轻轻拉开星星帘", "Welcome, little star. Who would you like beside you at bedtime?", "挑一位陪伴睡觉的朋友，轻声说名称就好。", (
             ("bedtime_bear", "My little bear, please!", "bear"),
@@ -275,7 +287,7 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
             ("night_stars", "Good night, stars!", "star"),
             ("night_friends", "Good night, friends!", "hands"),
         ), "Sweet dreams, our little friend!"),
-    ]),
+    ], tts_style="theater_bedtime"),
 )
 
 SCENARIOS_BY_ID: dict[str, RoleplayScenario] = {show.id: show for show in ROLEPLAY_SCENARIOS}

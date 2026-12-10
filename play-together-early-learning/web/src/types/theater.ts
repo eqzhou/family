@@ -43,6 +43,7 @@ export interface RoleplayScenario {
   co_star_name_zh?: string;
   co_star_icon?: string;
   co_star_voice?: string;
+  tts_style?: string;
   setting_bg: string;
   opening_line_en: string;
   parent_hint_zh: string;

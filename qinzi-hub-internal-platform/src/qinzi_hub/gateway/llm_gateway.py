@@ -28,6 +28,7 @@ from qinzi_hub.gateway.protocol import (
     parse_daily_budget,
     strip_json_fences,
 )
+from qinzi_hub.gateway.tts_styles import resolve_tts_instructions
 
 __all__ = ["LLMGateway", "OpenAIAdapter", "StructuredRunner"]
 
@@ -63,7 +64,7 @@ class OpenAIAdapter:
         self._tracker = CostTracker(budget_limit_usd=budget)
         self._fast_model = env_map.get("OPENAI_FAST_MODEL") or "gpt-5.4-mini"
         self._reasoning_model = env_map.get("OPENAI_REASONING_MODEL") or "gpt-5.4"
-        self._tts_model = env_map.get("OPENAI_TTS_MODEL") or "gpt-4o-mini-tts"
+        self._tts_model = env_map.get("OPENAI_TTS_MODEL") or "gpt-4o-mini-tts-2025-12-15"
         self._stt_model = env_map.get("OPENAI_STT_MODEL") or "gpt-4o-mini-transcribe"
         self._image_model = env_map.get("OPENAI_IMAGE_MODEL") or "gpt-image-2.6-flare"
         self._image_edit_model = env_map.get("OPENAI_IMAGE_EDIT_MODEL") or "gpt-image-2.6-sunburst"
@@ -223,21 +224,27 @@ class OpenAIAdapter:
                     break
         return None
 
-    def speak(self, text: str, *, voice: str = "coral", speed: float = 0.9) -> bytes | None:
+    def speak(
+        self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
+    ) -> bytes | None:
         if not self._slots or self._is_over_budget() or not text.strip():
             return None
-        tts_models = dedupe_models(self._tts_model, "tts-1")
+        tts_models = dedupe_models(self._tts_model, "gpt-4o-mini-tts", "tts-1-hd", "tts-1")
+        instructions = resolve_tts_instructions(text, style)
         for idx, slot in self._ordered_slots():
             client = self._client_for(slot)
             for candidate_model in tts_models:
                 try:
-                    resp = client.audio.speech.create(
-                        model=candidate_model,
-                        voice=voice,
-                        input=text,
-                        speed=max(0.75, min(1.15, speed)),
-                        response_format="mp3",
-                    )
+                    kwargs: dict[str, object] = {
+                        "model": candidate_model,
+                        "voice": voice,
+                        "input": text,
+                        "speed": max(0.75, min(1.15, speed)),
+                        "response_format": "mp3",
+                    }
+                    if candidate_model.startswith("gpt-4o-mini-tts"):
+                        kwargs["instructions"] = instructions
+                    resp = client.audio.speech.create(**kwargs)  # type: ignore[arg-type]
                     audio_bytes = resp.read()
                     if audio_bytes:
                         self._record_usage(

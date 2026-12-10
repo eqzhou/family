@@ -212,8 +212,8 @@ def create_app(
     def synthesize_speech(req: TTSReq):
         voice = req.voice.strip().lower()
         if voice not in ALLOWED_TTS_VOICES:
-            voice = "coral"
-        audio = tts_service.speak(req.text, voice=voice, speed=req.speed)
+            voice = "marin"
+        audio = tts_service.speak(req.text, voice=voice, speed=req.speed, style=req.style)
         if audio is None:
             return Response(status_code=204)
         return Response(

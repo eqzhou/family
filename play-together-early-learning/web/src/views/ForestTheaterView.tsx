@@ -127,9 +127,17 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
             collectedProps={t.collectedProps}
             showParentHint={t.showParentHint}
             onReplayPrompt={() =>
-              void speakText(activePromptEn, "en-US", { voice: activeScene.host_voice })
+              void speakText(activePromptEn, "en-US", {
+                voice: activeScene.host_voice,
+                style: activeScene.tts_style,
+              })
             }
-            onSpeakWord={(w) => void speakText(w, "en-US", { voice: activeScene.host_voice })}
+            onSpeakWord={(w) =>
+              void speakText(w, "en-US", {
+                voice: activeScene.host_voice,
+                style: activeScene.tts_style,
+              })
+            }
             onToggleParentHint={t.toggleParentHint}
           />
 
@@ -148,7 +156,10 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
               void t.sendUtterance(qr.label_en, activeScene, qr.prop_icon || qr.icon_key);
             }}
             onSpeakRecast={(text) =>
-              void speakText(text, "en-US", { voice: activeScene.host_voice })
+              void speakText(text, "en-US", {
+                voice: "coral",
+                style: "kid_cheerful",
+              })
             }
           />
         </div>
