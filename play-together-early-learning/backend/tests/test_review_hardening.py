@@ -285,7 +285,27 @@ def test_static_cache_control_headers_and_gzip(tmp_path: Path) -> None:
 
     r_html = client.get("/")
     assert r_html.status_code == 200
-    assert r_html.headers.get("cache-control") == "no-cache"
+    assert r_html.headers.get("cache-control") == "no-store, no-cache, must-revalidate"
+    assert r_html.headers.get("pragma") == "no-cache"
+    assert r_html.headers.get("expires") == "0"
+
+    r_head = client.head("/")
+    assert r_head.status_code == 200
+    assert r_head.headers.get("cache-control") == "no-store, no-cache, must-revalidate"
+    assert r_head.headers.get("pragma") == "no-cache"
+
+    r_index = client.get("/index.html")
+    assert r_index.status_code == 200
+    assert r_index.headers.get("cache-control") == "no-store, no-cache, must-revalidate"
+    assert r_index.headers.get("pragma") == "no-cache"
+
+    etag = r_html.headers.get("etag")
+    assert etag
+    r_304 = client.get("/", headers={"If-None-Match": etag})
+    assert r_304.status_code == 304
+    assert r_304.headers.get("cache-control") == "no-store, no-cache, must-revalidate"
+    assert r_304.headers.get("pragma") == "no-cache"
+    assert r_304.headers.get("expires") == "0"
 
     r_js = client.get("/assets/app-abc123.js", headers={"Accept-Encoding": "gzip"})
     assert r_js.status_code == 200

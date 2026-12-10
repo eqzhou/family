@@ -137,11 +137,15 @@ def create_app(
         path = request.url.path
         if path.startswith("/api/") and "cache-control" not in response.headers:
             response.headers["Cache-Control"] = "private, no-store"
-        elif response.status_code == 200 and request.method in ("GET", "HEAD"):
+        elif request.method in ("GET", "HEAD") and response.status_code in (200, 304):
+            content_type = response.headers.get("content-type", "")
             if path.startswith(("/assets/", "/illustrations/")):
-                response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-            elif path in ("/", "/index.html"):
-                response.headers["Cache-Control"] = "no-cache"
+                if response.status_code == 200:
+                    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+            elif path in ("/", "/index.html") or content_type.startswith("text/html"):
+                response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
         return response
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
