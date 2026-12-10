@@ -43,7 +43,6 @@ PrincipalDep = Annotated[Principal, Depends(require_principal)]
 AdminDep = Annotated[Principal, Depends(require_admin)]
 
 
-
 def allows_local_bootstrap(request: Request) -> bool:
     if "x-forwarded-for" in request.headers or "x-forwarded-host" in request.headers:
         return False
@@ -77,7 +76,7 @@ def build_auth_router(
                 429, detail="尝试次数过多，请稍后再试", headers={"Retry-After": str(retry)}
             )
 
-    def login_user(user: User, request: Request, response: Response):
+    def login_user(user: User, request: Request, response: Response) -> dict[str, object]:
         token = generate_session_token()
         repo.create_session(
             user_id=user.id,
@@ -99,8 +98,10 @@ def build_auth_router(
 
     @router.get("/api/auth/status")
     def status(
-        request: Request, response: Response, principal: Annotated[Principal | None, Depends(get_optional_principal)]
-    ):
+        request: Request,
+        response: Response,
+        principal: Annotated[Principal | None, Depends(get_optional_principal)],
+    ) -> dict[str, object]:
         response.headers["Cache-Control"] = "private, no-store"
         has_users = repo.count_users() > 0
         user = repo.get_user_by_id(principal.user_id) if principal else None
@@ -112,13 +113,15 @@ def build_auth_router(
             "required": True,
             "authenticated": principal is not None,
             "hasUsers": has_users,
-            "inviteRequired": bool(config.registration_invite_code) or has_users or not local_bootstrap,
+            "inviteRequired": bool(config.registration_invite_code)
+            or has_users
+            or not local_bootstrap,
             "bootstrapBlocked": bootstrap_blocked,
             "user": user.to_public() if user else None,
         }
 
     @router.post("/api/auth/register", status_code=201, dependencies=[Depends(verify_csrf)])
-    def register(req: RegisterReq, request: Request, response: Response):
+    def register(req: RegisterReq, request: Request, response: Response) -> dict[str, object]:
         check_rate(request, req.username)
         try:
             username = validate_username(req.username)
@@ -145,7 +148,7 @@ def build_auth_router(
         return login_user(user, request, response)
 
     @router.post("/api/auth/login", dependencies=[Depends(verify_csrf)])
-    def login(req: LoginReq, request: Request, response: Response):
+    def login(req: LoginReq, request: Request, response: Response) -> dict[str, object]:
         check_rate(request, req.username)
         user = repo.get_user_by_username(req.username)
         correct = verify_password(req.password, user.password_hash if user else dummy_hash)
@@ -158,33 +161,42 @@ def build_auth_router(
         return login_user(user, request, response)
 
     @router.post("/api/auth/logout", dependencies=[Depends(verify_csrf)])
-    def logout(request: Request, response: Response):
+    def logout(request: Request, response: Response) -> dict[str, object]:
         token = extract_session_token(request)
         if token:
             repo.revoke_session_by_token_hash(hash_session_token(token))
-        clear_session_cookie(response, clear_legacy_cookie=True)
+        clear_session_cookie(
+            response,
+            clear_legacy_cookie=True,
+            secure=is_secure_request(request.url.scheme, request.headers.get("x-forwarded-proto")),
+        )
         return {"authenticated": False}
 
     @router.get("/api/auth/me")
-    def me(response: Response, principal: PrincipalDep):
+    def me(response: Response, principal: PrincipalDep) -> dict[str, object]:
         response.headers["Cache-Control"] = "private, no-store"
         user = repo.get_user_by_id(principal.user_id)
         if user is None:
             raise HTTPException(401, detail="请先登录账号")
         return {
             "user": user.to_public(),
-            "quota": usage.get_daily_usage(principal.user_id, policy=config.to_quota_policy()),
+            "quota": usage.get_daily_usage(
+                principal.user_id,
+                policy=usage.resolve_user_quota_policy(
+                    principal.user_id, default_policy=config.to_quota_policy()
+                ),
+            ),
         }
 
     @router.get("/api/admin/invites")
-    def invites(principal: AdminDep):
+    def invites(principal: AdminDep) -> dict[str, object]:
         return {
             "invites": repo.list_invites(),
             "env_invite_configured": bool(config.registration_invite_code),
         }
 
     @router.post("/api/admin/invites", status_code=201, dependencies=[Depends(verify_csrf)])
-    def create_invite(req: CreateInviteReq, principal: AdminDep):
+    def create_invite(req: CreateInviteReq, principal: AdminDep) -> dict[str, object]:
         expiry = (
             format_utc_iso(utc_now() + timedelta(days=req.expires_in_days))
             if req.expires_in_days
@@ -206,7 +218,7 @@ def build_auth_router(
             raise HTTPException(422, detail=str(exc)) from exc
 
     @router.delete("/api/admin/invites/{invite_id}", dependencies=[Depends(verify_csrf)])
-    def revoke_invite(invite_id: str, principal: AdminDep):
+    def revoke_invite(invite_id: str, principal: AdminDep) -> dict[str, object]:
         if not repo.revoke_invite(invite_id):
             raise HTTPException(404, detail="未找到邀请码")
         return {"revoked": True, "id": invite_id}

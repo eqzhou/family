@@ -18,8 +18,10 @@ from early_learning.orchestrator.models import (
     BootstrapDTO,
     MissionSession,
     ParentDashboardDTO,
+    PrintableSubject,
     PrintableWorksheetDTO,
     StepSubmissionResult,
+    TimeGateLockedError,
     TrainingTrack,
 )
 from early_learning.orchestrator.printable_and_stickers import (
@@ -92,7 +94,7 @@ class LearningSessionOrchestrator:
         stats = self._repo.get_session_stats(user_id, child.id)
         return evaluate_time_gate(
             elapsed_seconds=stats.elapsed_seconds,
-            limit_seconds=0,
+            limit_seconds=child.daily_limit_seconds,
             bonus_seconds=stats.bonus_seconds,
         )
 
@@ -110,6 +112,8 @@ class LearningSessionOrchestrator:
     ) -> MissionSession:
         child = self._repo.get_child(user_id, child_id)
         gate = self._gate_for(user_id, child)
+        if gate.locked:
+            raise TimeGateLockedError(gate)
 
         mastery = self._repo.list_mastery(user_id, child_id)
         new_math, new_eng = self._planner.compute_stage_upgrades(child, mastery)
@@ -167,7 +171,16 @@ class LearningSessionOrchestrator:
                 if step.completed:
                     result = next(reversed(attempts.values()))
                 else:
-                    result = grade_step(self._repo, self._gateway_for_user(user_id), user_id, session, active.struggles, step, answer, len(attempts) + 1)
+                    result = grade_step(
+                        self._repo,
+                        self._gateway_for_user(user_id),
+                        user_id,
+                        session,
+                        active.struggles,
+                        step,
+                        answer,
+                        len(attempts) + 1,
+                    )
                     attempts[key] = result
             if result.session_completed and result.parent_report is None:
                 practiced_math = [
@@ -194,10 +207,11 @@ class LearningSessionOrchestrator:
             active = self._sessions.get(session_id)
             if active is None or active.user_id != user_id or active.session.child_id != child_id:
                 raise KeyError("未找到该孩子的学习会话")
+        child = self._repo.get_child(user_id, child_id)
         stats = self._repo.add_elapsed_seconds(user_id, child_id, delta_seconds)
         return evaluate_time_gate(
             elapsed_seconds=stats.elapsed_seconds,
-            limit_seconds=0,
+            limit_seconds=child.daily_limit_seconds,
             bonus_seconds=stats.bonus_seconds,
         )
 
@@ -289,5 +303,14 @@ class LearningSessionOrchestrator:
             budget=self._gateway.get_budget_summary(),
         )
 
-    def get_printable_worksheet(self, user_id: str, child_id: str) -> PrintableWorksheetDTO:
-        return create_printable_worksheet(self._repo, self._planner, user_id, child_id)
+    def get_printable_worksheet(
+        self,
+        user_id: str,
+        child_id: str,
+        *,
+        seed: int | None = None,
+        subject: PrintableSubject = "both",
+    ) -> PrintableWorksheetDTO:
+        return create_printable_worksheet(
+            self._repo, self._planner, user_id, child_id, seed=seed, subject=subject
+        )

@@ -81,7 +81,7 @@ COUNTABLE_ICONS: tuple[tuple[str, str], ...] = (
     ("duck", "只小黄鸭"),
 )
 
-# 48 carefully curated zero-foundation words (E0 -> E2)
+# 72 carefully curated words (E0 -> E3)
 CORE_VOCAB: tuple[VocabWord, ...] = (
     # Colors (8)
     VocabWord(
@@ -166,6 +166,138 @@ CORE_VOCAB: tuple[VocabWord, ...] = (
     VocabWord("sleep", "sleep", "action", "E0", "sleep", "#6366F1", "/s/ sleep", "睡觉啦"),
     VocabWord("nose", "nose", "body_family", "E0", "nose", "#F97316", "/n/ nose", "鼻子"),
     VocabWord("hands", "hands", "body_family", "E0", "hands", "#EC4899", "/h/ hands", "小手"),
+    # E3: familiar picture anchors with richer vocabulary and CVC practice.
+    VocabWord("goat", "goat", "animal", "E3", "goat", "#10B981", "/g/ - /əʊ/ - /t/", "山羊"),
+    VocabWord("lion", "lion", "animal", "E3", "lion", "#10B981", "/l/ - /aɪ/ - /ən/", "狮子"),
+    VocabWord(
+        "octopus",
+        "octopus",
+        "animal",
+        "E3",
+        "octopus",
+        "#10B981",
+        "/ɒ/ - /k/ - /t/ - /ə/ - /p/ - /ə/ - /s/",
+        "章鱼",
+    ),
+    VocabWord(
+        "zebra", "zebra", "animal", "E3", "zebra", "#10B981", "/z/ - /e/ - /b/ - /r/ - /ə/", "斑马"
+    ),
+    VocabWord(
+        "dinosaur",
+        "dinosaur",
+        "animal",
+        "E3",
+        "dino",
+        "#10B981",
+        "/d/ - /aɪ/ - /n/ - /ə/ - /s/ - /ɔː/",
+        "恐龙",
+    ),
+    VocabWord(
+        "strawberry",
+        "strawberry",
+        "food",
+        "E3",
+        "strawberry",
+        "#10B981",
+        "/s/ - /t/ - /r/ - /ɔː/ - /b/ - /e/ - /r/ - /i/",
+        "草莓",
+    ),
+    VocabWord(
+        "watermelon",
+        "watermelon",
+        "food",
+        "E3",
+        "watermelon",
+        "#10B981",
+        "/w/ - /ɔː/ - /t/ - /ə/ - /m/ - /e/ - /l/ - /ə/ - /n/",
+        "西瓜",
+    ),
+    VocabWord("car", "car", "object", "E3", "car", "#10B981", "/k/ - /ɑː/", "小汽车"),
+    VocabWord("kite", "kite", "object", "E3", "kite", "#10B981", "/k/ - /aɪ/ - /t/", "风筝"),
+    VocabWord(
+        "umbrella",
+        "umbrella",
+        "object",
+        "E3",
+        "umbrella",
+        "#10B981",
+        "/ʌ/ - /m/ - /b/ - /r/ - /e/ - /l/ - /ə/",
+        "雨伞",
+    ),
+    VocabWord(
+        "van", "van", "object", "E3", "van", "#10B981", "/v/ - /æ/ - /n/", "小货车", ("v", "a", "n")
+    ),
+    VocabWord(
+        "igloo", "igloo", "object", "E3", "igloo", "#10B981", "/ɪ/ - /g/ - /l/ - /uː/", "冰屋"
+    ),
+    VocabWord(
+        "queen", "queen", "body_family", "E3", "queen", "#10B981", "/k/ - /w/ - /iː/ - /n/", "女王"
+    ),
+    VocabWord(
+        "bunny", "bunny", "animal", "E3", "rabbit", "#10B981", "/b/ - /ʌ/ - /n/ - /i/", "小兔子"
+    ),
+    VocabWord(
+        "ram", "ram", "animal", "E3", "goat", "#10B981", "/r/ - /æ/ - /m/", "公羊", ("r", "a", "m")
+    ),
+    VocabWord(
+        "cub",
+        "cub",
+        "animal",
+        "E3",
+        "bear",
+        "#10B981",
+        "/k/ - /ʌ/ - /b/",
+        "小熊崽",
+        ("c", "u", "b"),
+    ),
+    VocabWord(
+        "kit", "kit", "animal", "E3", "cat", "#10B981", "/k/ - /ɪ/ - /t/", "幼猫", ("k", "i", "t")
+    ),
+    VocabWord(
+        "pup", "pup", "animal", "E3", "dog", "#10B981", "/p/ - /ʌ/ - /p/", "幼犬", ("p", "u", "p")
+    ),
+    VocabWord(
+        "kid",
+        "kid",
+        "animal",
+        "E3",
+        "goat",
+        "#10B981",
+        "/k/ - /ɪ/ - /d/",
+        "小山羊",
+        ("k", "i", "d"),
+    ),
+    VocabWord(
+        "mug", "mug", "object", "E3", "cup", "#10B981", "/m/ - /ʌ/ - /g/", "马克杯", ("m", "u", "g")
+    ),
+    VocabWord(
+        "cap", "cap", "object", "E3", "hat", "#10B981", "/k/ - /æ/ - /p/", "鸭舌帽", ("c", "a", "p")
+    ),
+    VocabWord(
+        "hop",
+        "hop",
+        "action",
+        "E3",
+        "jump",
+        "#10B981",
+        "/h/ - /ɒ/ - /p/",
+        "单脚跳",
+        ("h", "o", "p"),
+    ),
+    VocabWord(
+        "sip", "sip", "action", "E3", "cup", "#10B981", "/s/ - /ɪ/ - /p/", "小口喝", ("s", "i", "p")
+    ),
+    VocabWord(
+        "nap",
+        "nap",
+        "action",
+        "E3",
+        "sleep",
+        "#10B981",
+        "/n/ - /æ/ - /p/",
+        "打个盹",
+        ("n", "a", "p"),
+    ),
 )
 
 VOCAB_BY_ID: dict[str, VocabWord] = {w.id: w for w in CORE_VOCAB}

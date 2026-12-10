@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import base64
-import logging
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
 from early_learning.agents.nuwa_retelling import requests_nuwa_retelling
+from early_learning.agents.storybook_rendering import compose_art_style as _compose_art_style
+from early_learning.agents.storybook_rendering import render_missing_pages
 from early_learning.agents.storybook_script import (
     DEFAULT_ART_STYLE_EN,
     StoryScriptSchema,
@@ -34,17 +34,6 @@ from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
-
-_ART_SAFETY_RULES = (
-    "Award-winning children's picture book full-bleed illustration, expressive storytelling "
-    "composition, rich lighting, consistent character design across every page, "
-    "strictly no text, no letters, no Chinese characters, no captions, no watermarks."
-)
-
-
-def _compose_art_style(art_style_en: str) -> str:
-    chosen = art_style_en.strip() or DEFAULT_ART_STYLE_EN
-    return f"{_ART_SAFETY_RULES} Art direction: {chosen}."
 
 
 def _render_and_persist_page(
@@ -95,56 +84,17 @@ def _render_pages_into_store(
     gateway: LLMGateway,
     drawings_dir: Path | None,
 ) -> IllustratedStorybook:
-    def _paint_one(idx: int) -> None:
-        img_url = None
-        try:
-            sp = script.pages[idx]
-            resolved_setting = script.setting_en.strip() or setting.strip()
-            setting_suffix = (
-                f" Setting & atmosphere: {resolved_setting}." if resolved_setting else ""
-            )
-            style_header = _compose_art_style(script.art_style_en or book.art_style_en)
-            full_prompt = (
-                f"{style_header} Main character (keep identical across every page): "
-                f"{script.character_bible_en}.{setting_suffix} Page {idx + 1} of {len(script.pages)} "
-                f"scene: {sp.scene_illustration_en}."
-            )
-            img_url, model_used = _render_and_persist_page(
-                user_id=user_id,
-                gateway=gateway,
-                prompt=full_prompt,
-                slot_offset=idx,
-                filename_stem=f"{book.id}-p{idx + 1}",
-                drawings_dir=drawings_dir,
-            )
-            if img_url:
-                _, obsolete = book_store.set_page_image(
-                    user_id,
-                    book.child_id,
-                    book.id,
-                    idx + 1,
-                    img_url,
-                    model=model_used,
-                    only_if_empty=True,
-                )
-        except QuotaExceededError:
-            if not background_render:
-                raise
-            logging.getLogger(__name__).info("Storybook stopped at user quota")
-            return
-        except Exception:
-            logging.getLogger(__name__).exception("Storybook page rendering failed")
-            remove_owned_drawing_file(drawings_dir, img_url, user_id=user_id)
-            return
-        if img_url:
-            remove_owned_drawing_file(drawings_dir, obsolete, user_id=user_id)
-
-    try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            list(pool.map(_paint_one, range(len(script.pages))))
-    finally:
-        updated = book_store.finish_illustrating(user_id, book.child_id, book.id)
-    return updated or book
+    return render_missing_pages(
+        user_id=user_id,
+        book=book,
+        book_store=book_store,
+        gateway=gateway,
+        drawings_dir=drawings_dir,
+        background_render=background_render,
+        render_page=_render_and_persist_page,
+        compose_style=_compose_art_style,
+        fail_on_empty=False,
+    )
 
 
 def generate_illustrated_storybook(
@@ -306,6 +256,7 @@ def repaint_storybook_page(
     book_id: str,
     page_number: int,
     drawings_dir: Path | None = None,
+    instruction: str = "",
 ) -> IllustratedStorybook:
     """Re-render a single missing or unsatisfactory page illustration inside an existing book."""
     book = book_store.get_book(user_id, child_id, book_id)
@@ -326,14 +277,24 @@ def repaint_storybook_page(
         f"{style_header} Main character (keep identical across every page): {character_desc}."
         f"{setting_clause} Story scene for page {page_number}: {scene_desc}."
     )
-    img_url, model_used = _render_and_persist_page(
-        user_id=user_id,
-        gateway=gateway,
-        prompt=prompt,
-        slot_offset=idx,
-        filename_stem=f"{book.id}-p{page_number}-{uuid.uuid4().hex[:6]}",
-        drawings_dir=drawings_dir,
-    )
+    if instruction.strip():
+        prompt += (
+            f" Requested adjustment (subject to the art safety rules): {instruction.strip()}. "
+            "Keep the same character identity; strictly no text, letters, captions or watermarks."
+        )
+    try:
+        img_url, model_used = _render_and_persist_page(
+            user_id=user_id,
+            gateway=gateway,
+            prompt=prompt,
+            slot_offset=idx,
+            filename_stem=f"{book.id}-p{page_number}-{uuid.uuid4().hex[:6]}",
+            drawings_dir=drawings_dir,
+        )
+    except QuotaExceededError:
+        raise
+    except Exception as exc:
+        raise DrawingCreationError("本页插画重绘失败或超时，请稍后再试一次") from exc
     if img_url is None:
         raise DrawingCreationError("本页插画重绘失败或超时，请稍后再试一次")
 
@@ -346,3 +307,39 @@ def repaint_storybook_page(
         raise
     remove_owned_drawing_file(drawings_dir, obsolete, user_id=user_id)
     return updated
+
+
+def fill_storybook_images(
+    *,
+    user_id: str,
+    book: IllustratedStorybook,
+    book_store: StorybookRepository,
+    gateway: LLMGateway,
+    drawings_dir: Path,
+    background_render: bool,
+) -> IllustratedStorybook:
+    def render() -> IllustratedStorybook:
+        return render_missing_pages(
+            user_id=user_id,
+            book=book,
+            book_store=book_store,
+            gateway=gateway,
+            drawings_dir=drawings_dir,
+            background_render=background_render,
+            render_page=_render_and_persist_page,
+            compose_style=_compose_art_style,
+        )
+
+    if not background_render:
+        return render()
+    worker = threading.Thread(target=render, daemon=True)
+    try:
+        worker.start()
+    except RuntimeError:
+        from early_learning.agents.storybook_rendering import FAILURE_REASON
+
+        book_store.finish_illustrating(
+            user_id, book.child_id, book.id, partial_reason=FAILURE_REASON
+        )
+        raise
+    return book

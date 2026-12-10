@@ -18,25 +18,41 @@ from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 
 class QuotaGateway:
     def __init__(
-        self, gateway: LLMGateway, usage: AiUsageRepository, policy: UserQuotaPolicy, user_id: str
+        self,
+        gateway: LLMGateway,
+        usage: AiUsageRepository,
+        policy: UserQuotaPolicy,
+        user_id: str,
+        *,
+        default_policy: UserQuotaPolicy | None = None,
     ) -> None:
         self._gateway = gateway
         self._usage = usage
-        self._policy = policy
+        self._default_policy = default_policy or policy
         self._user_id = user_id
 
     def preflight_image(self) -> None:
         from qinzi_hub.safety.quota import QuotaExceededError
 
         result = self._usage.check_quota(
-            self._user_id, policy=self._policy, kind="image", estimated_cost_usd=0.03
+            self._user_id,
+            policy=self._usage.resolve_user_quota_policy(
+                self._user_id, default_policy=self._default_policy
+            ),
+            kind="image",
+            estimated_cost_usd=0.03,
         )
         if not result.allowed:
             raise QuotaExceededError(result)
 
     def _reserve(self, kind: QuotaKind, cost: float = 0.0) -> date:
         return self._usage.reserve(
-            self._user_id, policy=self._policy, kind=kind, estimated_cost_usd=cost
+            self._user_id,
+            policy=self._usage.resolve_user_quota_policy(
+                self._user_id, default_policy=self._default_policy
+            ),
+            kind=kind,
+            estimated_cost_usd=cost,
         )
 
     @contextmanager

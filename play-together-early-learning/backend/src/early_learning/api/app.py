@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import mimetypes
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from early_learning.agents.storybook_rendering import recover_storybooks
+from early_learning.api.account_routes import build_account_router
+from early_learning.api.admin_routes import build_admin_router
 from early_learning.api.auth_deps import AuthContext, install_auth_context
 from early_learning.api.auth_routes import build_auth_router
 from early_learning.api.content_routes import build_content_router
@@ -28,6 +32,8 @@ from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
 from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.responses import Response
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -59,15 +65,18 @@ def create_app(
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
     def gateway_for_user(user_id: str) -> QuotaGateway:
-        return QuotaGateway(resolved_gateway, usage, config.to_quota_policy(), user_id)
+        policy = usage.resolve_user_quota_policy(user_id, default_policy=config.to_quota_policy())
+        return QuotaGateway(
+            resolved_gateway, usage, policy, user_id, default_policy=config.to_quota_policy()
+        )
 
     orchestrator = LearningSessionOrchestrator(
         repo, resolved_gateway, drawings_dir, gateway_for_user=gateway_for_user
     )
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
-        await run_in_threadpool(book_store.recover_interrupted_books)
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await run_in_threadpool(recover_storybooks, book_store, repo, auth_repo)
         yield
 
     app = FastAPI(title="Family AI Early Learning Hub", version="0.3.0", lifespan=lifespan)
@@ -90,15 +99,15 @@ def create_app(
     )
 
     @app.exception_handler(RequestValidationError)
-    async def invalid_request(request: Request, exc: RequestValidationError):
+    async def invalid_request(request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse(status_code=422, content={"detail": "请求参数不合法，请检查输入内容"})
 
     @app.exception_handler(KeyError)
-    async def missing_resource(request: Request, exc: KeyError):
+    async def missing_resource(request: Request, exc: KeyError) -> JSONResponse:
         return JSONResponse(status_code=404, content={"detail": "未找到该资源"})
 
     @app.exception_handler(QuotaExceededError)
-    async def quota_exceeded(request: Request, exc: QuotaExceededError):
+    async def quota_exceeded(request: Request, exc: QuotaExceededError) -> JSONResponse:
         result = exc.result
         return JSONResponse(
             status_code=429,
@@ -112,7 +121,7 @@ def create_app(
         )
 
     @app.exception_handler(HTTPException)
-    async def http_error(request: Request, exc: HTTPException):
+    async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
         body = {"detail": exc.detail}
         if exc.status_code == 429:
             body.update(
@@ -122,7 +131,7 @@ def create_app(
         return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
 
     @app.middleware("http")
-    async def cache_headers(request: Request, call_next):
+    async def cache_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
         response = await call_next(request)
         token = getattr(request.state, "renewed_session_token", None)
         if token and "set-cookie" not in response.headers:
@@ -149,14 +158,16 @@ def create_app(
         return response
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
-    def robots_txt():
+    def robots_txt() -> str:
         return "User-agent: *\nDisallow: /\n"
 
     @app.get("/api/health")
-    def healthcheck():
+    def healthcheck() -> dict[str, bool]:
         return {"ok": True}
 
     app.include_router(build_auth_router(auth_repo, usage, config))
+    app.include_router(build_account_router(auth_repo))
+    app.include_router(build_admin_router(auth_repo, usage, config))
     app.include_router(
         build_learning_router(
             repo=repo,
@@ -184,7 +195,7 @@ def create_app(
     return app
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> FastAPI:
     if name == "app":
         app = create_app()
         globals()["app"] = app

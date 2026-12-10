@@ -55,7 +55,7 @@ class CreateChildReq(BaseModel):
     interests: list[Interest] = Field(default_factory=list, max_length=12)
     math_stage: MathStage = "M0"
     english_stage: EnglishStage = "E0"
-    daily_limit_seconds: int = Field(default=900, ge=0, le=3600)
+    daily_limit_seconds: int = Field(default=0, ge=0, le=3600)
 
 
 class StartSessionReq(BaseModel):
@@ -102,7 +102,7 @@ class UpdateProfileReq(BaseModel):
         mode="before",
     )
     @classmethod
-    def reject_null(cls, value):
+    def reject_null(cls, value: object) -> object:
         if value is None:
             raise ValueError("档案字段不能为 null")
         return value
@@ -123,3 +123,16 @@ class TTSReq(BaseModel):
     voice: str = "marin"
     speed: float = Field(default=1.0, ge=0.5, le=1.5)
     style: str = Field(default="auto", max_length=32)
+
+
+class ChildHeartbeatReq(BaseModel):
+    delta_seconds: int = Field(default=15, ge=1, le=300)
+    source: str = Field(default="general", max_length=32)
+
+
+class FillMissingReq(BaseModel):
+    wait_for_images: bool = False
+
+
+class RepaintReq(BaseModel):
+    instruction: str = Field(default="", max_length=300)

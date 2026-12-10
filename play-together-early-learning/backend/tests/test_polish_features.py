@@ -90,7 +90,7 @@ def test_vocab_dictionary_storybook_repaint_and_profile_settings(tmp_path: Path)
     vocab_res = client.get("/api/vocab/sister")
     assert vocab_res.status_code == 200
     words = vocab_res.json()["words"]
-    assert len(words) == 48
+    assert len(words) == 72
 
     for _ in range(3):
         prac = client.post("/api/vocab/sister/practice", json={"word_id": "apple"})

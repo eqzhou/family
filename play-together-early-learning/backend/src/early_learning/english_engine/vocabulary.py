@@ -53,6 +53,9 @@ def select_i_plus_one_words(
     if stage in ("E2", "E3"):
         allowed_stages.add("E2")
 
+    if stage == "E3":
+        allowed_stages.add("E3")
+
     stage_pool = [w for w in CORE_VOCAB if w.stage in allowed_stages]
     known_pool = [w for w in stage_pool if w.id in known_word_ids]
     unseen_pool = [w for w in stage_pool if w.id not in known_word_ids]

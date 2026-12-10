@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import uuid
 from datetime import date, datetime
 from pathlib import Path
@@ -13,7 +14,12 @@ from early_learning.artwork import remove_owned_drawing_file as remove_owned_dra
 from early_learning.curriculum.catalog import VOCAB_BY_ID
 from early_learning.english_engine.vocabulary import select_i_plus_one_words
 from early_learning.math_engine.generator import build_problem
-from early_learning.orchestrator.models import PrintableMathItem, PrintableWorksheetDTO
+from early_learning.orchestrator.models import (
+    PrintableAnswerItem,
+    PrintableMathItem,
+    PrintableSubject,
+    PrintableWorksheetDTO,
+)
 from pydantic import BaseModel
 from qinzi_hub.domain.models import EarnedSticker, LearningAttempt
 from qinzi_hub.gateway.image_studio import ImageRenderResult
@@ -172,17 +178,28 @@ def create_printable_worksheet(
     planner: PlannerAgent,
     user_id: str,
     child_id: str,
+    *,
+    seed: int | None = None,
+    subject: PrintableSubject = "both",
 ) -> PrintableWorksheetDTO:
     """Assemble structured A4 math & English exercises for offline paper practice."""
     child = repo.get_child(user_id, child_id)
     mastery = repo.list_mastery(user_id, child_id)
-    skills = planner.select_today_math_skills(child.math_stage, mastery, count=4)
+    math_count = 0 if subject == "english" else 6 if subject == "math" else 4
+    english_count = 0 if subject == "math" else 6 if subject == "english" else 4
+    skills = (
+        planner.select_today_math_skills(child.math_stage, mastery, count=math_count)
+        if math_count
+        else []
+    )
     math_items: list[PrintableMathItem] = []
-    day_seed = date.today().toordinal()
+    day_seed = date.today().toordinal() if seed is None else seed
+    child_seed = day_seed + int.from_bytes(hashlib.sha256(child_id.encode()).digest()[:4])
+    answers: list[PrintableAnswerItem] = []
     for idx, sid in enumerate(skills):
         # Pattern train isn't representable by simple count_a/count_b rows on paper; use subitize_5
         printable_sid = "subitize_5" if sid == "pattern_ab" else sid
-        prob = build_problem(printable_sid, difficulty=1, seed=day_seed + idx * 17)
+        prob = build_problem(printable_sid, difficulty=1, seed=child_seed + idx * 17)
         spec = prob.visual_spec
         if spec.kind == "number_line":
             cnt_a = max(1, spec.line_start)
@@ -196,6 +213,15 @@ def create_printable_worksheet(
         else:
             cnt_a = spec.primary_count or spec.part_a or spec.left_count or spec.left_total or 3
             cnt_b = spec.secondary_count or spec.right_count or spec.right_known or 0
+        answers.append(
+            PrintableAnswerItem(
+                index=idx + 1,
+                section="math",
+                label=prob.equation_display or prob.prompt_zh,
+                answer=prob.expected_answer,
+                hint_zh=prob.socratic_hints[0] if prob.socratic_hints else "数一数，再想一想",
+            )
+        )
         math_items.append(
             PrintableMathItem(
                 prompt_zh=prob.prompt_zh,
@@ -207,7 +233,23 @@ def create_printable_worksheet(
         )
 
     known = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
-    words = select_i_plus_one_words(known, stage=child.english_stage, count=4, seed=day_seed)
+    words = (
+        select_i_plus_one_words(
+            known, stage=child.english_stage, count=english_count, seed=child_seed
+        ).target_words
+        if english_count
+        else []
+    )
+    answers.extend(
+        PrintableAnswerItem(
+            index=idx + 1,
+            section="english",
+            label=w.word,
+            answer=VOCAB_BY_ID[w.id].parent_note_zh,
+            hint_zh=w.phonics_sound,
+        )
+        for idx, w in enumerate(words)
+    )
     return PrintableWorksheetDTO(
         child_name=child.display_name,
         age_years=child.age_years,
@@ -215,7 +257,10 @@ def create_printable_worksheet(
         math_stage=child.math_stage,
         english_stage=child.english_stage,
         math_items=math_items,
-        english_items=words.target_words,
+        english_items=words,
+        seed=day_seed,
+        subject=subject,
+        answer_key=answers,
         offline_game_tip_zh=(
             "💡 纸面亲子玩法：先让孩子用手指点着图案大声数数、涂上喜欢的颜色，"
             "英语卡片由爸妈念单词、孩子用彩笔连线，不考中文默写！"

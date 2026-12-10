@@ -104,7 +104,10 @@ def test_full_sister_explorer_and_brother_director_api_flows(tmp_path: Path) -> 
     assert dash["reports"]["sister"] is not None
     assert len(dash["reports"]["sister"]["dinner_table_prompts"]) >= 2
 
-    # Verify unrestricted play: high elapsed time never locks sessions or triggers 423
+    # Explicitly select unrestricted play before checking high elapsed time.
+    assert (
+        client.put("/api/parent/profile/sister", json={"daily_limit_seconds": 0}).status_code == 200
+    )
     hb = client.post(
         f"/api/sessions/{session['session_id']}/heartbeat",
         json={"child_id": "sister", "delta_seconds": 910},

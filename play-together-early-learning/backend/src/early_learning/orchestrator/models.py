@@ -78,6 +78,17 @@ class PrintableMathItem(BaseModel):
     count_b: int = 0
 
 
+PrintableSubject = Literal["both", "math", "english"]
+
+
+class PrintableAnswerItem(BaseModel):
+    index: int
+    section: Literal["math", "english"]
+    label: str
+    answer: str
+    hint_zh: str
+
+
 class PrintableWorksheetDTO(BaseModel):
     """Structured A4 worksheet data rendered cleanly with CSS @media print."""
 
@@ -86,6 +97,9 @@ class PrintableWorksheetDTO(BaseModel):
     generated_date: str
     math_stage: str
     english_stage: str
+    seed: int
+    subject: PrintableSubject
+    answer_key: list[PrintableAnswerItem]
     math_items: list[PrintableMathItem]
     english_items: list[VocabCardDTO]
     offline_game_tip_zh: str

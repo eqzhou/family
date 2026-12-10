@@ -158,9 +158,18 @@ def _synthesize_single(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate local MLX Qwen3-TTS Chinese cache MP3s")
-    parser.add_argument("--clips-json", type=Path, required=True, help="JSON list of {digest,text,style}")
-    parser.add_argument("--out-dir", type=Path, required=True, help="Output dir for hashed .mp3 files")
-    parser.add_argument("--anchor-wav", type=Path, required=True, help="Storyteller reference anchor WAV")
+    parser.add_argument(
+        "--clips-json", type=Path, required=True, help="JSON list of {digest,text,style}"
+    )
+    parser.add_argument(
+        "--out-dir",
+        type=Path,
+        default=Path(__file__).resolve().parents[1] / "data" / "tts_cache" / "_shared",
+        help="Output directory (default: data/tts_cache/_shared; explicit paths preserved)",
+    )
+    parser.add_argument(
+        "--anchor-wav", type=Path, required=True, help="Storyteller reference anchor WAV"
+    )
     parser.add_argument("--batch-size", type=int, default=6)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
@@ -217,7 +226,9 @@ def main() -> int:
         for idx, (clip, digest, out_mp3) in enumerate(batch):
             text = str(clip["text"])
             parts = by_idx.get(idx) or []
-            audio = _trim_silence(np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32), sr)
+            audio = _trim_silence(
+                np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32), sr
+            )
             dur = len(audio) / sr if audio.size else 0.0
             rms = float(np.sqrt(np.mean(audio**2))) if audio.size else 0.0
 
@@ -250,7 +261,9 @@ def main() -> int:
 
     manifest_path = args.out_dir / "_local_zh_manifest.json"
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Completed {done} Chinese clips (retries={retries}) in {time.time() - t0:.1f}s -> {args.out_dir}")
+    print(
+        f"Completed {done} Chinese clips (retries={retries}) in {time.time() - t0:.1f}s -> {args.out_dir}"
+    )
     return 0
 
 

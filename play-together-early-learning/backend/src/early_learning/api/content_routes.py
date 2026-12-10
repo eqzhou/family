@@ -4,23 +4,27 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
+from threading import Lock
 
 from early_learning.agents.storybook_studio import (
+    fill_storybook_images,
     generate_illustrated_storybook,
     repaint_storybook_page,
 )
 from early_learning.api.auth_deps import require_principal, verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
+from early_learning.api.schemas import FillMissingReq, RepaintReq
 from early_learning.artwork import (
     DrawingCreationError,
     remove_owned_drawing_file,
 )
 from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
 from early_learning.math_engine.generator import build_problem
+from early_learning.math_engine.models import MathProblem
 from early_learning.quota_gateway import QuotaGateway
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from qinzi_hub.domain.models import LearningAttempt
+from qinzi_hub.domain.models import IllustratedStorybook, LearningAttempt
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 
@@ -62,10 +66,11 @@ def build_content_router(
     drawings_dir: Path,
 ) -> APIRouter:
     """Create APIRouter for the Visual Word Bank and Illustrated Storybooks."""
+    fill_lock = Lock()
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
 
     @router.get("/api/vocab/{child_id}")
-    def get_child_vocab_wall(principal: PrincipalDep, child_id: str):
+    def get_child_vocab_wall(principal: PrincipalDep, child_id: str) -> dict[str, object]:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
@@ -93,7 +98,9 @@ def build_content_router(
         return {"words": items}
 
     @router.post("/api/vocab/{child_id}/practice")
-    def record_vocab_practice(principal: PrincipalDep, child_id: str, req: PracticeWordReq):
+    def record_vocab_practice(
+        principal: PrincipalDep, child_id: str, req: PracticeWordReq
+    ) -> dict[str, object]:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
@@ -108,7 +115,7 @@ def build_content_router(
         }
 
     @router.post("/api/storybooks/generate")
-    def create_storybook(principal: PrincipalDep, req: CreateStorybookReq):
+    def create_storybook(principal: PrincipalDep, req: CreateStorybookReq) -> IllustratedStorybook:
         try:
             child = repo.get_child(principal.user_id, req.child_id)
             gateway_for_user(principal.user_id).preflight_image()
@@ -133,7 +140,7 @@ def build_content_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @router.get("/api/storybooks/{child_id}")
-    def list_storybooks(principal: PrincipalDep, child_id: str):
+    def list_storybooks(principal: PrincipalDep, child_id: str) -> list[IllustratedStorybook]:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
@@ -141,14 +148,55 @@ def build_content_router(
         return book_store.list_books(principal.user_id, child_id)
 
     @router.get("/api/storybooks/{child_id}/{book_id}")
-    def get_storybook_detail(principal: PrincipalDep, child_id: str, book_id: str):
+    def get_storybook_detail(
+        principal: PrincipalDep, child_id: str, book_id: str
+    ) -> IllustratedStorybook:
         found = book_store.get_book(principal.user_id, child_id, book_id)
         if found is None:
             raise HTTPException(status_code=404, detail="未找到该绘本")
         return found
 
+    @router.post("/api/storybooks/{child_id}/{book_id}/fill-missing")
+    def fill_missing(
+        principal: PrincipalDep, child_id: str, book_id: str, req: FillMissingReq | None = None
+    ) -> IllustratedStorybook:
+        repo.get_child(principal.user_id, child_id)
+        gateway = gateway_for_user(principal.user_id)
+        with fill_lock:
+            book = book_store.get_book(principal.user_id, child_id, book_id)
+            if book is None:
+                raise HTTPException(404, detail="未找到该绘本")
+            if all(p.image_url for p in book.pages):
+                finished = book_store.finish_illustrating(principal.user_id, child_id, book_id)
+                if finished is None:
+                    raise HTTPException(404, detail="未找到该绘本")
+                return finished
+            if book.status == "illustrating":
+                return book
+            gateway.preflight_image()
+            marked = book_store.mark_illustrating(principal.user_id, child_id, book_id)
+        if marked is None:
+            raise HTTPException(404, detail="未找到该绘本")
+        try:
+            return fill_storybook_images(
+                user_id=principal.user_id,
+                book=marked,
+                book_store=book_store,
+                gateway=gateway,
+                drawings_dir=drawings_dir,
+                background_render=not (req and req.wait_for_images),
+            )
+        except DrawingCreationError as exc:
+            raise HTTPException(502, detail=str(exc)) from exc
+
     @router.post("/api/storybooks/{child_id}/{book_id}/pages/{page_number}/repaint")
-    def repaint_page(principal: PrincipalDep, child_id: str, book_id: str, page_number: int):
+    def repaint_page(
+        principal: PrincipalDep,
+        child_id: str,
+        book_id: str,
+        page_number: int,
+        req: RepaintReq | None = None,
+    ) -> IllustratedStorybook:
         try:
             return repaint_storybook_page(
                 user_id=principal.user_id,
@@ -158,6 +206,7 @@ def build_content_router(
                 book_id=book_id,
                 page_number=page_number,
                 drawings_dir=drawings_dir,
+                instruction=req.instruction if req else "",
             )
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -167,7 +216,7 @@ def build_content_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @router.delete("/api/storybooks/{child_id}/{book_id}")
-    def delete_storybook(principal: PrincipalDep, child_id: str, book_id: str):
+    def delete_storybook(principal: PrincipalDep, child_id: str, book_id: str) -> dict[str, object]:
         repo.get_child(principal.user_id, child_id)
         existing = book_store.delete_book(principal.user_id, child_id, book_id)
         if existing is None:
@@ -184,7 +233,7 @@ def build_content_router(
     @router.get("/api/math-labs/{child_id}/challenge")
     def get_math_lab_challenge(
         principal: PrincipalDep, child_id: str, lab: str = "flash", difficulty: int = 1
-    ):
+    ) -> MathProblem:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
@@ -195,7 +244,9 @@ def build_content_router(
         return build_problem(skill_id=skill_id, difficulty=max(1, min(2, difficulty)))
 
     @router.post("/api/math-labs/{child_id}/record")
-    def record_math_lab_practice(principal: PrincipalDep, child_id: str, req: RecordMathLabReq):
+    def record_math_lab_practice(
+        principal: PrincipalDep, child_id: str, req: RecordMathLabReq
+    ) -> dict[str, object]:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
