@@ -1,0 +1,71 @@
+Phase 2B final audit
+Files: 63
+Maximum lines: 334 (play-together-early-learning/web/src/services/authController.ts)
+Allowed write scope: PASS
+No Python/scripts changes: PASS
+Forbidden type escapes: 0
+git diff --check: PASS
+
+321  play-together-early-learning/web/src/App.tsx
+ 42  play-together-early-learning/web/src/services/adminApi.ts
+323  play-together-early-learning/web/src/services/apiClient.ts
+123  play-together-early-learning/web/src/services/authApi.ts
+103  play-together-early-learning/web/src/services/authContext.tsx
+334  play-together-early-learning/web/src/services/authController.ts
+ 38  play-together-early-learning/web/src/services/childHeartbeatRunner.ts
+ 15  play-together-early-learning/web/src/services/downloadImage.ts
+ 32  play-together-early-learning/web/src/services/growthApi.ts
+ 75  play-together-early-learning/web/src/services/historyTrend.ts
+137  play-together-early-learning/web/src/services/httpCore.ts
+ 23  play-together-early-learning/web/src/services/inviteLink.ts
+  3  play-together-early-learning/web/src/services/printableState.ts
+ 72  play-together-early-learning/web/src/services/storybookUi.ts
+ 41  play-together-early-learning/web/src/services/useAppNavigation.ts
+ 53  play-together-early-learning/web/src/services/useChildHeartbeat.ts
+ 55  play-together-early-learning/web/src/services/useStorybookNarration.ts
+ 90  play-together-early-learning/web/src/services/useStorybookShelf.ts
+ 57  play-together-early-learning/web/src/services/viewHistory.ts
+203  play-together-early-learning/web/src/speech/speechBridge.ts
+269  play-together-early-learning/web/src/speech/speechPlayback.ts
+ 13  play-together-early-learning/web/src/styles/print.css
+166  play-together-early-learning/web/src/types/api.ts
+197  play-together-early-learning/web/src/types/auth.ts
+269  play-together-early-learning/web/src/types/learning.ts
+219  play-together-early-learning/web/src/views/AuthGateView.tsx
+155  play-together-early-learning/web/src/views/ParentConsoleView.tsx
+147  play-together-early-learning/web/src/views/PrintableWorksheet.tsx
+253  play-together-early-learning/web/src/views/StorybookStudioView.tsx
+264  play-together-early-learning/web/src/views/VocabWallView.tsx
+ 19  play-together-early-learning/web/src/visualizers/AccountMessage.tsx
+161  play-together-early-learning/web/src/visualizers/AccountProfileCard.tsx
+ 22  play-together-early-learning/web/src/visualizers/AccountSecurityPanel.tsx
+144  play-together-early-learning/web/src/visualizers/AddChildCard.tsx
+110  play-together-early-learning/web/src/visualizers/AdminUserGovernancePanel.tsx
+158  play-together-early-learning/web/src/visualizers/ChildGrowthTrendPanel.tsx
+140  play-together-early-learning/web/src/visualizers/ChildProfileEditor.tsx
+110  play-together-early-learning/web/src/visualizers/DrawingGalleryGrid.tsx
+291  play-together-early-learning/web/src/visualizers/InviteManagerPanel.tsx
+ 54  play-together-early-learning/web/src/visualizers/LearningTimeGuard.tsx
+277  play-together-early-learning/web/src/visualizers/ParentChildCard.tsx
+ 19  play-together-early-learning/web/src/visualizers/PrintableAnswerPage.tsx
+199  play-together-early-learning/web/src/visualizers/SessionDevicesPanel.tsx
+ 22  play-together-early-learning/web/src/visualizers/StorybookPrintPreview.tsx
+ 28  play-together-early-learning/web/src/visualizers/StorybookReaderControls.tsx
+292  play-together-early-learning/web/src/visualizers/StorybookReaderPanel.tsx
+ 39  play-together-early-learning/web/src/visualizers/admin/AdminPasswordResetDialog.tsx
+132  play-together-early-learning/web/src/visualizers/admin/AdminQuotaOverrideEditor.tsx
+223  play-together-early-learning/web/src/visualizers/admin/AdminUserRow.tsx
+ 27  play-together-early-learning/web/tests/accountProfile.test.mjs
+ 86  play-together-early-learning/web/tests/childHeartbeat.test.mjs
+ 35  play-together-early-learning/web/tests/historyTrend.test.mjs
+ 33  play-together-early-learning/web/tests/inviteLink.test.mjs
+133  play-together-early-learning/web/tests/sprint1Api.test.mjs
+ 39  play-together-early-learning/web/tests/storybookUi.test.mjs
+ 40  play-together-early-learning/web/tests/viewHistory.test.mjs
+ 51  play-together-early-learning/web/validation/sprint1-phase2b/REPORT.md
+ 71  play-together-early-learning/web/validation/sprint1-phase2b/audit.txt
+ 46  play-together-early-learning/web/validation/sprint1-phase2b/build.txt
+ 11  play-together-early-learning/web/validation/sprint1-phase2b/install.txt
+266  play-together-early-learning/web/validation/sprint1-phase2b/test.txt
+  3  play-together-early-learning/web/validation/sprint1-phase2b/typecheck.txt
+ 45  qinzi-hub-internal-platform/README.md

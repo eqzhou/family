@@ -1,0 +1,3 @@
+
+> family-early-learning-web@0.1.0 typecheck /Users/eqzhou/orca/workspaces/family/sprint1-phase2b-web/play-together-early-learning/web
+> tsc --noEmit

@@ -39,6 +39,7 @@ export interface AuthState {
 }
 
 export interface AuthController {
+  updateUser: (user: PublicUser) => void;
   getState: () => AuthState;
   getEpoch: () => number;
   subscribe: (listener: () => void) => () => void;
@@ -319,6 +320,9 @@ export function createAuthController(deps: AuthControllerDeps): AuthController {
     notifyRateLimit: (message: string) => updateState({ rateLimitMessage: message }),
     handleAuthRequired,
     refreshAuth,
+    updateUser: (user) => {
+      if (state.user?.id === user.id) updateState({ user, authStatus: state.authStatus ? { ...state.authStatus, user } : null });
+    },
     login: (username, password) =>
       authenticate(
         () => deps.api.loginAccount({ username, password }),

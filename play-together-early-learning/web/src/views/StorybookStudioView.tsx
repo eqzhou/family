@@ -8,7 +8,7 @@ import {
   type StorybookCreateDraft,
 } from "../services/storybookDraft";
 import { useStorybookShelf } from "../services/useStorybookShelf";
-import { speakText, stopSpeaking } from "../speech/speechBridge";
+import { useStorybookNarration } from "../services/useStorybookNarration";
 import type { ChildProfile } from "../types/api";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { StorybookCreatorPanel } from "../visualizers/StorybookCreatorPanel";
@@ -33,19 +33,16 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     if (activeBook) setCursor({ id: activeBook.id, page });
   };
   const [showChinese, setShowChinese] = useState<boolean>(true);
+  const narration = useStorybookNarration(activeBook, pageIdx, setPageIdx);
+  const { autoPlaying, stop: stopAutoPlay } = narration;
+  const [filling, setFilling] = useState(false);
   const [creating, setCreating] = useState<boolean>(false);
   const [repaintingTarget, setRepaintingTarget] = useState<{
     bookId: string;
     pageNumber: number;
   } | null>(null);
-  const [autoPlaying, setAutoPlaying] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
-  const autoPlayRunRef = useRef<number>(0);
-  const showChineseRef = useRef<boolean>(true);
   const mountedRef = useRef<boolean>(true);
-  const activeBookIdRef = useRef<string | null>(null);
-  showChineseRef.current = showChinese;
-  activeBookIdRef.current = activeBook?.id ?? null;
 
   useEffect(() => {
     if (activeBook && cursor?.id !== activeBook.id) {
@@ -53,18 +50,10 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     }
   }, [activeBook, cursor?.id]);
 
-  const stopAutoPlay = () => {
-    autoPlayRunRef.current += 1;
-    setAutoPlaying(false);
-    stopSpeaking();
-  };
-
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      autoPlayRunRef.current += 1;
-      stopSpeaking();
     };
   }, []);
 
@@ -84,9 +73,6 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
       setCursor({ id: created.id, page: 0 });
       setTab("read");
       window.scrollTo({ top: 0, behavior: "smooth" });
-      if (created.pages[0]) {
-        void speakText(created.pages[0].english_text, "en-US", { style: "story_en" });
-      }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
       setErrorMsg(err instanceof Error ? err.message : "短篇绘本编剧请求超时，请再试一次");
@@ -97,8 +83,8 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     }
   };
 
-  const handleRepaintCurrent = async () => {
-    if (!activeBook || repaintingTarget) return;
+  const handleRepaintCurrent = async (instruction?: string) => {
+    if (!activeBook || repaintingTarget || filling) return;
     const currentPage = activeBook.pages[pageIdx] ?? activeBook.pages[0];
     if (!currentPage) return;
     const targetBookId = activeBook.id;
@@ -106,7 +92,7 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     setRepaintingTarget({ bookId: targetBookId, pageNumber: targetPageNo });
     setErrorMsg("");
     try {
-      const updated = await apiClient.repaintStorybookPage(child.id, targetBookId, targetPageNo);
+      const updated = await apiClient.repaintStorybookPage(child.id, targetBookId, targetPageNo, instruction);
       if (!mountedRef.current) return;
       updateBook(updated);
     } catch (err: unknown) {
@@ -119,33 +105,16 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
     }
   };
 
-  const handleAutoPlayBook = async () => {
-    if (!activeBook) return;
-    if (autoPlaying) {
-      stopAutoPlay();
-      return;
-    }
-    stopSpeaking();
-    const myRun = autoPlayRunRef.current + 1;
-    autoPlayRunRef.current = myRun;
-    setAutoPlaying(true);
-    for (let i = pageIdx; i < activeBook.pages.length; i += 1) {
-      if (autoPlayRunRef.current !== myRun || activeBookIdRef.current !== activeBook.id) break;
-      setPageIdx(i);
-      const pg = activeBook.pages[i];
-      if (pg) {
-        const enDone = await speakText(pg.english_text, "en-US", { style: "story_en" });
-        if (!enDone || autoPlayRunRef.current !== myRun) break;
-        if (showChineseRef.current) {
-          const zhDone = await speakText(pg.chinese_caption, "zh-CN", { style: "story_zh" });
-          if (!zhDone || autoPlayRunRef.current !== myRun) break;
-        }
-      }
-      await new Promise((r) => setTimeout(r, 650));
-    }
-    if (autoPlayRunRef.current === myRun && mountedRef.current) {
-      setAutoPlaying(false);
-    }
+  const handleFillMissing = async () => {
+    if (!activeBook || filling || repaintingTarget) return;
+    setFilling(true);
+    setErrorMsg("");
+    try {
+      const updated = await apiClient.fillMissingStorybookPages(child.id, activeBook.id);
+      if (mountedRef.current) updateBook(updated);
+    } catch (error: unknown) {
+      if (mountedRef.current) setErrorMsg(error instanceof Error ? error.message : "补画缺页失败，请稍后重试");
+    } finally { if (mountedRef.current) setFilling(false); }
   };
 
   const handleDeleteBook = async (bookId: string) => {
@@ -239,28 +208,27 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
               pageIdx={pageIdx}
               showChinese={showChinese}
               autoPlaying={autoPlaying}
-              repaintBusy={Boolean(repaintingTarget)}
+              speechMode={narration.mode}
+              speechSpeed={narration.speed}
+              onSpeechMode={narration.changeMode}
+              onSpeechSpeed={narration.changeSpeed}
+              onReadCurrent={narration.readCurrent}
+              fillBusy={filling}
+              onFillMissing={() => void handleFillMissing()}
+              repaintBusy={Boolean(repaintingTarget) || filling}
               repaintingPage={
                 repaintingTarget?.bookId === activeBook.id &&
                 repaintingTarget.pageNumber ===
                   (activeBook.pages[pageIdx]?.page_number ?? activeBook.pages[0]?.page_number)
               }
-              onChangePage={(idx) => {
-                if (autoPlaying) stopAutoPlay();
-                setPageIdx(idx);
-              }}
-              onManualSpeak={() => {
-                if (autoPlaying) {
-                  autoPlayRunRef.current += 1;
-                  setAutoPlaying(false);
-                }
-              }}
+              onChangePage={narration.turnPage}
+              onManualSpeak={stopAutoPlay}
               onToggleChinese={() => {
                 stopAutoPlay();
                 setShowChinese((v) => !v);
               }}
-              onToggleAutoPlay={() => void handleAutoPlayBook()}
-              onRepaintCurrentPage={() => void handleRepaintCurrent()}
+              onToggleAutoPlay={narration.toggle}
+              onRepaintCurrentPage={(instruction) => void handleRepaintCurrent(instruction)}
             />
           )}
 

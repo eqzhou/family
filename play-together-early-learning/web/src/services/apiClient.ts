@@ -7,6 +7,7 @@ import type {
   MathProblem,
   MissionSession,
   ParentDashboardDTO,
+  PrintableSubject,
   PrintableWorksheetDTO,
   RoleplayScenario,
   RoleplayTurnResponse,
@@ -16,8 +17,10 @@ import type {
   UpdateChildReq,
   VocabWallItem,
 } from "../types/api";
-import { authApi } from "./authApi";
-import { requestJson } from "./httpCore";
+import { adminApi } from "./adminApi.ts";
+import { authApi } from "./authApi.ts";
+import { growthApi } from "./growthApi.ts";
+import { requestJson } from "./httpCore.ts";
 
 export {
   AuthRequiredError,
@@ -27,10 +30,13 @@ export {
   notifyRateLimit,
   setAuthRequiredHandler,
   setRateLimitHandler,
-} from "./httpCore";
+  setLockedGateHandler,
+} from "./httpCore.ts";
 
 export const apiClient = {
   ...authApi,
+  ...adminApi,
+  ...growthApi,
 
   getBootstrap(): Promise<BootstrapDTO> {
     return requestJson<BootstrapDTO>("/api/bootstrap");
@@ -154,10 +160,28 @@ export const apiClient = {
     childId: string,
     bookId: string,
     pageNumber: number,
+    instruction?: string,
   ): Promise<IllustratedStorybook> {
     return requestJson<IllustratedStorybook>(
       `/api/storybooks/${encodeURIComponent(childId)}/${encodeURIComponent(bookId)}/pages/${pageNumber}/repaint`,
-      { method: "POST" },
+      {
+        method: "POST",
+        body: JSON.stringify({ instruction: instruction?.trim() ?? "" }),
+      },
+    );
+  },
+
+  fillMissingStorybookPages(
+    childId: string,
+    bookId: string,
+    waitForImages = false,
+  ): Promise<IllustratedStorybook> {
+    return requestJson<IllustratedStorybook>(
+      `/api/storybooks/${encodeURIComponent(childId)}/${encodeURIComponent(bookId)}/fill-missing`,
+      {
+        method: "POST",
+        body: JSON.stringify({ wait_for_images: waitForImages }),
+      },
     );
   },
 
@@ -204,8 +228,17 @@ export const apiClient = {
     });
   },
 
-  getPrintableWorksheet(childId: string): Promise<PrintableWorksheetDTO> {
-    return requestJson<PrintableWorksheetDTO>(`/api/printable/${encodeURIComponent(childId)}`);
+  getPrintableWorksheet(
+    childId: string,
+    options?: { seed?: number; subject?: PrintableSubject },
+  ): Promise<PrintableWorksheetDTO> {
+    const params = new URLSearchParams();
+    if (typeof options?.seed === "number") params.set("seed", String(options.seed));
+    if (options?.subject) params.set("subject", options.subject);
+    const query = params.toString();
+    return requestJson<PrintableWorksheetDTO>(
+      `/api/printable/${encodeURIComponent(childId)}${query ? `?${query}` : ""}`,
+    );
   },
 
   getMathLabChallenge(

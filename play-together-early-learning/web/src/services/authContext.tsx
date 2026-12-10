@@ -17,6 +17,7 @@ import { setCurrentUserId } from "./userScope.ts";
 import type { AuthStatusDTO, PublicUser, RegisterReq, UserDailyQuota } from "../types/api";
 
 export interface AuthContextValue {
+  updateUser: (user: PublicUser) => void;
   user: PublicUser | null;
   quota: UserDailyQuota | null;
   authStatus: AuthStatusDTO | null;
@@ -82,6 +83,7 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
       clearRateLimitMessage: controller.clearRateLimitMessage,
       clearLogoutError: controller.clearLogoutError,
       refreshAuth: controller.refreshAuth,
+      updateUser: controller.updateUser,
       login: controller.login,
       register: controller.register,
       logout: controller.logout,

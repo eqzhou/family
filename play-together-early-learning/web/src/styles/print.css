@@ -1,0 +1,13 @@
+@page { size: A4; margin: 12mm; }
+@media print {
+  .no-print { display: none !important; }
+  body { background: white !important; color: black; }
+  body:has(.storybook-print-preview) #root { display: none !important; }
+  .storybook-print-preview { position: static !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  .storybook-print-page { break-after: page; margin: 0; padding: 0; border: 0; border-radius: 0; }
+  .storybook-print-page:last-child { break-after: auto; }
+  .storybook-print-page img { max-width: 145mm; max-height: 145mm; }
+  .worksheet-document { border: 0 !important; padding: 0 !important; }
+  .worksheet-question { break-inside: avoid; }
+  .worksheet-answers { break-before: page; }
+}

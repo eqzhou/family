@@ -2,16 +2,16 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
-  Languages,
   Loader2,
-  Play,
   RefreshCw,
-  Square,
   Volume2,
 } from "lucide-react";
-import { type ReactElement, type TouchEvent, useRef } from "react";
+import { type ReactElement, type TouchEvent, useEffect, useRef, useState } from "react";
 import { speakText } from "../speech/speechBridge";
 import type { IllustratedStorybook } from "../types/api";
+import { describePartialReason, sanitizeRepaintInstruction, speechSpeedValue, type StorybookSpeechMode, type StorybookSpeechSpeed } from "../services/storybookUi";
+import { StorybookReaderControls } from "./StorybookReaderControls";
+import { StorybookPrintPreview } from "./StorybookPrintPreview";
 
 interface Props {
   book: IllustratedStorybook;
@@ -24,7 +24,14 @@ interface Props {
   onManualSpeak?: () => void;
   onToggleChinese: () => void;
   onToggleAutoPlay: () => void;
-  onRepaintCurrentPage: () => void;
+  onRepaintCurrentPage: (instruction?: string) => void;
+  speechMode: StorybookSpeechMode;
+  speechSpeed: StorybookSpeechSpeed;
+  onSpeechMode: (mode: StorybookSpeechMode) => void;
+  onSpeechSpeed: (speed: StorybookSpeechSpeed) => void;
+  onReadCurrent: () => void;
+  fillBusy: boolean;
+  onFillMissing: () => void;
 }
 
 export function StorybookReaderPanel({
@@ -39,8 +46,12 @@ export function StorybookReaderPanel({
   onToggleChinese,
   onToggleAutoPlay,
   onRepaintCurrentPage,
+  speechMode, speechSpeed, onSpeechMode, onSpeechSpeed, onReadCurrent, fillBusy, onFillMissing,
 }: Props): ReactElement {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const [instruction, setInstruction] = useState("");
+  const [printOpen, setPrintOpen] = useState(false);
+  useEffect(() => { setInstruction(""); }, [book.id, pageIdx]);
   const currentPage = book.pages[pageIdx] ?? book.pages[0];
   if (!currentPage) return <div />;
 
@@ -53,8 +64,6 @@ export function StorybookReaderPanel({
     const clamped = Math.max(0, Math.min(book.pages.length - 1, targetIdx));
     if (clamped === pageIdx) return;
     onChangePage(clamped);
-    const p = book.pages[clamped];
-    if (p) void speakText(p.english_text, "en-US", { style: "story_en" });
   };
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
@@ -91,27 +100,12 @@ export function StorybookReaderPanel({
             </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleChinese}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/30 bg-[#FAF6EE] px-3.5 py-1.5 text-xs font-extrabold"
-          >
-            <Languages className="h-4 w-4 text-[#2F72B0]" />
-            {showChinese ? "双语伴读中" : "纯英文沉浸"}
-          </button>
-          <button
-            type="button"
-            onClick={onToggleAutoPlay}
-            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-4 py-1.5 text-xs font-extrabold text-white ${
-              autoPlaying ? "bg-[#D96B43]" : "bg-[#388660]"
-            }`}
-          >
-            {autoPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-            {autoPlaying ? "停止连播" : pageIdx === 0 ? "整本自动讲故事" : "从本页继续讲"}
-          </button>
-        </div>
+        <StorybookReaderControls mode={speechMode} speed={speechSpeed} showChinese={showChinese}
+          autoPlaying={autoPlaying} onMode={onSpeechMode} onSpeed={onSpeechSpeed}
+          onToggleChinese={onToggleChinese} onToggleAutoPlay={onToggleAutoPlay}
+          onPrint={() => { onManualSpeak?.(); setPrintOpen(true); }} />
       </div>
+      {printOpen && <StorybookPrintPreview book={book} onClose={() => setPrintOpen(false)} />}
 
       {isPainting && (
         <div className="flex items-center justify-between gap-3 rounded-2xl bg-[#FEF6E0] px-4 py-2.5 text-xs font-extrabold text-[#2B241E]">
@@ -122,16 +116,20 @@ export function StorybookReaderPanel({
         </div>
       )}
 
-      {!isPainting && firstMissing >= 0 && (
+      {!isPainting && (book.status === "partial" || firstMissing >= 0) && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FEF6E0] px-4 py-2.5 text-sm font-bold text-[#2B241E]">
-          <span>还有 {book.pages.length - paintedCount} 页待补画，故事可以照常阅读。</span>
-          {pageIdx !== firstMissing && (
+          <span>{describePartialReason(book) || "部分页面尚未画完"}。还有 {book.pages.length - paintedCount} 页待补画，故事可以照常阅读。</span>
+          <button type="button" disabled={fillBusy || repaintBusy} onClick={onFillMissing} className="rounded-xl border bg-white px-3 py-2 disabled:opacity-50">{fillBusy ? "正在启动补画…" : "一键补画全部缺页"}</button>
+          {firstMissing >= 0 && pageIdx !== firstMissing && (
             <button type="button" onClick={() => goToPage(firstMissing)} className="underline">
               去第 {book.pages[firstMissing].page_number} 页补画
             </button>
           )}
         </div>
       )}
+      {!isPainting && <label className="flex flex-col gap-1 text-xs font-bold text-[#68594B]">本页重绘微调指令（可选，最多 300 字）
+        <input aria-label="本页重绘微调指令" maxLength={300} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="例如：把小恐龙涂成天蓝色" className="rounded-xl border bg-white p-2 text-sm" />
+      </label>}
 
       <div
         key={`spread-${book.id}-${currentPage.page_number}`}
@@ -151,7 +149,7 @@ export function StorybookReaderPanel({
                 <button
                   type="button"
                   disabled={repaintBusy}
-                  onClick={onRepaintCurrentPage}
+                  onClick={() => onRepaintCurrentPage(sanitizeRepaintInstruction(instruction))}
                   className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-[#2B241E] shadow-xs backdrop-blur-xs transition hover:bg-[#F6D58E] disabled:opacity-60"
                 >
                   <RefreshCw className={`h-3 w-3 ${repaintingPage ? "animate-spin" : ""}`} />
@@ -172,7 +170,7 @@ export function StorybookReaderPanel({
                 <button
                   type="button"
                   disabled={repaintBusy}
-                  onClick={onRepaintCurrentPage}
+                  onClick={() => onRepaintCurrentPage(sanitizeRepaintInstruction(instruction))}
                   className="disabled:opacity-60 inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-xs font-extrabold"
                 >
                   <RefreshCw className="h-4 w-4" /> {otherRepaint ? "正在绘制其他页" : "补画本页水彩插画"}
@@ -201,7 +199,7 @@ export function StorybookReaderPanel({
                   type="button"
                   onClick={() => {
                     onManualSpeak?.();
-                    void speakText(spokenWord || tok, "en-US");
+                    void speakText(spokenWord || tok, "en-US", { speed: speechSpeedValue(speechSpeed) });
                   }}
                   className={`rounded-xl px-2 py-0.5 transition hover:bg-[#F6D58E] ${
                     highlighted ? "bg-[#F6D58E]/75 underline decoration-2" : ""
@@ -224,19 +222,18 @@ export function StorybookReaderPanel({
               <button
                 type="button"
                 onClick={() => {
-                  onManualSpeak?.();
-                  void speakText(currentPage.english_text, "en-US", { style: "story_en" });
+                  onReadCurrent();
                 }}
                 className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-sm font-extrabold"
               >
-                <Volume2 className="h-4 w-4" /> 朗读英文
+                <Volume2 className="h-4 w-4" /> 朗读本页
               </button>
               {showChinese && (
                 <button
                   type="button"
                   onClick={() => {
                     onManualSpeak?.();
-                    void speakText(currentPage.chinese_caption, "zh-CN", { style: "story_zh" });
+                    void speakText(currentPage.chinese_caption, "zh-CN", { style: "story_zh", speed: speechSpeedValue(speechSpeed) });
                   }}
                   className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E]/30 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#FFF9EB]"
                 >
