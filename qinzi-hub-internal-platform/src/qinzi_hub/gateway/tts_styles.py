@@ -28,9 +28,15 @@ TTS_STYLE_INSTRUCTIONS: dict[str, str] = {
         "Keep a gentle smile in your voice, use clear natural pronunciation, expressive melodic "
         "intonation, and natural unhurried phrasing—never flat, stiff, or robotic."
     ),
+    "story_en": (
+        "Read like a beloved, warm-hearted children's picture-book narrator performing a classic "
+        "audiobook for a 5-year-old child. Use rich expressive warmth, gentle dramatic phrasing, "
+        "soft smile, unhurried vivid pacing, and sparkling wonder—completely natural and alive, "
+        "never flat, monotone, or robotic."
+    ),
     "story_zh": (
-        "用温暖亲切、像专业儿童有声绘本主播一样的自然口吻朗读中文，语调生动有画面感、"
-        "轻重缓急自然、带着温柔的微笑，绝不生硬念稿或机械断句。"
+        "用温暖亲切、像专业少儿有声绘本主播一样极其自然的口吻讲述中文，声音清澈甜暖、带着温柔的微笑，"
+        "语调有画面感和起伏、轻重缓急如面对面哄孩子讲故事般松弛生动，绝不生硬念稿、绝无播音腔或机械断句。"
     ),
     "theater_warm": (
         "Act as a lovable, warm-hearted animated storybook friend performing on a cozy puppet stage "
@@ -51,8 +57,9 @@ TTS_STYLE_INSTRUCTIONS: dict[str, str] = {
         "puppet play. Sound lively, natural, warm, and clear."
     ),
     "phonics_clear": (
-        "Speak as a warm early-reading phonics teacher for a 6-year-old. Pronounce each phoneme and "
-        "word clearly with friendly enthusiasm, natural smile, and crisp articulation."
+        "Speak as a warm, joyful early-reading phonics teacher for a 6-year-old. Articulate each "
+        "isolated phoneme sound and rhyming word crisply, brightly, and cleanly with a smiling, "
+        "encouraging tone—never robotic or rushed."
     ),
 }
 

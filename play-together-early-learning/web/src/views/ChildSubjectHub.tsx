@@ -106,6 +106,7 @@ export function ChildSubjectHub({
             void speakText(
               `${child.display_name}你好呀！点下面你喜欢的彩色卡片，就可以开始玩啦！`,
               "zh-CN",
+              { style: "story_zh" },
             )
           }
           className="tactile-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[#2B241E] bg-[#F6D58E] text-[#2B241E]"
@@ -129,7 +130,7 @@ export function ChildSubjectHub({
                 onClick={(e) => {
                   e.stopPropagation();
                   playTapPop();
-                  void speakText(st.voiceLabel, "zh-CN");
+                  void speakText(st.voiceLabel, "zh-CN", { style: "story_zh" });
                 }}
                 className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#2B241E]/18 bg-white/90 text-[#2B241E] shadow-2xs transition hover:scale-110 hover:bg-[#F6D58E]"
               >
@@ -192,7 +193,7 @@ export function ChildSubjectHub({
                       onClick={(e) => {
                         e.stopPropagation();
                         playTapPop();
-                        void speakText(st.voiceLabel, "zh-CN");
+                        void speakText(st.voiceLabel, "zh-CN", { style: "story_zh" });
                       }}
                       className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#2B241E]/15 bg-white/90 text-[#68594B] transition hover:bg-[#F6D58E] hover:text-[#2B241E]"
                     >

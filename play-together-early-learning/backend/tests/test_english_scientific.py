@@ -183,10 +183,11 @@ class _ChineseLeakTheaterGateway(DeterministicMockAdapter):
 def test_theater_strips_chinese_from_english_lines_and_prewarm_clips(tmp_path: Path) -> None:
     from early_learning.english_engine.roleplay_theater import evaluate_roleplay_turn
     from early_learning.english_engine.tts_prewarm import (
+        collect_fixed_chinese_clips,
         collect_fixed_speech_clips,
         prewarm_fixed_speech_cache,
     )
-    from qinzi_hub.gateway.tts_cache import CachedTTSService
+    from qinzi_hub.gateway.tts_cache import CachedTTSService, tts_cache_key
     from qinzi_hub.gateway.tts_styles import resolve_tts_instructions
 
     gw = _ChineseLeakTheaterGateway()
@@ -204,11 +205,16 @@ def test_theater_strips_chinese_from_english_lines_and_prewarm_clips(tmp_path: P
 
     assert "marin" in ALLOWED_TTS_VOICES and "cedar" in ALLOWED_TTS_VOICES
     assert "Pixar" in resolve_tts_instructions("Hello!", "theater_warm")
+    assert "audiobook" in resolve_tts_instructions("Once upon a time.", "story_en")
     assert "绘本" in resolve_tts_instructions("你好小朋友", "auto")
+    assert len(tts_cache_key("Hello world", voice="marin", style="story_en")) == 28
 
     clips = collect_fixed_speech_clips()
-    assert len(clips) >= 200
+    zh_clips = collect_fixed_chinese_clips(extra_chinese_stories=["很久很久以前，女娲炼五色石补天。"])
+    assert len(clips) >= 500
+    assert len(zh_clips) >= 200
     assert all(c.voice in ALLOWED_TTS_VOICES for c in clips)
+    assert all(c.style == "story_zh" for c in zh_clips)
 
     class _FakeAudioGw(DeterministicMockAdapter):
         def speak(self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto") -> bytes | None:

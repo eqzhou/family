@@ -10,8 +10,22 @@ from pathlib import Path
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 
 
+def tts_cache_key(
+    text: str,
+    *,
+    voice: str = "marin",
+    speed: float = 1.0,
+    style: str = "auto",
+) -> str:
+    """Return the deterministic v2 28-char SHA-256 disk cache stem for a TTS clip."""
+    normalized = " ".join(text.strip().split())
+    clean_style = style.strip().lower() or "auto"
+    key_raw = f"v2|{voice}|{clean_style}|{speed:.2f}|{normalized}"
+    return hashlib.sha256(key_raw.encode()).hexdigest()[:28]
+
+
 class CachedTTSService:
-    """Caches synthesized MP3 clips on disk keyed by (text, voice, speed)."""
+    """Caches synthesized MP3 clips on disk keyed by (text, voice, style, speed)."""
 
     def __init__(self, gateway: LLMGateway, cache_dir: Path) -> None:
         self._gateway = gateway
@@ -31,8 +45,7 @@ class CachedTTSService:
             return None
 
         clean_style = style.strip().lower() or "auto"
-        key_raw = f"v2|{voice}|{clean_style}|{speed:.2f}|{normalized}"
-        digest = hashlib.sha256(key_raw.encode()).hexdigest()[:28]
+        digest = tts_cache_key(normalized, voice=voice, speed=speed, style=clean_style)
         cache_file = self._cache_dir / f"{digest}.mp3"
 
         if cache_file.is_file():

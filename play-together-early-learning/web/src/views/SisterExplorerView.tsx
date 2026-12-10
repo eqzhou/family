@@ -36,6 +36,12 @@ const TRACK_LABELS: Record<"math" | "english", string> = {
   english: "英语听说拼读专训",
 };
 
+function englishStepStyle(kind: string): string {
+  if (kind === "cvc_blend") return "phonics_clear";
+  if (kind === "micro_story") return "story_en";
+  return "auto";
+}
+
 export function SisterExplorerView({
   child,
   track,
@@ -119,7 +125,9 @@ export function SisterExplorerView({
       void speakText(currentStep.buggy_robot.intro_voice_zh, "zh-CN");
     } else if (currentStep.kind === "english" && currentStep.english_activity) {
       setCoachMsg(currentStep.english_activity.coach_intro_zh);
-      void speakText(currentStep.english_activity.spoken_english, "en-US");
+      void speakText(currentStep.english_activity.spoken_english, "en-US", {
+        style: englishStepStyle(currentStep.english_activity.kind),
+      });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeStepKey]);
@@ -283,7 +291,9 @@ export function SisterExplorerView({
           aria-label="再听一遍题目"
           onClick={() => {
             if (currentStep?.kind === "english" && currentStep.english_activity) {
-              void speakText(currentStep.english_activity.spoken_english, "en-US");
+              void speakText(currentStep.english_activity.spoken_english, "en-US", {
+                style: englishStepStyle(currentStep.english_activity.kind),
+              });
             } else {
               void speakText(coachMsg, "zh-CN");
             }

@@ -202,7 +202,7 @@ export async function fetchTtsBlob(
   const speed = typeof voiceOpts?.speed === "number"
     ? Math.max(0.65, Math.min(1.25, voiceOpts.speed))
     : 1.0;
-  const style = voiceOpts?.style?.trim() || "auto";
+  const style = voiceOpts?.style?.trim() || (lang === "zh-CN" ? "story_zh" : "auto");
   const cacheKey = `v2|${lang}|${voice}|${style}|${speed.toFixed(2)}|${text}`;
   const cached = audioBlobCache.get(cacheKey);
   if (cached) {

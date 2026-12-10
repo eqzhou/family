@@ -71,7 +71,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
     if (first) {
       const famTitle = nextFam.label ?? `-${nextFam.rime} 词族`;
       setFeedback(`切换到 ${famTitle}！试试拼出 ${first.word} 吧！`);
-      void speakText(`${first.word}!`, "en-US");
+      void speakText(`${first.word}!`, "en-US", { style: "phonics_clear" });
     }
   };
 
@@ -82,7 +82,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
     setBlendedOnce(false);
     const next = family.members[idx];
     if (next) {
-      void speakText(`${next.word}!`, "en-US");
+      void speakText(`${next.word}!`, "en-US", { style: "phonics_clear" });
     }
   };
 
@@ -101,9 +101,9 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
       });
     }
     await speakSequence([
-      { text: onsetPhonemeCue, lang: "en-US" },
-      { text: rimeTts, lang: "en-US" },
-      { text: member.word, lang: "en-US" },
+      { text: onsetPhonemeCue, lang: "en-US", style: "phonics_clear" },
+      { text: rimeTts, lang: "en-US", style: "phonics_clear" },
+      { text: member.word, lang: "en-US", style: "phonics_clear" },
     ]);
   };
 
@@ -134,7 +134,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
           ? `听见你自信开口读 “${heard}” 啦！Super reader! 🌟`
           : `勇敢张嘴就是最棒的！再来听一遍 “${expectedWord}” 吧！`,
       );
-      void speakText(`Awesome! ${expectedWord}!`, "en-US");
+      void speakText(`Awesome! ${expectedWord}!`, "en-US", { style: "phonics_clear" });
     } finally {
       if (recordAbortRef.current === controller) {
         recordAbortRef.current = null;
@@ -201,7 +201,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
               type="button"
               onClick={() => {
                 playMarimbaStep(0);
-                void speakText(onsetPhonemeCue, "en-US");
+                void speakText(onsetPhonemeCue, "en-US", { style: "phonics_clear" });
               }}
               className="flex h-15 min-w-[54px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#F6D58E] px-3 text-2xl font-extrabold text-[#2B241E] shadow-sm transition active:scale-95 sm:h-20 sm:min-w-[76px] sm:px-4 sm:text-4xl"
             >
@@ -214,7 +214,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
               type="button"
               onClick={() => {
                 playMarimbaStep(3);
-                void speakText(rimeTts, "en-US");
+                void speakText(rimeTts, "en-US", { style: "phonics_clear" });
               }}
               className="flex h-15 min-w-[66px] items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-white px-3 text-2xl font-extrabold text-[#D96B43] shadow-sm transition active:scale-95 sm:h-20 sm:min-w-[96px] sm:px-5 sm:text-4xl"
             >
@@ -280,7 +280,7 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
           </div>
           <button
             type="button"
-            onClick={() => void speakText(member.decodableSentence, "en-US")}
+            onClick={() => void speakText(member.decodableSentence, "en-US", { style: "story_en" })}
             className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#FAF6EE] px-4 py-1 text-xs font-extrabold text-[#2B241E] hover:bg-[#F6D58E]"
           >
             <Volume2 className="h-3.5 w-3.5" /> 朗读整句

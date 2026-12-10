@@ -132,6 +132,11 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
                 style: activeScene.tts_style,
               })
             }
+            onSpeakCue={() =>
+              void speakText(stageActionZh || activeAct.stage_cue_zh, "zh-CN", {
+                style: "story_zh",
+              })
+            }
             onSpeakWord={(w) =>
               void speakText(w, "en-US", {
                 voice: activeScene.host_voice,

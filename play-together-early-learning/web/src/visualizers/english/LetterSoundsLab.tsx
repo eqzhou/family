@@ -59,6 +59,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
     void speakText(
       `Listen! ${next.target.chantTts} Which letter says ${next.target.soundCueTts}?`,
       "en-US",
+      { style: "phonics_clear" },
     );
   }, []);
 
@@ -76,7 +77,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
   const handleTapLetterCard = (item: LetterPhonicsItem, idx: number) => {
     playMarimbaStep(idx % 8);
     setActiveLetter(item.letter);
-    void speakText(item.chantTts, "en-US");
+    void speakText(item.chantTts, "en-US", { style: "phonics_clear" });
     setExplored((prev) => {
       if (prev.includes(item.letter)) return prev;
       const nextList = [...prev, item.letter];
@@ -103,7 +104,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
       const msg = `太准啦！字母 ${picked.letter.toUpperCase()} ${picked.letter} 在单词里发 ${picked.ipa}，就像 ${picked.anchorWord}！`;
       setFeedback(msg);
       onStarEarned();
-      void speakText(`Yes! ${picked.chantTts}`, "en-US");
+      void speakText(`Yes! ${picked.chantTts}`, "en-US", { style: "phonics_clear" });
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonics_letters",
         correct: true,
@@ -115,7 +116,9 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
       setWrongLetter(picked.letter);
       setShakeSeq((n) => n + 1);
       setFeedback(`那是 ${picked.letter.toUpperCase()}（${picked.anchorWord}），再点喇叭听听要找的自然音哦！`);
-      void speakText(`${picked.chantTts} Try again! ${quiz.target.chantTts}`, "en-US");
+      void speakText(`${picked.chantTts} Try again! ${quiz.target.chantTts}`, "en-US", {
+        style: "phonics_clear",
+      });
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonics_letters",
         correct: false,
@@ -201,7 +204,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
         <div className="flex w-full max-w-xl flex-col items-center gap-5 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-6">
           <button
             type="button"
-            onClick={() => void speakText(quiz.target.chantTts, "en-US")}
+            onClick={() => void speakText(quiz.target.chantTts, "en-US", { style: "phonics_clear" })}
             className="inline-flex items-center gap-3 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-6 py-3 text-base font-extrabold text-[#2B241E] shadow-sm transition hover:scale-105"
           >
             <Volume2 className="h-6 w-6" /> 再听一遍自然音

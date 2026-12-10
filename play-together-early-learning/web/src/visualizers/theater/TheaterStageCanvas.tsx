@@ -18,6 +18,7 @@ interface Props {
   collectedProps: string[];
   showParentHint: boolean;
   onReplayPrompt: () => void;
+  onSpeakCue?: () => void;
   onSpeakWord: (word: string) => void;
   onToggleParentHint: () => void;
 }
@@ -44,6 +45,7 @@ export function TheaterStageCanvas({
   collectedProps,
   showParentHint,
   onReplayPrompt,
+  onSpeakCue,
   onSpeakWord,
   onToggleParentHint,
 }: Props): ReactElement {
@@ -113,10 +115,16 @@ export function TheaterStageCanvas({
 
         {/* Safe inset padding strictly clears the slim side wings and top awning */}
         <div className="relative z-20 flex flex-col gap-4 px-6 pb-5 pt-14 sm:px-10 sm:pb-6 sm:pt-14">
-          {/* Stage Narrator Direction Pill */}
-          <div className="self-start rounded-full border border-[#2B241E]/10 bg-[#FFFDF8]/92 px-3.5 py-1 text-xs font-extrabold text-[#5C4E41] shadow-xs backdrop-blur-xs">
-            舞台旁白：{cueText}
-          </div>
+          {/* Stage Narrator Direction Pill (tap to hear warm Chinese stage narrator) */}
+          <button
+            type="button"
+            aria-label="听舞台旁白"
+            onClick={() => onSpeakCue?.()}
+            className="inline-flex self-start items-center gap-1.5 rounded-full border border-[#2B241E]/12 bg-[#FFFDF8]/92 px-3.5 py-1 text-left text-xs font-extrabold text-[#5C4E41] shadow-xs backdrop-blur-xs transition hover:bg-[#FEF6E0] active:scale-98"
+          >
+            <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#D96B43]" />
+            <span>舞台旁白：{cueText}</span>
+          </button>
 
           {/* Storybook Dialogue Speech Bubble with Pointer Tail toward the Host */}
           <div className="relative rounded-[24px] border-2 border-[#2B241E]/20 bg-[#FFFDF8]/96 px-4 py-3.5 shadow-[0_10px_24px_-10px_rgba(43,36,30,0.22)] sm:px-6 sm:py-4">

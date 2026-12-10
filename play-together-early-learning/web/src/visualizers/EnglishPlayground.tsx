@@ -100,7 +100,7 @@ export function EnglishActivityBoard({
 
     const handleTapLetter = (idx: number, ch: string) => {
       playMarimbaStep(idx);
-      void speakText(getLetterPhonemeTts(ch), "en-US");
+      void speakText(getLetterPhonemeTts(ch), "en-US", { style: "phonics_clear" });
       if (!litLetters.includes(idx)) {
         setLitLetters((prev) => [...prev, idx]);
       }
@@ -237,7 +237,7 @@ export function EnglishActivityBoard({
 
         <button
           type="button"
-          onClick={() => void speakText(current.english_text, "en-US")}
+          onClick={() => void speakText(current.english_text, "en-US", { style: "story_en" })}
           className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F3EAD8] px-5 py-2 text-base font-bold text-[#2B241E]"
         >
           <Volume2 className="h-5 w-5" /> Read Page
@@ -251,7 +251,7 @@ export function EnglishActivityBoard({
             onClick={() => {
               const prev = pages[pageIndex - 1];
               setPageIndex((p) => p - 1);
-              if (prev) void speakText(prev.english_text, "en-US");
+              if (prev) void speakText(prev.english_text, "en-US", { style: "story_en" });
             }}
             className="rounded-full border-2 border-[#2B241E] bg-[#FFFDF8] px-5 py-2.5 font-bold"
           >
@@ -264,7 +264,7 @@ export function EnglishActivityBoard({
             onClick={() => {
               const next = pages[pageIndex + 1];
               setPageIndex((p) => p + 1);
-              if (next) void speakText(next.english_text, "en-US");
+              if (next) void speakText(next.english_text, "en-US", { style: "story_en" });
             }}
             className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-7 py-2.5 text-base font-bold text-white"
           >

@@ -85,7 +85,7 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
       setTab("read");
       window.scrollTo({ top: 0, behavior: "smooth" });
       if (created.pages[0]) {
-        void speakText(created.pages[0].english_text, "en-US");
+        void speakText(created.pages[0].english_text, "en-US", { style: "story_en" });
       }
     } catch (err: unknown) {
       if (!mountedRef.current) return;
@@ -134,10 +134,10 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
       setPageIdx(i);
       const pg = activeBook.pages[i];
       if (pg) {
-        const enDone = await speakText(pg.english_text, "en-US");
+        const enDone = await speakText(pg.english_text, "en-US", { style: "story_en" });
         if (!enDone || autoPlayRunRef.current !== myRun) break;
         if (showChineseRef.current) {
-          const zhDone = await speakText(pg.chinese_caption, "zh-CN");
+          const zhDone = await speakText(pg.chinese_caption, "zh-CN", { style: "story_zh" });
           if (!zhDone || autoPlayRunRef.current !== myRun) break;
         }
       }

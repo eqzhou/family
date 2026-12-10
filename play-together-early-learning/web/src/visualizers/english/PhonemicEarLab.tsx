@@ -52,6 +52,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
       void speakText(
         `Listen! ${r.anchor.word}... ${r.anchor.word}! Which picture rhymes with ${r.anchor.word}?`,
         "en-US",
+        { style: "phonics_clear" },
       );
     } else {
       const b =
@@ -59,6 +60,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
       void speakText(
         `Listen! ${b.soundCueTts}, ${b.soundCueTts}, ${b.anchor.word}! Which one starts with ${b.soundCueTts}?`,
         "en-US",
+        { style: "phonics_clear" },
       );
     }
   };
@@ -100,7 +102,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
           : `听得太准啦！${anchor.word} 和 ${opt.word} 开头都发字母 ${beginRound.letter.toUpperCase()} 的自然音！`;
       setFeedback(msgZh);
       onStarEarned();
-      void speakText(celebrateEn, "en-US");
+      void speakText(celebrateEn, "en-US", { style: "phonics_clear" });
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonemic_rhyme",
         correct: true,
@@ -115,7 +117,7 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
         mode === "rhyme"
           ? `${opt.word}... listen again! ${anchor.word}!`
           : `${opt.word}... listen again! ${beginRound.soundCueTts}, ${anchor.word}!`;
-      void speakText(retryCue, "en-US");
+      void speakText(retryCue, "en-US", { style: "phonics_clear" });
       setFeedback("再点图片右上角的小喇叭对比听一听，哪个声音最像好朋友？");
       apiClient.recordEnglishLabPracticeSafe(childId, {
         skillId: "phonemic_rhyme",
@@ -175,9 +177,11 @@ export function PhonemicEarLab({ childId, onStarEarned }: Props): ReactElement {
           onClick={() => {
             playTapPop();
             if (mode === "rhyme") {
-              void speakText(`${anchor.word}, ${anchor.word}!`, "en-US");
+              void speakText(`${anchor.word}, ${anchor.word}!`, "en-US", { style: "phonics_clear" });
             } else {
-              void speakText(`${beginRound.soundCueTts}, ${beginRound.soundCueTts}, ${anchor.word}!`, "en-US");
+              void speakText(`${beginRound.soundCueTts}, ${beginRound.soundCueTts}, ${anchor.word}!`, "en-US", {
+                style: "phonics_clear",
+              });
             }
           }}
           className="flex items-center gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFF8EB] px-6 py-4 shadow-sm transition hover:scale-103 active:scale-95"

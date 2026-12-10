@@ -54,7 +54,7 @@ export function StorybookReaderPanel({
     if (clamped === pageIdx) return;
     onChangePage(clamped);
     const p = book.pages[clamped];
-    if (p) void speakText(p.english_text, "en-US");
+    if (p) void speakText(p.english_text, "en-US", { style: "story_en" });
   };
 
   const handleTouchStart = (e: TouchEvent<HTMLDivElement>) => {
@@ -225,7 +225,7 @@ export function StorybookReaderPanel({
                 type="button"
                 onClick={() => {
                   onManualSpeak?.();
-                  void speakText(currentPage.english_text, "en-US");
+                  void speakText(currentPage.english_text, "en-US", { style: "story_en" });
                 }}
                 className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-sm font-extrabold"
               >
@@ -236,7 +236,7 @@ export function StorybookReaderPanel({
                   type="button"
                   onClick={() => {
                     onManualSpeak?.();
-                    void speakText(currentPage.chinese_caption, "zh-CN");
+                    void speakText(currentPage.chinese_caption, "zh-CN", { style: "story_zh" });
                   }}
                   className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E]/30 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#FFF9EB]"
                 >

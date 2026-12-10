@@ -99,7 +99,7 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
         detailNote: ch.id,
       });
     }
-    void speakText(ch.chantEn, "en-US").then((completed) => {
+    void speakText(ch.chantEn, "en-US", { style: "theater_lively" }).then((completed) => {
       if (completed && mountedRef.current) {
         setActiveChantId((curr) => (curr === ch.id ? null : curr));
       }
