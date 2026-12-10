@@ -24,6 +24,9 @@ const CATEGORIES: Array<{ id: string; label: string; icon: string }> = [
   { id: "action", label: "动作", icon: "jump" },
 ];
 
+const STAGES = ["ALL", "E0", "E1", "E2", "E3"] as const;
+type StageFilter = (typeof STAGES)[number];
+
 export function VocabWallView({
   child,
   onBack,
@@ -31,6 +34,8 @@ export function VocabWallView({
 }: Props): ReactElement {
   const [words, setWords] = useState<VocabWallItem[]>([]);
   const [activeCat, setActiveCat] = useState<string>("all");
+  const [activeStage, setActiveStage] = useState<StageFilter>("ALL");
+  const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -64,7 +69,12 @@ export function VocabWallView({
     };
   }, [child.id, reloadSeq]);
 
-  const filtered = words.filter((w) => activeCat === "all" || w.category === activeCat);
+  const filtered = words.filter((w) => {
+    if (activeCat !== "all" && w.category !== activeCat) return false;
+    if (activeStage !== "ALL" && w.stage !== activeStage) return false;
+    if (onlyUnmastered && w.mastery_level >= 1) return false;
+    return true;
+  });
 
   const handleTapWord = async (item: VocabWallItem) => {
     const now = Date.now();
@@ -132,7 +142,7 @@ export function VocabWallView({
           </p>
         </div>
         <div className="rounded-2xl bg-[#FEF6E0] px-4 py-2 text-sm font-extrabold text-[#2B241E]">
-          已练习 {practicedTotal} / {words.length || 48} 词
+          当前显示 {filtered.length} / {words.length || 72} 词 · 已练习 {practicedTotal} 词
         </div>
       </section>
 
@@ -155,6 +165,34 @@ export function VocabWallView({
         ))}
       </nav>
 
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-[#68594B]">阶段：</span>
+        {STAGES.map((stage) => (
+          <button
+            key={stage}
+            type="button"
+            onClick={() => {
+              playTapPop();
+              setActiveStage(stage);
+            }}
+            className={`rounded-full border border-[#2B241E] px-3 py-1 text-xs font-extrabold ${
+              activeStage === stage ? "bg-[#D8E9FA] text-[#1D4E7A]" : "bg-[#FFFDF8] text-[#68594B]"
+            }`}
+          >
+            {stage}
+          </button>
+        ))}
+        <label className="ml-1 inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/25 bg-[#FFFDF8] px-3 py-1 text-xs font-bold text-[#2B241E]">
+          <input
+            type="checkbox"
+            checked={onlyUnmastered}
+            onChange={(e) => setOnlyUnmastered(e.target.checked)}
+            className="h-3.5 w-3.5"
+          />
+          仅看未熟练
+        </label>
+      </div>
+
       {loadError ? (
         <InlineRetryCard
           message={loadError}
@@ -163,6 +201,16 @@ export function VocabWallView({
         />
       ) : (
         <main className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4">
+          {filtered.length === 0 && (
+            <div className="col-span-full rounded-3xl border-2 border-dashed border-[#2B241E]/25 bg-[#FFFDF8] p-8 text-center">
+              <p className="text-base font-extrabold text-[#2B241E]">
+                这个筛选组合下暂时没有单词卡
+              </p>
+              <p className="mt-1 text-sm font-semibold text-[#68594B]">
+                试试切换阶段、分类，或关闭「仅看未熟练」看看全部词库。
+              </p>
+            </div>
+          )}
           {filtered.map((item) => {
             const isSpeaking = speakingId === item.id;
             const stars = item.mastery_level;

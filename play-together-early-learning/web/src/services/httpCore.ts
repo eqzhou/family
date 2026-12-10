@@ -34,6 +34,11 @@ export class RateLimitError extends Error {
 
 let authRequiredHandler: (() => void) | null = null;
 let rateLimitHandler: ((message: string) => void) | null = null;
+let lockedGateHandler: ((gate: TimeGateState) => void) | null = null;
+
+export function setLockedGateHandler(handler: ((gate: TimeGateState) => void) | null): void {
+  lockedGateHandler = handler;
+}
 
 export function setAuthRequiredHandler(handler: (() => void) | null): void {
   authRequiredHandler = handler;
@@ -75,21 +80,24 @@ async function parseErrorBody(response: Response): Promise<QuotaErrorBody> {
 function requestJsonHeaders(init?: RequestInit): HeadersInit {
   // Every request (including the native TTS/STT fetches) must carry
   // X-Requested-With: fetch to satisfy the backend CSRF contract.
-  const headers: Record<string, string> = { "X-Requested-With": "fetch" };
-  const method = init?.method ?? "GET";
+  const headers = new Headers(init?.headers);
+  headers.set("X-Requested-With", "fetch");
+  const method = (init?.method ?? "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
-    headers["Content-Type"] = "application/json";
+    headers.set("Content-Type", "application/json");
   }
-  return { ...headers, ...(init?.headers as Record<string, string> | undefined) };
+  return headers;
 }
 
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const onLockedGate = lockedGateHandler;
   const response = await fetch(url, {
     ...init,
     headers: requestJsonHeaders(init),
   });
   if (response.status === 423) {
     const body = (await response.json()) as { detail: TimeGateState };
+    onLockedGate?.(body.detail);
     throw new LockedGateError(body.detail);
   }
   if (response.status === 429) {

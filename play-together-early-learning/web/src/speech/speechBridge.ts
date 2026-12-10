@@ -92,7 +92,7 @@ async function runSingleUtterance(
   }
 
   if (!isCurrent()) return false;
-  return speakWithBrowserFallback(text, lang, isCurrent, notifySpeaking);
+  return speakWithBrowserFallback(text, lang, isCurrent, notifySpeaking, voiceOpts);
 }
 
 async function drainQueue(): Promise<void> {

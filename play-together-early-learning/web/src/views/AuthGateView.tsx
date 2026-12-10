@@ -1,27 +1,37 @@
-import { type FormEvent, type ReactElement, useEffect, useState } from "react";
+import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
 import { KeyRound, UserRound } from "lucide-react";
 import { useAuth } from "../services/authContext";
 import { resolveAuthGatePresentation } from "../services/authGateState";
+import { readInviteCodeFromSearch, stripInviteQueryParam } from "../services/inviteLink";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 export function AuthGateView(): ReactElement {
   const { authStatus, login, register, rateLimitMessage } = useAuth();
   const gate = resolveAuthGatePresentation(authStatus);
   const { hasUsers, inviteRequired, bootstrapBlocked, showInviteInput, registerDisabled } = gate;
-  const [mode, setMode] = useState<"login" | "register">(() => (hasUsers ? "login" : "register"));
+  const [inviteCode, setInviteCode] = useState(() => readInviteCodeFromSearch(window.location.search));
+  const inviteFromUrlRef = useRef(Boolean(inviteCode));
+  const [mode, setMode] = useState<"login" | "register">(() =>
+    inviteFromUrlRef.current ? "register" : hasUsers ? "login" : "register",
+  );
   const [userToggledMode, setUserToggledMode] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!userToggledMode && authStatus) {
-      setMode(authStatus.hasUsers ? "login" : "register");
+      setMode(inviteFromUrlRef.current ? "register" : authStatus.hasUsers ? "login" : "register");
     }
   }, [authStatus, userToggledMode]);
+
+  const clearInviteQuery = (): void => {
+    if (!inviteFromUrlRef.current) return;
+    stripInviteQueryParam();
+    inviteFromUrlRef.current = false;
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -43,16 +53,15 @@ export function AuthGateView(): ReactElement {
     setSubmitting(true);
     setError("");
     try {
-      if (mode === "login") {
-        await login(username.trim(), password);
-      } else {
-        await register({
+      const authenticatedUser = mode === "login"
+        ? await login(username.trim(), password)
+        : await register({
           username: username.trim(),
           password,
           display_name: displayName.trim() || undefined,
-          invite_code: inviteRequired ? inviteCode.trim() : undefined,
+          invite_code: inviteCode.trim().toUpperCase() || undefined,
         });
-      }
+      if (authenticatedUser) clearInviteQuery();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "认证请求失败，请稍后重试");
     } finally {
@@ -176,6 +185,11 @@ export function AuthGateView(): ReactElement {
                     onChange={(e) => setInviteCode(e.target.value)}
                     className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
                   />
+                  {inviteFromUrlRef.current && (
+                    <p className="text-xs font-bold text-[#388660]">
+                      已从邀请链接自动填入邀请码
+                    </p>
+                  )}
                 </>
               )}
             </>

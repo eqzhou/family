@@ -19,6 +19,7 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
   const [ageText, setAgeText] = useState("5.0");
   const [mode, setMode] = useState<AgeInteractionMode>("explorer");
   const [modeTouched, setModeTouched] = useState(false);
+  const [dailyLimit, setDailyLimit] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -54,10 +55,11 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
         interests: [],
         math_stage: "M0",
         english_stage: "E0",
-        daily_limit_seconds: 900,
+        daily_limit_seconds: dailyLimit,
       };
       const created = await apiClient.createChild(req);
       setName("");
+      setDailyLimit(0);
       setModeTouched(false);
       onCreated(created);
     } catch (err: unknown) {
@@ -112,6 +114,20 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
           >
             <option value="explorer">自主探索（4.5岁+）</option>
             <option value="director">家长实景陪玩（4.5岁以下）</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-bold text-[#2B241E]">
+          护眼限时
+          <select
+            aria-label="每日护眼限时"
+            value={dailyLimit}
+            onChange={(e) => setDailyLimit(Number(e.target.value))}
+            className="rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2.5 py-2"
+          >
+            <option value={0}>不限时（0，默认）</option>
+            <option value={900}>15 分钟（900）</option>
+            <option value={1200}>20 分钟（1200）</option>
+            <option value={1800}>30 分钟（1800）</option>
           </select>
         </label>
         <button

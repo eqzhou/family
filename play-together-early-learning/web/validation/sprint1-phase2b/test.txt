@@ -1,0 +1,266 @@
+
+> family-early-learning-web@0.1.0 test /Users/eqzhou/orca/workspaces/family/sprint1-phase2b-web/play-together-early-learning/web
+> node --experimental-strip-types --test tests/*.test.mjs
+
+TAP version 13
+# Subtest: display name changes update authenticated context without unmounting forms or resurrecting a logged out user
+ok 1 - display name changes update authenticated context without unmounting forms or resurrecting a logged out user
+  ---
+  duration_ms: 2.209125
+  type: 'test'
+  ...
+# Subtest: logout failure preserves user, scope, and caches, exposes logoutError, and succeeds on retry
+ok 2 - logout failure preserves user, scope, and caches, exposes logoutError, and succeeds on retry
+  ---
+  duration_ms: 2.183542
+  type: 'test'
+  ...
+# Subtest: logout fails when server still reports authenticated === true in response or follow-up status
+ok 3 - logout fails when server still reports authenticated === true in response or follow-up status
+  ---
+  duration_ms: 0.320583
+  type: 'test'
+  ...
+# Subtest: delayed /me after login never resurrects user or userScope once logout or 401 occurred
+ok 4 - delayed /me after login never resurrects user or userScope once logout or 401 occurred
+  ---
+  duration_ms: 0.314959
+  type: 'test'
+  ...
+# Subtest: delayed /me from register never overwrites a newer account after switch
+ok 5 - delayed /me from register never overwrites a newer account after switch
+  ---
+  duration_ms: 0.235875
+  type: 'test'
+  ...
+# Subtest: refreshAuth discards stale /me after concurrent logout or 401 without getting stuck loading
+ok 6 - refreshAuth discards stale /me after concurrent logout or 401 without getting stuck loading
+  ---
+  duration_ms: 1.201458
+  type: 'test'
+  ...
+# Subtest: refreshAuth never falls back to status.user when getMe throws AuthRequiredError (401)
+ok 7 - refreshAuth never falls back to status.user when getMe throws AuthRequiredError (401)
+  ---
+  duration_ms: 0.479625
+  type: 'test'
+  ...
+# Subtest: refreshAuth still falls back to status.user when getMe fails with non-401 error
+ok 8 - refreshAuth still falls back to status.user when getMe fails with non-401 error
+  ---
+  duration_ms: 0.109833
+  type: 'test'
+  ...
+# Subtest: httpCore integration: 401 on /api/auth/me drops session and 401 on /api/auth/logout surfaces logoutError
+ok 9 - httpCore integration: 401 on /api/auth/me drops session and 401 on /api/auth/logout surfaces logoutError
+  ---
+  duration_ms: 27.709292
+  type: 'test'
+  ...
+# Subtest: remote unconfigured bootstrap shows clear blocked guidance and disables registration
+ok 10 - remote unconfigured bootstrap shows clear blocked guidance and disables registration
+  ---
+  duration_ms: 0.570416
+  type: 'test'
+  ...
+# Subtest: configured bootstrap invite requires invite input without blocking registration
+ok 11 - configured bootstrap invite requires invite input without blocking registration
+  ---
+  duration_ms: 0.05825
+  type: 'test'
+  ...
+# Subtest: local loopback bootstrap allows creating first admin without invite code
+ok 12 - local loopback bootstrap allows creating first admin without invite code
+  ---
+  duration_ms: 0.074417
+  type: 'test'
+  ...
+# Subtest: existing users keep normal login/register flow with invite requirement
+ok 13 - existing users keep normal login/register flow with invite requirement
+  ---
+  duration_ms: 0.040709
+  type: 'test'
+  ...
+# Subtest: hidden pages send nothing and overlapping visible ticks never double count
+ok 14 - hidden pages send nothing and overlapping visible ticks never double count
+  ---
+  duration_ms: 1.139125
+  type: 'test'
+  ...
+# Subtest: locked heartbeats pause counting until a parent unlock and unlimited profiles remain unlocked
+ok 15 - locked heartbeats pause counting until a parent unlock and unlimited profiles remain unlocked
+  ---
+  duration_ms: 0.081459
+  type: 'test'
+  ...
+# Subtest: a late unlocked response cannot undo a 423 lock and disposed views discard responses
+ok 16 - a late unlocked response cannot undo a 423 lock and disposed views discard responses
+  ---
+  duration_ms: 0.076625
+  type: 'test'
+  ...
+# Subtest: 423 enters the rest gate while transient failures surface and retry on the next tick
+ok 17 - 423 enters the rest gate while transient failures surface and retry on the next tick
+  ---
+  duration_ms: 0.151125
+  type: 'test'
+  ...
+# Subtest: 14-day growth totals include mission-only active days and exclude awarded bonus time
+ok 18 - 14-day growth totals include mission-only active days and exclude awarded bonus time
+  ---
+  duration_ms: 1.2365
+  type: 'test'
+  ...
+# Subtest: trend bars preserve all fourteen ordered dates, zero days, peaks and sub-minute days
+ok 19 - trend bars preserve all fourteen ordered dates, zero days, peaks and sub-minute days
+  ---
+  duration_ms: 1.15025
+  type: 'test'
+  ...
+# Subtest: growth duration and date formatting handle zero, short lessons and hour boundaries
+ok 20 - growth duration and date formatting handle zero, short lessons and hour boundaries
+  ---
+  duration_ms: 0.294125
+  type: 'test'
+  ...
+# Subtest: invite links decode, trim and uppercase only the invite parameter
+ok 21 - invite links decode, trim and uppercase only the invite parameter
+  ---
+  duration_ms: 1.115666
+  type: 'test'
+  ...
+# Subtest: standard invitation URL escapes reserved characters and uses the origin root
+ok 22 - standard invitation URL escapes reserved characters and uses the origin root
+  ---
+  duration_ms: 0.213166
+  type: 'test'
+  ...
+# Subtest: successful auth query cleanup preserves SPA history without pushing an entry
+ok 23 - successful auth query cleanup preserves SPA history without pushing an entry
+  ---
+  duration_ms: 1.190583
+  type: 'test'
+  ...
+# Subtest: all account, admin, growth and storybook mutations use frozen URLs, JSON names and CSRF
+ok 24 - all account, admin, growth and storybook mutations use frozen URLs, JSON names and CSRF
+  ---
+  duration_ms: 35.372667
+  type: 'test'
+  ...
+# Subtest: read endpoints retain GET and encode history days, printable subject and seed including zero
+ok 25 - read endpoints retain GET and encode history days, printable subject and seed including zero
+  ---
+  duration_ms: 1.654334
+  type: 'test'
+  ...
+# Subtest: wrong current password (400) preserves login; a protected 401 invalidates it
+ok 26 - wrong current password (400) preserves login; a protected 401 invalidates it
+  ---
+  duration_ms: 0.499375
+  type: 'test'
+  ...
+# Subtest: revoking the current session clears auth immediately; other sessions do not
+ok 27 - revoking the current session clears auth immediately; other sessions do not
+  ---
+  duration_ms: 0.294167
+  type: 'test'
+  ...
+# Subtest: admin resetting its own password clears auth after the response
+ok 28 - admin resetting its own password clears auth after the response
+  ---
+  duration_ms: 0.420125
+  type: 'test'
+  ...
+# Subtest: 423 exposes the complete time gate and 429 exposes retry/quota without logging out
+ok 29 - 423 exposes the complete time gate and 429 exposes retry/quota without logging out
+  ---
+  duration_ms: 0.549917
+  type: 'test'
+  ...
+# Subtest: custom Headers never remove the required CSRF marker
+ok 30 - custom Headers never remove the required CSRF marker
+  ---
+  duration_ms: 0.272334
+  type: 'test'
+  ...
+# Subtest: a delayed 423 stays bound to its original learning view rather than locking a newly opened child
+ok 31 - a delayed 423 stays bound to its original learning view rather than locking a newly opened child
+  ---
+  duration_ms: 0.152292
+  type: 'test'
+  ...
+# Subtest: drafts are namespaced by userId and isolated across users
+ok 32 - drafts are namespaced by userId and isolated across users
+  ---
+  duration_ms: 0.635125
+  type: 'test'
+  ...
+# Subtest: a delayed completion only clears the submitted version of a draft
+ok 33 - a delayed completion only clears the submitted version of a draft
+  ---
+  duration_ms: 0.070042
+  type: 'test'
+  ...
+# Subtest: corrupt storage and a denied write still allow editing in the tab
+ok 34 - corrupt storage and a denied write still allow editing in the tab
+  ---
+  duration_ms: 0.204334
+  type: 'test'
+  ...
+# Subtest: logout cleanup removes all keys for current user without touching other users
+ok 35 - logout cleanup removes all keys for current user without touching other users
+  ---
+  duration_ms: 0.679584
+  type: 'test'
+  ...
+# Subtest: partial books expose the upstream reason and count precisely the missing images
+ok 36 - partial books expose the upstream reason and count precisely the missing images
+  ---
+  duration_ms: 0.559166
+  type: 'test'
+  ...
+# Subtest: narration plans honor bilingual, Chinese-only and English-only with no empty utterances
+ok 37 - narration plans honor bilingual, Chinese-only and English-only with no empty utterances
+  ---
+  duration_ms: 2.0835
+  type: 'test'
+  ...
+# Subtest: repaint instructions are optional, trimmed and bounded by the frozen contract
+ok 38 - repaint instructions are optional, trimmed and bounded by the frozen contract
+  ---
+  duration_ms: 0.100459
+  type: 'test'
+  ...
+# Subtest: worksheet reseeding always changes the seed and stays in the accepted integer range
+ok 39 - worksheet reseeding always changes the seed and stays in the accepted integer range
+  ---
+  duration_ms: 0.058916
+  type: 'test'
+  ...
+# Subtest: browser back/forward states round-trip all views and studios using the latest profile
+ok 40 - browser back/forward states round-trip all views and studios using the latest profile
+  ---
+  duration_ms: 1.394792
+  type: 'test'
+  ...
+# Subtest: history from other users, deleted children and unknown studios never opens protected views
+ok 41 - history from other users, deleted children and unknown studios never opens protected views
+  ---
+  duration_ms: 0.063875
+  type: 'test'
+  ...
+# Subtest: corrupt history depth and account switches cannot navigate outside the current stack
+ok 42 - corrupt history depth and account switches cannot navigate outside the current stack
+  ---
+  duration_ms: 0.049334
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 284.58075

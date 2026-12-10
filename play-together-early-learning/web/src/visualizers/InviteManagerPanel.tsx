@@ -1,6 +1,7 @@
-import { type FormEvent, type ReactElement, useCallback, useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { type FormEvent, type ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { Copy, Link2, Plus, Trash2 } from "lucide-react";
 import { apiClient } from "../services/apiClient";
+import { buildInviteUrl } from "../services/inviteLink";
 import type { CreateInviteReq, InviteCode } from "../types/api";
 
 interface Props {
@@ -14,6 +15,18 @@ function getInviteStatusLabel(inv: InviteCode): string {
   return "有效";
 }
 
+function formatInviteExpiry(iso: string | null): string {
+  if (!iso) return "永不过期";
+  const parsed = Date.parse(iso);
+  if (!Number.isFinite(parsed)) return iso;
+  return `${new Date(parsed).toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  })} 过期`;
+}
+
 export function InviteManagerPanel({ onChanged }: Props): ReactElement {
   const [invites, setInvites] = useState<InviteCode[]>([]);
   const [envInviteConfigured, setEnvInviteConfigured] = useState(false);
@@ -24,6 +37,32 @@ export function InviteManagerPanel({ onChanged }: Props): ReactElement {
   const [maxUses, setMaxUses] = useState("1");
   const [expiresInDays, setExpiresInDays] = useState("30");
   const [submitting, setSubmitting] = useState(false);
+  const [copiedKey, setCopiedKey] = useState("");
+  const [confirmRevokeId, setConfirmRevokeId] = useState("");
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const copyText = async (key: string, text: string): Promise<void> => {
+    setActionError("");
+    try {
+      if (!navigator.clipboard) throw new Error("当前浏览器不支持自动复制");
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedKey(""), 2200);
+    } catch (err: unknown) {
+      setActionError(
+        err instanceof Error
+          ? `${err.message}，请手动长按复制：${text}`
+          : `复制失败，请手动复制：${text}`,
+      );
+    }
+  };
 
   const reload = useCallback(async () => {
     try {
@@ -82,9 +121,14 @@ export function InviteManagerPanel({ onChanged }: Props): ReactElement {
   };
 
   const handleRevoke = async (inviteId: string) => {
+    if (confirmRevokeId !== inviteId) {
+      setConfirmRevokeId(inviteId);
+      return;
+    }
     setActionError("");
     try {
       await apiClient.revokeInvite(inviteId);
+      setConfirmRevokeId("");
       await reload();
       onChanged?.();
     } catch (err: unknown) {
@@ -187,20 +231,56 @@ export function InviteManagerPanel({ onChanged }: Props): ReactElement {
             return (
               <li
                 key={inv.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#2B241E]/15 bg-[#FAF6EE] p-3 text-sm font-bold text-[#2B241E]"
+                className="flex flex-col gap-2 rounded-2xl border border-[#2B241E]/15 bg-[#FAF6EE] p-3 text-sm font-bold text-[#2B241E]"
               >
-                <span>
-                  {inv.code} · 备注：{inv.note || "—"} · 剩余 {remaining}/{inv.max_uses} ·{" "}
-                  {statusLabel}
-                </span>
-                <button
-                  type="button"
-                  disabled={Boolean(inv.revoked_at)}
-                  onClick={() => void handleRevoke(inv.id)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-[#D96B43]/40 bg-[#FFF5EE] px-2 py-1 text-xs font-bold text-[#D96B43] disabled:opacity-40"
-                >
-                  <Trash2 className="h-3.5 w-3.5" /> {inv.revoked_at ? "已作废" : "作废"}
-                </button>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="rounded-lg bg-white px-2 py-0.5 font-mono text-sm font-extrabold tracking-wide">
+                    {inv.code}
+                  </span>
+                  <span className="text-xs font-semibold text-[#68594B]">
+                    备注：{inv.note || "—"} · 剩余 {remaining}/{inv.max_uses} · {statusLabel}
+                  </span>
+                  <span className="text-xs font-semibold text-[#68594B]">
+                    {formatInviteExpiry(inv.expires_at)}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void copyText(`code-${inv.id}`, inv.code)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#2B241E]/25 bg-white px-2 py-1 text-xs font-bold hover:bg-[#FFF9EB]"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {copiedKey === `code-${inv.id}` ? "邀请码已复制" : "复制邀请码"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={statusLabel !== "有效"}
+                    onClick={() =>
+                      void copyText(
+                        `link-${inv.id}`,
+                        buildInviteUrl(window.location.origin, inv.code),
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#2B241E]/25 bg-white px-2 py-1 text-xs font-bold hover:bg-[#FFF9EB] disabled:opacity-40"
+                  >
+                    <Link2 className="h-3.5 w-3.5" />
+                    {copiedKey === `link-${inv.id}` ? "邀请链接已复制" : "复制邀请链接"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(inv.revoked_at)}
+                    onClick={() => void handleRevoke(inv.id)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#D96B43]/40 bg-[#FFF5EE] px-2 py-1 text-xs font-bold text-[#D96B43] disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {inv.revoked_at
+                      ? "已作废"
+                      : confirmRevokeId === inv.id
+                        ? "再次点击确认作废"
+                        : "作废"}
+                  </button>
+                </div>
               </li>
             );
           })}

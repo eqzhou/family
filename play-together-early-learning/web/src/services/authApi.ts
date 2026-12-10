@@ -1,6 +1,8 @@
 import type {
   AuthResponseDTO,
   AuthStatusDTO,
+  ChangePasswordReq,
+  ChangePasswordResult,
   ChildProfile,
   CreateChildReq,
   CreateInviteReq,
@@ -8,9 +10,13 @@ import type {
   LoginReq,
   PublicUser,
   RegisterReq,
+  RevokeOtherSessionsResult,
+  RevokeSessionResult,
+  UpdateDisplayNameReq,
   UserDailyQuota,
+  UserSessionsResponse,
 } from "../types/api";
-import { requestJson } from "./httpCore";
+import { notifyAuthRequired, requestJson } from "./httpCore.ts";
 
 export const authApi = {
   getAuthStatus(): Promise<AuthStatusDTO> {
@@ -40,6 +46,45 @@ export const authApi = {
 
   getMe(): Promise<{ user: PublicUser; quota: UserDailyQuota }> {
     return requestJson<{ user: PublicUser; quota: UserDailyQuota }>("/api/auth/me");
+  },
+
+  updateDisplayName(displayName: string): Promise<{ user: PublicUser }> {
+    const body: UpdateDisplayNameReq = { display_name: displayName };
+    return requestJson<{ user: PublicUser }>("/api/auth/me", {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  },
+
+  changePassword(currentPassword: string, newPassword: string): Promise<ChangePasswordResult> {
+    const body: ChangePasswordReq = {
+      current_password: currentPassword,
+      new_password: newPassword,
+    };
+    return requestJson<ChangePasswordResult>("/api/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  listSessions(): Promise<UserSessionsResponse> {
+    return requestJson<UserSessionsResponse>("/api/auth/sessions");
+  },
+
+  async revokeSession(sessionId: string): Promise<RevokeSessionResult> {
+    const result = await requestJson<RevokeSessionResult>(
+      `/api/auth/sessions/${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" },
+    );
+    if (result.was_current) notifyAuthRequired();
+    return result;
+  },
+
+  revokeOtherSessions(): Promise<RevokeOtherSessionsResult> {
+    return requestJson<RevokeOtherSessionsResult>("/api/auth/sessions/revoke-others", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
   },
 
   listInvites(): Promise<{ invites: InviteCode[]; env_invite_configured: boolean }> {

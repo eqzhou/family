@@ -12,6 +12,8 @@ import type {
 } from "../types/api";
 import { ParentMasteryPanel } from "./ParentMasteryPanel";
 import { TokenIllustration } from "./SvgIcons";
+import { ChildProfileEditor } from "./ChildProfileEditor";
+import { ChildGrowthTrendPanel } from "./ChildGrowthTrendPanel";
 
 interface Props {
   child: ChildProfile;
@@ -98,6 +100,8 @@ export function ParentChildCard({
           )}
         </div>
       </div>
+
+      <ChildProfileEditor child={child} saving={saving} onUpdateProfile={onUpdateProfile} />
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#FAF6EE] p-3.5 text-sm">
         <label className="font-bold">
@@ -205,6 +209,8 @@ export function ParentChildCard({
       </div>
 
       <ParentMasteryPanel masteryList={masteryList} />
+
+      <ChildGrowthTrendPanel childId={child.id} childName={child.display_name} />
 
       {report ? (
         <div className="flex flex-col gap-3 rounded-2xl border border-[#2B241E]/15 bg-[#FAF6EE]/60 p-4">

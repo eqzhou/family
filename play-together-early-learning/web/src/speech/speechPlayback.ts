@@ -73,6 +73,7 @@ export function speakWithBrowserFallback(
   lang: SpeechLang,
   isCurrentEpoch: () => boolean,
   notifySpeaking: (speaking: boolean) => void,
+  voiceOpts?: SpeechVoiceOptions,
 ): Promise<boolean> {
   return new Promise((resolve) => {
     if (
@@ -106,7 +107,7 @@ export function speakWithBrowserFallback(
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = lang;
-      utter.rate = lang === "en-US" ? 0.84 : 0.92;
+      utter.rate = typeof voiceOpts?.speed === "number" ? Math.max(0.65, Math.min(1.25, voiceOpts.speed)) : lang === "en-US" ? 0.84 : 0.92;
       utter.pitch = 1.06;
       utter.onend = () => finish(true);
       utter.onerror = () => finish(false);

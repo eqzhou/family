@@ -9,7 +9,8 @@ export function useStorybookShelf(childId: string) {
   const [syncDelayed, setSyncDelayed] = useState(false);
   const [reloadSeq, setReloadSeq] = useState(0);
   const revision = useRef(0);
-  const painting = shelf.some((book) => book.status === "illustrating");
+  const paintingIds = shelf.filter((book) => book.status === "illustrating").map((book) => book.id);
+  const paintingKey = paintingIds.join("|");
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +38,7 @@ export function useStorybookShelf(childId: string) {
   }, [childId, reloadSeq]);
 
   useEffect(() => {
-    if (!painting) {
+    if (!paintingKey) {
       setSyncDelayed(false);
       return;
     }
@@ -48,9 +49,10 @@ export function useStorybookShelf(childId: string) {
       inFlight = true;
       const before = revision.current;
       try {
-        const books = await apiClient.listStorybooks(childId);
+        const books = await Promise.all(paintingIds.map((id) => apiClient.getStorybookDetail(childId, id)));
         if (!cancelled && before === revision.current) {
-          setShelf(books);
+          const updates = new Map(books.map((book) => [book.id, book]));
+          setShelf((previous) => previous.map((book) => updates.get(book.id) ?? book));
           setSyncDelayed(false);
         }
       } catch {
@@ -63,7 +65,7 @@ export function useStorybookShelf(childId: string) {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [childId, painting]);
+  }, [childId, paintingKey]);
 
   function addBook(book: IllustratedStorybook) {
     revision.current += 1;

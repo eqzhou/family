@@ -9,6 +9,8 @@ import { InviteManagerPanel } from "../visualizers/InviteManagerPanel";
 import { ParentBudgetBanner } from "../visualizers/ParentBudgetBanner";
 import { ParentChildCard } from "../visualizers/ParentChildCard";
 import { QuotaProgressCard } from "../visualizers/QuotaProgressCard";
+import { AccountSecurityPanel } from "../visualizers/AccountSecurityPanel";
+import { AdminUserGovernancePanel } from "../visualizers/AdminUserGovernancePanel";
 
 interface Props {
   onExit: () => void;
@@ -22,6 +24,7 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
   const [savingId, setSavingId] = useState<string | null>(null);
   const reloadSeqRef = useRef(0);
   const { user } = useAuth();
+  const [tab, setTab] = useState<"children" | "security" | "admin">("children");
 
   const reload = useCallback(async () => {
     const seq = reloadSeqRef.current + 1;
@@ -94,13 +97,26 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
         </button>
       </header>
 
-      {actionError && (
+      <nav aria-label="家长控制台分区" className="flex flex-wrap gap-3">
+        {([ ["children", "孩子档案与成长"], ["security", "账号与设备安全"],
+          ...(user?.role === "admin" ? [["admin", "管理员治理"] as const] : []),
+        ] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
+            className={`rounded-xl border-2 border-[#2B241E]/25 px-4 py-2 font-bold ${tab === id ? "bg-[#F6D58E]" : "bg-white"}`}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "security" && <AccountSecurityPanel />}
+      {tab === "admin" && user?.role === "admin" && <><AdminUserGovernancePanel /><InviteManagerPanel /></>}
+
+      {tab === "children" && actionError && (
         <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
           {actionError}
         </div>
       )}
 
-      {loadError ? (
+      {tab !== "children" ? null : loadError ? (
         <InlineRetryCard message={loadError} onRetry={() => void reload()} retryLabel="重新读取档案" />
       ) : !dash ? (
         <p className="py-12 text-center font-bold text-[#68594B]">正在读取本地学情档案...</p>
@@ -108,7 +124,6 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
         <>
           {user && user.role === "admin" && <ParentBudgetBanner budget={dash.budget} />}
           {dash.quota && <QuotaProgressCard quota={dash.quota} />}
-          {user && user.role === "admin" && <InviteManagerPanel />}
 
           <AddChildCard
             title="新增孩子档案"

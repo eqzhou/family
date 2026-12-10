@@ -1,5 +1,4 @@
 import { type ReactElement, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import type { StudioChoice } from "./data/studioCatalog";
 import {
   BrotherDirectorView,
   ChildSubjectHub,
@@ -19,20 +18,14 @@ import {
 } from "./routes/lazyViews";
 import { apiClient, AuthRequiredError } from "./services/apiClient";
 import { AuthProvider, useAuth } from "./services/authContext";
-import { stopSpeaking } from "./speech/speechBridge";
+import { useAppNavigation } from "./services/useAppNavigation";
+import { LearningTimeGuard } from "./visualizers/LearningTimeGuard";
 import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api";
 import { AuthGateView } from "./views/AuthGateView";
 import { HomeLandingView } from "./views/HomeLandingView";
 import { InlineRetryCard } from "./visualizers/InlineRetryCard";
 import { LogoutGuardCard } from "./visualizers/LogoutGuardCard";
 import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
-
-type ActiveRoute =
-  | { kind: "home" }
-  | { kind: "hub"; child: ChildProfile }
-  | { kind: "studio"; child: ChildProfile; studio: StudioChoice }
-  | { kind: "parent" }
-  | { kind: "printable"; childId: string };
 
 const chunkFallback = (
   <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
@@ -52,17 +45,10 @@ function AppShell(): ReactElement {
     logout,
   } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
-  const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
+  const { route, navigateTo } = useAppNavigation(user?.id ?? "", boot?.children ?? []);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const bootSeqRef = useRef(0);
-
-  // Silence in-progress TTS synchronously BEFORE route change so new view mount effects are never cut off
-  const navigateTo = useCallback((nextRoute: ActiveRoute) => {
-    stopSpeaking();
-    setErrorMsg("");
-    setRoute(nextRoute);
-  }, []);
 
   // Single-RTT bootstrap with monotonic sequence guard so stale loads never overwrite newer profile saves
   const loadBootstrap = useCallback(async () => {
@@ -96,7 +82,6 @@ function AppShell(): ReactElement {
   useEffect(() => {
     bootSeqRef.current += 1;
     setBoot(null);
-    setRoute({ kind: "home" });
     setErrorMsg("");
     if (activeUserId) {
       void loadBootstrap();
@@ -144,7 +129,7 @@ function AppShell(): ReactElement {
     );
   }
 
-  if (!boot) {
+  if (!boot || boot.user.id !== user.id) {
     if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
     return (
       <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
@@ -207,7 +192,7 @@ function AppShell(): ReactElement {
               onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
               onBackHome={() => {
                 void loadBootstrap();
-                navigateTo({ kind: "home" });
+                navigateTo({ kind: "home" }, true);
               }}
             />
           </Suspense>
@@ -221,7 +206,7 @@ function AppShell(): ReactElement {
     const { studio } = route;
     const backToHub = () => {
       void loadBootstrap();
-      navigateTo({ kind: "hub", child });
+      navigateTo({ kind: "hub", child }, true);
     };
 
     const renderStudio = (): ReactElement => {
@@ -267,7 +252,11 @@ function AppShell(): ReactElement {
       <>
         {rateLimitBanner}
         <ChunkErrorBoundary>
-          <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
+          <Suspense fallback={chunkFallback}>
+            <LearningTimeGuard key={`${child.id}:${studio}`} childId={child.id}
+              source={studio === "storybook" ? "storybook" : studio === "drawing_book" ? "canvas" : studio === "vocab_wall" ? "vocab" : studio === "forest_theater" ? "roleplay" : studio === "math_lab" ? "math_lab" : "general"}
+              onBack={backToHub}>{renderStudio()}</LearningTimeGuard>
+          </Suspense>
         </ChunkErrorBoundary>
       </>
     );
@@ -282,7 +271,7 @@ function AppShell(): ReactElement {
             <ParentConsoleView
               onExit={() => {
                 void loadBootstrap();
-                navigateTo({ kind: "home" });
+                navigateTo({ kind: "home" }, true);
               }}
               onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
             />
@@ -298,7 +287,7 @@ function AppShell(): ReactElement {
         <Suspense fallback={chunkFallback}>
           <PrintableWorksheetView
             childId={route.childId}
-            onBack={() => navigateTo({ kind: "parent" })}
+            onBack={() => navigateTo({ kind: "parent" }, true)}
           />
         </Suspense>
       </ChunkErrorBoundary>

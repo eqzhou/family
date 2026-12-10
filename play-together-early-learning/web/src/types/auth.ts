@@ -99,3 +99,99 @@ export interface QuotaErrorBody {
   retry_after_seconds?: number;
   quota?: UserDailyQuota | null;
 }
+
+export interface UserSessionInfo {
+  id: string;
+  created_at: string;
+  expires_at: string;
+  last_seen_at: string;
+  user_agent: string;
+  ip_address: string;
+  is_current: boolean;
+}
+
+export interface UserSessionsResponse {
+  sessions: UserSessionInfo[];
+}
+
+export interface RevokeSessionResult {
+  revoked: boolean;
+  id: string;
+  was_current: boolean;
+}
+
+export interface RevokeOtherSessionsResult {
+  revoked_count: number;
+}
+
+export interface UpdateDisplayNameReq {
+  display_name: string;
+}
+
+export interface ChangePasswordReq {
+  current_password: string;
+  new_password: string;
+}
+
+export interface ChangePasswordResult {
+  changed: boolean;
+  revoked_other_sessions: number;
+}
+
+export interface UserQuotaPolicy {
+  daily_budget_usd: number;
+  daily_ai_call_limit: number;
+  daily_image_limit: number;
+}
+
+export interface AdminUserSummary extends PublicUser {
+  is_active: boolean;
+  last_login_at: string | null;
+  today_quota: UserDailyQuota;
+  quota_override: UserQuotaPolicy | null;
+}
+
+export interface AdminUsageSummary {
+  usage_date: string;
+  total_users: number;
+  active_users: number;
+  total_ai_calls: number;
+  total_image_calls: number;
+  total_tts_calls: number;
+  total_stt_calls: number;
+  total_estimated_cost_usd: number;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserSummary[];
+  default_quota: UserQuotaPolicy;
+  summary: AdminUsageSummary;
+}
+
+export type QuotaOverrideReq =
+  | { reset_to_default: true }
+  | (UserQuotaPolicy & { reset_to_default?: false });
+
+export interface QuotaUpdateResponse {
+  user_id: string;
+  quota_override: UserQuotaPolicy | null;
+  effective_quota: UserDailyQuota;
+}
+
+export interface SetUserStatusReq {
+  is_active: boolean;
+}
+
+export interface AdminUserStatusResponse {
+  user: AdminUserSummary;
+}
+
+export interface ResetUserPasswordReq {
+  new_password: string;
+}
+
+export interface ResetUserPasswordResult {
+  reset: boolean;
+  user_id: string;
+  revoked_sessions: number;
+}
