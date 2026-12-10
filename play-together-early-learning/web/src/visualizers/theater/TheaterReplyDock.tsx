@@ -101,10 +101,12 @@ export function TheaterReplyDock({
               type="button"
               disabled={thinking || recording}
               onClick={() => onPickQuickReply(qr)}
-              className="tactile-btn flex flex-col items-center gap-2 rounded-3xl border-[#2B241E]/25 bg-white p-3.5 text-center hover:-translate-y-1 hover:border-[#D96B43]/60 hover:bg-[#FFF9EB] disabled:opacity-50"
+              className="tactile-btn flex flex-col items-center justify-between gap-2 rounded-3xl border-[#2B241E]/22 bg-[#FFFDF8] p-3.5 text-center hover:-translate-y-1 hover:border-[#D96B43]/60 hover:bg-[#FFF9EB] disabled:opacity-50"
             >
-              <TokenIllustration iconKey={qr.icon_key} size={60} tintHex={qr.color_hex} />
-              <span className="text-xs font-extrabold text-[#2B241E] sm:text-sm">
+              <div className="flex h-16 items-center justify-center">
+                <TokenIllustration iconKey={qr.icon_key} size={58} tintHex={qr.color_hex} />
+              </div>
+              <span className="min-h-[2.25rem] flex items-center text-xs font-extrabold leading-snug text-[#2B241E] sm:text-sm">
                 {qr.label_en}
               </span>
             </button>
