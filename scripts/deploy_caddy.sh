@@ -58,6 +58,9 @@ if [[ "$env_present" == no ]]; then
 fi
 
 ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
+  "python3 - '$REMOTE_DIR/.env'" < scripts/check_public_bootstrap.py
+
+ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
   "flock -w 120 '$REMOTE_DIR/.deploy.lock' bash -s -- '$REMOTE_DIR' '$DOMAIN_NAME' '$release'" \
   < scripts/activate_family_release.sh
 print "Released $revision at https://$DOMAIN_NAME"

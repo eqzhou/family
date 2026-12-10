@@ -131,6 +131,39 @@ class AiUsageRepository:
             self._write(conn, user_id, target, kind, 1, int(kind == "image"), estimated_cost_usd)
             return date.fromisoformat(target)
 
+    def settle(
+        self,
+        user_id: str,
+        *,
+        kind: QuotaKind,
+        reserved_cost: float,
+        actual_cost: float,
+        on_date: date,
+        release_call: bool = False,
+    ) -> None:
+        if not math.isfinite(actual_cost) or actual_cost < 0:
+            raise ValueError("AI 费用必须为非负有限值")
+        with open_sqlite_connection(self._db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(
+                """UPDATE ai_usage_daily SET
+                estimated_cost_usd = MAX(0, estimated_cost_usd + ?),
+                ai_calls = MAX(0, ai_calls - ?),
+                image_calls = MAX(0, image_calls - ?),
+                tts_calls = MAX(0, tts_calls - ?),
+                stt_calls = MAX(0, stt_calls - ?)
+                WHERE user_id = ? AND usage_date = ?""",
+                (
+                    actual_cost - reserved_cost,
+                    int(release_call),
+                    int(release_call and kind == "image"),
+                    int(release_call and kind == "tts"),
+                    int(release_call and kind == "stt"),
+                    user_id,
+                    on_date.isoformat(),
+                ),
+            )
+
     def refund_failed_image(
         self,
         user_id: str,

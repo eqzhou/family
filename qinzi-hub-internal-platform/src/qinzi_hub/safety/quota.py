@@ -134,12 +134,12 @@ def sanitize_budget_summary_for_principal(
         )
         user_over_budget = budget_hit or calls_hit
 
-    over_budget = global_summary.over_budget or user_over_budget
+    over_budget = user_over_budget
     return BudgetSummary(
         configured_slots=[],
         total_cost_usd=user_cost,
         budget_limit_usd=user_budget_limit,
         over_budget=over_budget,
         call_count=user_calls,
-        ai_live=global_summary.ai_live and not user_over_budget,
+        ai_live=bool(global_summary.configured_slots),
     )

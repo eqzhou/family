@@ -251,6 +251,6 @@ def build_learning_router(
             raise HTTPException(404, detail="未找到画作文件") from exc
         if path is None:
             raise HTTPException(404, detail="未找到画作文件")
-        return FileResponse(path, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+        return FileResponse(path, headers={"Cache-Control": "private, no-store", "Vary": "Cookie, Origin"})
 
     return router

@@ -65,6 +65,7 @@ class AuthRepository:
         password_hash: str,
         invite_code: str | None = None,
         env_invite_code: str = "",
+        allow_local_bootstrap: bool = True,
     ) -> User:
         now = format_utc_iso(utc_now())
         with self._connect() as conn:
@@ -73,6 +74,8 @@ class AuthRepository:
             username = normalize_username(username)
             if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
                 raise FileExistsError("用户名已存在")
+            if first and not env_invite_code and not allow_local_bootstrap:
+                raise PermissionError("请先在 .env 配置 REGISTRATION_INVITE_CODE，或于本机访问完成初始化")
             if env_invite_code or not first:
                 self._consume_invite(conn, invite_code or "", env_invite_code)
             user = User(

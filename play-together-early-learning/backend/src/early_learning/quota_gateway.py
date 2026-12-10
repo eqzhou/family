@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import base64
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 
 from pydantic import BaseModel
 from qinzi_hub.domain.auth import QuotaKind, UserQuotaPolicy
 from qinzi_hub.domain.models import BudgetSummary, ModelTier
+from qinzi_hub.gateway.billing import capture_usage
 from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
@@ -36,35 +39,52 @@ class QuotaGateway:
             self._user_id, policy=self._policy, kind=kind, estimated_cost_usd=cost
         )
 
+    @contextmanager
+    def _invocation(self, kind: QuotaKind, estimate: float) -> Iterator[None]:
+        day = self._reserve(kind, estimate)
+        with capture_usage() as receipt:
+            try:
+                yield
+            finally:
+                self._usage.settle(
+                    self._user_id,
+                    kind=kind,
+                    reserved_cost=estimate,
+                    actual_cost=receipt.cost_usd,
+                    on_date=day,
+                    release_call=not receipt.billed
+                    and bool(getattr(self._gateway, "usage_receipts", False)),
+                )
+
     def complete_structured[T: BaseModel](
         self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model: type[T]
     ) -> T | None:
-        self._reserve("llm")
-        return self._gateway.complete_structured(
-            tier=tier,
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            response_model=response_model,
-        )
+        with self._invocation("llm", 0.0001):
+            return self._gateway.complete_structured(
+                tier=tier,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                response_model=response_model,
+            )
 
     def speak(
         self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
     ) -> bytes | None:
-        self._reserve("tts")
-        try:
-            return self._gateway.speak(text, voice=voice, speed=speed, style=style)
-        except TypeError as exc:
-            if "style" not in str(exc):
-                raise
-            return self._gateway.speak(text, voice=voice, speed=speed)
+        with self._invocation("tts", 0.0008 + len(text) * 0.00000025):
+            try:
+                return self._gateway.speak(text, voice=voice, speed=speed, style=style)
+            except TypeError as exc:
+                if "style" not in str(exc):
+                    raise
+                return self._gateway.speak(text, voice=voice, speed=speed)
 
     def transcribe(
         self, audio_bytes: bytes, *, filename: str = "speech.webm", language: str | None = None
     ) -> str | None:
-        self._reserve("stt")
-        return self._gateway.transcribe(audio_bytes, filename=filename, language=language)
+        with self._invocation("stt", 0.000645):
+            return self._gateway.transcribe(audio_bytes, filename=filename, language=language)
 
-    def render_drawing(
+    def _render_drawing(
         self, safe_prompt: str, *, sketch_png_bytes: bytes | None = None, slot_offset: int = 0
     ) -> ImageRenderResult:
         reserved_day = self._reserve("image", 0.03)
@@ -92,6 +112,18 @@ class QuotaGateway:
                 self._user_id, estimated_cost_usd=0.03, on_date=reserved_day
             )
         return result
+
+    def render_drawing(
+        self, safe_prompt: str, *, sketch_png_bytes: bytes | None = None, slot_offset: int = 0
+    ) -> ImageRenderResult:
+        if not getattr(self._gateway, "usage_receipts", False):
+            return self._render_drawing(
+                safe_prompt, sketch_png_bytes=sketch_png_bytes, slot_offset=slot_offset
+            )
+        with self._invocation("image", 0.03003):
+            return self._gateway.render_drawing(
+                safe_prompt, sketch_png_bytes=sketch_png_bytes, slot_offset=slot_offset
+            )
 
     def generate_sticker_data_url(self, safe_prompt: str) -> str | None:
         result = self.render_drawing(safe_prompt)

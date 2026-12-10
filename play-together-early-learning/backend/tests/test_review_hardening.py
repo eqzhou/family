@@ -72,9 +72,21 @@ def test_tts_cache_atomic_write_leaves_no_temp_files(tmp_path: Path) -> None:
     assert files[0].suffix == ".mp3"
 
 
-def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Path) -> None:
+def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Path, monkeypatch) -> None:
     db_path = tmp_path / "family.db"
     drawings_dir = tmp_path / "drawings"
+    from early_learning.agents import storybook_studio
+    original_save = storybook_studio.save_user_drawing_file
+    saved = []
+
+    def observe_save(*args, **kwargs):
+        path, url = original_save(*args, **kwargs)
+        assert path.is_file() and path.parent == (drawings_dir / TEST_USER_ID).resolve()
+        saved.append(path)
+        return path, url
+
+    monkeypatch.setattr(storybook_studio, "save_user_drawing_file", observe_save)
+
     store = StorybookRepository(db_path=db_path)
 
     book = IllustratedStorybook(
@@ -116,17 +128,22 @@ def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Pat
             for i in (1, 2, 3)
         ],
     )
+    class RenderedImage(DeterministicMockAdapter):
+        def render_drawing(self, *args, **kwargs):
+            return ImageRenderResult(image_bytes=b"deterministic-image", ext="webp")
+
     _render_pages_into_store(
         book=book,
         script=script,
         setting="sunny pond",
         book_store=store,
-        gateway=DeterministicMockAdapter(),
+        gateway=RenderedImage(),
         drawings_dir=drawings_dir,
         user_id=TEST_USER_ID,
     )
     assert store.get_book(TEST_USER_ID, "sister", "book-race01") is None
-    assert not list(drawings_dir.glob("book-race01*"))
+    assert len(saved) == 3
+    assert not [p for p in (drawings_dir / TEST_USER_ID).rglob("*") if p.is_file()]
 
 
 def test_unknown_child_endpoints_return_404_and_repaint_failure_returns_502(tmp_path: Path) -> None:

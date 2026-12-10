@@ -5,9 +5,14 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WEB_DIR="$REPO_ROOT/play-together-early-learning/web"
 PORT="${PORT:-8000}"
 
-if [[ ! -d "$WEB_DIR/dist" ]]; then
-  echo "[1/2] 首次构建前端静态资源..."
-  (cd "$WEB_DIR" && pnpm build)
+revision="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+web_dirty="$(git -C "$REPO_ROOT" status --porcelain -- play-together-early-learning/web)"
+if [[ "${SKIP_WEB_BUILD:-0}" != 1 ]] && { [[ ! -f "$WEB_DIR/dist/index.html" ]] ||
+  [[ ! -f "$WEB_DIR/dist/.build-rev" ]] ||
+  [[ "$(cat "$WEB_DIR/dist/.build-rev")" != "$revision" ]] || [[ -n "$web_dirty" ]]; }; then
+  echo "[1/2] 构建最新前端静态资源..."
+  (cd "$WEB_DIR" && pnpm install --frozen-lockfile && pnpm build)
+  printf '%s\n' "$revision" > "$WEB_DIR/dist/.build-rev"
 fi
 
 LAN_IP="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo "127.0.0.1")"

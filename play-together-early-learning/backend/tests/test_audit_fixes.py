@@ -129,10 +129,22 @@ class _DeletingRepaintGateway(DeterministicMockAdapter):
 
 
 def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch,
 ) -> None:
     store = StorybookRepository(db_path=tmp_path / "books.db")
     drawings_dir = tmp_path / "drawings"
+    from early_learning.agents import storybook_studio
+    original_save = storybook_studio.save_user_drawing_file
+    saved = []
+
+    def observe_save(*args, **kwargs):
+        path, url = original_save(*args, **kwargs)
+        assert path.is_file() and path.parent == (drawings_dir / TEST_USER_ID).resolve()
+        saved.append(path)
+        return path, url
+
+    monkeypatch.setattr(storybook_studio, "save_user_drawing_file", observe_save)
+
 
     def _seed(book_id: str) -> None:
         store.save_book(
@@ -169,7 +181,8 @@ def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(
             user_id=TEST_USER_ID,
         )
     assert store.get_book(TEST_USER_ID, "sister", "book-delrace") is None
-    assert not list(drawings_dir.glob("book-delrace*"))
+    assert saved
+    assert not [p for p in (drawings_dir / TEST_USER_ID).rglob("*") if p.is_file()]
 
     _seed("book-mergerace")
     updated = repaint_storybook_page(

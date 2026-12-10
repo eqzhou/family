@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from ipaddress import ip_address
 from typing import Annotated
 
 from early_learning.api.auth_deps import (
@@ -40,6 +41,21 @@ from qinzi_hub.safety.session_auth import (
 
 PrincipalDep = Annotated[Principal, Depends(require_principal)]
 AdminDep = Annotated[Principal, Depends(require_admin)]
+
+
+
+def allows_local_bootstrap(request: Request) -> bool:
+    if "x-forwarded-for" in request.headers or "x-forwarded-host" in request.headers:
+        return False
+    if request.url.hostname not in {"localhost", "127.0.0.1", "::1", "testserver"}:
+        return False
+    host = request.client.host if request.client else ""
+    if host == "testclient":
+        return True
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def build_auth_router(
@@ -83,7 +99,7 @@ def build_auth_router(
 
     @router.get("/api/auth/status")
     def status(
-        response: Response, principal: Annotated[Principal | None, Depends(get_optional_principal)]
+        request: Request, response: Response, principal: Annotated[Principal | None, Depends(get_optional_principal)]
     ):
         response.headers["Cache-Control"] = "private, no-store"
         has_users = repo.count_users() > 0
@@ -92,7 +108,7 @@ def build_auth_router(
             "required": True,
             "authenticated": principal is not None,
             "hasUsers": has_users,
-            "inviteRequired": bool(config.registration_invite_code) or has_users,
+            "inviteRequired": bool(config.registration_invite_code) or has_users or not allows_local_bootstrap(request),
             "user": user.to_public() if user else None,
         }
 
@@ -109,6 +125,7 @@ def build_auth_router(
                 password_hash=hash_password(req.password),
                 invite_code=req.invite_code,
                 env_invite_code=config.registration_invite_code,
+                allow_local_bootstrap=allows_local_bootstrap(request),
             )
         except (ValueError, PermissionError, FileExistsError) as exc:
             limiter.record_failure(client_ip(request), req.username)
