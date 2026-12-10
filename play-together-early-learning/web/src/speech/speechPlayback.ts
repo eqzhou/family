@@ -22,6 +22,10 @@ let activePlaybackFinish: (() => void) | null = null;
 let activeFetchAbort: AbortController | null = null;
 const audioBlobCache = new Map<string, Blob>();
 
+export function clearAudioBlobCache(): void {
+  audioBlobCache.clear();
+}
+
 export function hasActivePlayback(): boolean {
   return Boolean(activeAudio || activeFetchAbort || activeUtterance);
 }

@@ -40,7 +40,7 @@ const chunkFallback = (
 );
 
 function AppShell(): ReactElement {
-  const { user, loading, rateLimitMessage, logout } = useAuth();
+  const { user, loading, rateLimitMessage, clearRateLimitMessage, logout } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
   const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
   const [switchingMode, setSwitchingMode] = useState(false);
@@ -74,11 +74,24 @@ function AppShell(): ReactElement {
     }
   }, []);
 
+  const handleChildCreated = useCallback(
+    (child: ChildProfile) => {
+      void loadBootstrap();
+      navigateTo({ kind: "hub", child });
+    },
+    [loadBootstrap, navigateTo],
+  );
+
+  const activeUserId = user?.id ?? "";
   useEffect(() => {
-    if (user) {
+    bootSeqRef.current += 1;
+    setBoot(null);
+    setRoute({ kind: "home" });
+    setErrorMsg("");
+    if (activeUserId) {
       void loadBootstrap();
     }
-  }, [user, loadBootstrap]);
+  }, [activeUserId, loadBootstrap]);
 
   useEffect(() => {
     try {
@@ -144,32 +157,40 @@ function AppShell(): ReactElement {
   const resolveLatestChild = (fallback: ChildProfile): ChildProfile =>
     boot?.children.find((c) => c.id === fallback.id) ?? fallback;
 
-  const handleChildCreated = useCallback(
-    (child: ChildProfile) => {
-      void loadBootstrap();
-      navigateTo({ kind: "hub", child });
-    },
-    [loadBootstrap, navigateTo],
-  );
+  const rateLimitBanner = rateLimitMessage ? (
+    <div className="mx-auto mt-4 flex max-w-5xl items-center justify-between gap-3 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
+      <span>{rateLimitMessage}</span>
+      <button
+        type="button"
+        onClick={clearRateLimitMessage}
+        className="shrink-0 rounded-lg border border-[#D96B43]/40 bg-white px-2.5 py-1 text-xs font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]"
+      >
+        知道了
+      </button>
+    </div>
+  ) : null;
 
   if (route.kind === "hub") {
     const activeChild = resolveLatestChild(route.child);
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>
-          <ChildSubjectHub
-            child={activeChild}
-            switchingMode={switchingMode}
-            errorMsg={errorMsg}
-            onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
-            onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
-            onBackHome={() => {
-              void loadBootstrap();
-              navigateTo({ kind: "home" });
-            }}
-          />
-        </Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>
+            <ChildSubjectHub
+              child={activeChild}
+              switchingMode={switchingMode}
+              errorMsg={errorMsg}
+              onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
+              onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
+              onBackHome={() => {
+                void loadBootstrap();
+                navigateTo({ kind: "home" });
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
@@ -221,25 +242,31 @@ function AppShell(): ReactElement {
     };
 
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
   if (route.kind === "parent") {
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>
-          <ParentConsoleView
-            onExit={() => {
-              void loadBootstrap();
-              navigateTo({ kind: "home" });
-            }}
-            onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
-          />
-        </Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>
+            <ParentConsoleView
+              onExit={() => {
+                void loadBootstrap();
+                navigateTo({ kind: "home" });
+              }}
+              onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
@@ -258,11 +285,7 @@ function AppShell(): ReactElement {
 
   return (
     <>
-      {rateLimitMessage && (
-        <div className="mx-auto mt-5 max-w-5xl rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
-          {rateLimitMessage}
-        </div>
-      )}
+      {rateLimitBanner}
       <HomeLandingView
         boot={boot}
         errorMsg={errorMsg}

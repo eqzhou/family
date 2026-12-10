@@ -1,7 +1,7 @@
-import { BookOpenCheck, Compass, LogOut, Plus, Sparkles, SunMedium, Volume2 } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { BookOpenCheck, Compass, LogOut, Sparkles, SunMedium, Volume2 } from "lucide-react";
+import { type ReactElement } from "react";
 import type { BootstrapDTO, ChildProfile, PublicUser } from "../types/api";
-import { apiClient } from "../services/apiClient";
+import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
@@ -33,25 +33,6 @@ export function HomeLandingView({
       : hourNow < 18
         ? "下午好 · 一起探索数感与英语"
         : "晚上好 · 温馨亲子绘本时光";
-  const [createError, setCreateError] = useState("");
-
-  const handleCreateFirstChild = async () => {
-    try {
-      const child = await apiClient.createChild({
-        display_name: "朵朵",
-        age_years: 4.0,
-        mode: "explorer",
-        avatar_emoji: "🌟",
-        interests: [],
-        math_stage: "M0",
-        english_stage: "E0",
-        daily_limit_seconds: 900,
-      });
-      onChildCreated(child);
-    } catch (err: unknown) {
-      setCreateError(err instanceof Error ? err.message : "创建第一个宝贝档案失败");
-    }
-  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-7 sm:px-8 sm:py-10">
@@ -114,24 +95,14 @@ export function HomeLandingView({
           )}
 
           {boot && boot.children.length === 0 && (
-            <section className="paper-card flex flex-col items-center gap-4 rounded-3xl px-6 py-8">
-              <div className="text-center">
-                <h2 className="text-2xl font-extrabold text-[#2B241E]">添加第一个宝贝档案</h2>
-                <p className="mt-2 text-sm leading-relaxed text-[#68594B]">
-                  还没有宝贝档案。创建第一个宝贝档案后，将自动进入其学习空间。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleCreateFirstChild()}
-                className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#225C3E] bg-[#388660] px-6 py-3 text-base font-extrabold text-white hover:bg-[#317855]"
-              >
-                <Plus className="h-5 w-5" /> 创建第一个宝贝档案
-              </button>
-              {createError && (
-                <p className="text-sm font-bold text-[#D96B43]">{createError}</p>
-              )}
-            </section>
+            <div className="my-6">
+              <AddChildCard
+                title="添加第一个宝贝档案"
+                description="还没有宝贝档案，填写昵称与年龄后将自动进入专属学习空间。"
+                submitLabel="创建第一个宝贝档案"
+                onCreated={onChildCreated}
+              />
+            </div>
           )}
 
           <main className="my-7 grid grid-cols-1 gap-6 sm:grid-cols-2">

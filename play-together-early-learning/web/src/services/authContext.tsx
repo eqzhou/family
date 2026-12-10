@@ -9,7 +9,8 @@ import {
 } from "react";
 import { apiClient, setAuthRequiredHandler, setRateLimitHandler } from "./apiClient";
 import { stopSpeaking } from "../speech/speechBridge";
-import { clearForestTheaterCompleted } from "./useForestTheater.ts";
+import { clearAudioBlobCache } from "../speech/speechPlayback";
+import { clearForestTheaterCompleted } from "./theaterStorage.ts";
 import { clearStorybookDraft } from "./storybookDraft.ts";
 import { setCurrentUserId } from "./userScope.ts";
 import type { AuthStatusDTO, PublicUser, RegisterReq, UserDailyQuota } from "../types/api";
@@ -20,6 +21,7 @@ export interface AuthContextValue {
   authStatus: AuthStatusDTO | null;
   loading: boolean;
   rateLimitMessage: string | null;
+  clearRateLimitMessage: () => void;
   refreshAuth: () => Promise<void>;
   login: (username: string, password: string) => Promise<PublicUser | null>;
   register: (req: RegisterReq) => Promise<PublicUser | null>;
@@ -35,10 +37,24 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
   const [loading, setLoading] = useState(true);
   const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
 
+  const clearRateLimitMessage = useCallback(() => {
+    setRateLimitMessage(null);
+  }, []);
+
   const applyUser = useCallback((nextUser: PublicUser | null, nextQuota: UserDailyQuota | null) => {
     setUser(nextUser);
     setQuota(nextQuota);
     setCurrentUserId(nextUser ? nextUser.id : "");
+  }, []);
+
+  const syncAuthStatus = useCallback(async (): Promise<AuthStatusDTO | null> => {
+    try {
+      const status = await apiClient.getAuthStatus();
+      setAuthStatus(status);
+      return status;
+    } catch {
+      return null;
+    }
   }, []);
 
   const refreshAuth = useCallback(async (): Promise<void> => {
@@ -75,6 +91,14 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
   const login = useCallback(
     async (username: string, password: string): Promise<PublicUser | null> => {
       const res = await apiClient.loginAccount({ username, password });
+      setRateLimitMessage(null);
+      setAuthStatus((prev) => ({
+        required: true,
+        authenticated: true,
+        hasUsers: true,
+        inviteRequired: prev?.inviteRequired ?? true,
+        user: res.user,
+      }));
       applyUser(res.user, null);
       try {
         const me = await apiClient.getMe();
@@ -90,6 +114,14 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
   const register = useCallback(
     async (req: RegisterReq): Promise<PublicUser | null> => {
       const res = await apiClient.registerAccount(req);
+      setRateLimitMessage(null);
+      setAuthStatus({
+        required: true,
+        authenticated: true,
+        hasUsers: true,
+        inviteRequired: true,
+        user: res.user,
+      });
       applyUser(res.user, null);
       try {
         const me = await apiClient.getMe();
@@ -108,17 +140,33 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
     } catch {
       // Best effort: local cleanup below still applies.
     }
+    stopSpeaking();
+    clearAudioBlobCache();
     // Clean local per-user state and drafts so the next account starts fresh.
     clearStorybookDraft();
     clearForestTheaterCompleted();
+    setRateLimitMessage(null);
     applyUser(null, null);
-  }, [applyUser]);
+    const latest = await syncAuthStatus();
+    if (!latest) {
+      setAuthStatus((prev) => ({
+        required: true,
+        authenticated: false,
+        hasUsers: prev?.hasUsers ?? true,
+        inviteRequired: prev?.inviteRequired ?? true,
+        user: null,
+      }));
+    }
+  }, [applyUser, syncAuthStatus]);
 
   useEffect(() => {
     setAuthRequiredHandler(() => {
       // A protected request hit 401: pull back to the login gate.
       stopSpeaking();
+      clearAudioBlobCache();
+      setRateLimitMessage(null);
       applyUser(null, null);
+      void syncAuthStatus();
     });
     setRateLimitHandler((message: string) => {
       setRateLimitMessage(message);
@@ -127,7 +175,7 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
       setAuthRequiredHandler(null);
       setRateLimitHandler(null);
     };
-  }, [applyUser]);
+  }, [applyUser, syncAuthStatus]);
 
   useEffect(() => {
     void refreshAuth();
@@ -140,12 +188,24 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
       authStatus,
       loading,
       rateLimitMessage,
+      clearRateLimitMessage,
       refreshAuth,
       login,
       register,
       logout,
     }),
-    [user, quota, authStatus, loading, rateLimitMessage, refreshAuth, login, register, logout],
+    [
+      user,
+      quota,
+      authStatus,
+      loading,
+      rateLimitMessage,
+      clearRateLimitMessage,
+      refreshAuth,
+      login,
+      register,
+      logout,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

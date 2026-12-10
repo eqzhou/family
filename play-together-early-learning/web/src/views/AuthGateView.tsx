@@ -1,11 +1,14 @@
-import { type FormEvent, type ReactElement, useState } from "react";
+import { type FormEvent, type ReactElement, useEffect, useState } from "react";
 import { KeyRound, UserRound } from "lucide-react";
 import { useAuth } from "../services/authContext";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 export function AuthGateView(): ReactElement {
   const { authStatus, login, register, rateLimitMessage } = useAuth();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const hasUsers = authStatus ? authStatus.hasUsers : true;
+  const inviteRequired = authStatus ? authStatus.inviteRequired : false;
+  const [mode, setMode] = useState<"login" | "register">(() => (hasUsers ? "login" : "register"));
+  const [userToggledMode, setUserToggledMode] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -13,8 +16,11 @@ export function AuthGateView(): ReactElement {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const hasUsers = authStatus ? authStatus.hasUsers : false;
-  const inviteRequired = authStatus ? authStatus.inviteRequired : false;
+  useEffect(() => {
+    if (!userToggledMode && authStatus) {
+      setMode(authStatus.hasUsers ? "login" : "register");
+    }
+  }, [authStatus, userToggledMode]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -76,6 +82,7 @@ export function AuthGateView(): ReactElement {
           <button
             type="button"
             onClick={() => {
+              setUserToggledMode(true);
               setMode("login");
               setError("");
             }}
@@ -88,6 +95,7 @@ export function AuthGateView(): ReactElement {
           <button
             type="button"
             onClick={() => {
+              setUserToggledMode(true);
               setMode("register");
               setError("");
             }}
