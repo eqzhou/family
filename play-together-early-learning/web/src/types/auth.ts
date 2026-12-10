@@ -43,6 +43,7 @@ export interface AuthStatusDTO {
   authenticated: boolean;
   hasUsers: boolean;
   inviteRequired: boolean;
+  bootstrapBlocked?: boolean;
   user: PublicUser | null;
 }
 

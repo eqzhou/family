@@ -40,6 +40,7 @@ def test_every_business_route_requires_login_and_csrf(tmp_path):
         "authenticated": False,
         "hasUsers": False,
         "inviteRequired": False,
+        "bootstrapBlocked": False,
         "user": None,
     }
     assert client.post("/api/auth/logout").json() == {"authenticated": False}

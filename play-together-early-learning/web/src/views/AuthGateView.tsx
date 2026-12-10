@@ -1,12 +1,13 @@
 import { type FormEvent, type ReactElement, useEffect, useState } from "react";
 import { KeyRound, UserRound } from "lucide-react";
 import { useAuth } from "../services/authContext";
+import { resolveAuthGatePresentation } from "../services/authGateState";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 export function AuthGateView(): ReactElement {
   const { authStatus, login, register, rateLimitMessage } = useAuth();
-  const hasUsers = authStatus ? authStatus.hasUsers : true;
-  const inviteRequired = authStatus ? authStatus.inviteRequired : false;
+  const gate = resolveAuthGatePresentation(authStatus);
+  const { hasUsers, inviteRequired, bootstrapBlocked, showInviteInput, registerDisabled } = gate;
   const [mode, setMode] = useState<"login" | "register">(() => (hasUsers ? "login" : "register"));
   const [userToggledMode, setUserToggledMode] = useState(false);
   const [username, setUsername] = useState("");
@@ -30,6 +31,10 @@ export function AuthGateView(): ReactElement {
       return;
     }
     if (mode === "register") {
+      if (bootstrapBlocked) {
+        setError(gate.blockedSubmitError);
+        return;
+      }
       if (inviteRequired && !inviteCode.trim()) {
         setError("请输入邀请码");
         return;
@@ -65,16 +70,21 @@ export function AuthGateView(): ReactElement {
           <h1 className="text-2xl font-extrabold tracking-tight text-[#2B241E]">
             一起玩 · 家庭启蒙绘本工坊
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#68594B]">
-            {hasUsers
-              ? "登录账号进入，不同账号数据相互隔离"
-              : "系统尚未创建任何账号，注册后将成为首个管理员"}
-          </p>
+          <p className="mt-2 text-sm leading-relaxed text-[#68594B]">{gate.subtitle}</p>
         </div>
 
-        {!hasUsers && (
+        {gate.noticeTone === "blocked" && (
+          <p
+            role="alert"
+            className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#B84A24]"
+          >
+            {gate.noticeText}
+          </p>
+        )}
+
+        {gate.noticeTone === "warning" && (
           <p className="rounded-2xl border-2 border-[#F6D58E] bg-[#FFF9E6] px-4 py-3 text-sm font-bold text-[#7D520A]">
-            创建首个管理员账号：注册后系统将把存量数据认领给该管理员。
+            {gate.noticeText}
           </p>
         )}
 
@@ -152,7 +162,7 @@ export function AuthGateView(): ReactElement {
                 onChange={(e) => setDisplayName(e.target.value)}
                 className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
               />
-              {inviteRequired && (
+              {showInviteInput && (
                 <>
                   <label htmlFor="auth-invite-code" className="sr-only">
                     邀请码
@@ -178,11 +188,15 @@ export function AuthGateView(): ReactElement {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || (mode === "register" && registerDisabled)}
             className="tactile-btn inline-flex items-center justify-center gap-2 rounded-2xl border-[#225C3E] bg-[#388660] py-3.5 text-base font-extrabold text-white hover:bg-[#317855] disabled:opacity-50"
           >
             <KeyRound className="h-5 w-5" />
-            {submitting ? "正在验证..." : mode === "login" ? "进入工坊" : "创建账号"}
+            {submitting
+              ? "正在验证..."
+              : mode === "login"
+                ? "进入工坊"
+                : gate.registerSubmitLabel}
           </button>
         </form>
       </div>

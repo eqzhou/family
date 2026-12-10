@@ -62,6 +62,7 @@ function unauthStatus(
     authenticated: false,
     hasUsers: prev?.hasUsers ?? hasUsersFallback,
     inviteRequired: prev?.inviteRequired ?? inviteFallback,
+    bootstrapBlocked: prev?.bootstrapBlocked ?? false,
     user: null,
   };
 }
@@ -158,6 +159,7 @@ export function createAuthController(deps: AuthControllerDeps): AuthController {
           authenticated: false,
           hasUsers: status.hasUsers,
           inviteRequired: status.inviteRequired,
+          bootstrapBlocked: Boolean(status.bootstrapBlocked),
           user: null,
         },
       });
@@ -183,6 +185,7 @@ export function createAuthController(deps: AuthControllerDeps): AuthController {
       authenticated: true,
       hasUsers: true,
       inviteRequired,
+      bootstrapBlocked: false,
       user: res.user,
     };
     applyAuthenticated(res.user, null, nextStatus, true);
@@ -229,7 +232,7 @@ export function createAuthController(deps: AuthControllerDeps): AuthController {
       }
     } catch {
       if (!isCurrent(epoch)) return;
-      applyUnauthenticated(unauthStatus(null, false, false));
+      applyUnauthenticated(unauthStatus(null, true, true));
     } finally {
       if (isCurrent(epoch)) updateState({ loading: false });
     }

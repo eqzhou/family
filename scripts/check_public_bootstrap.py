@@ -6,12 +6,20 @@ from pathlib import Path
 
 
 def has_bootstrap_secret(content: str) -> bool:
-    values = {}
+    values: dict[str, str] = {}
     for line in content.splitlines():
-        key, sep, value = line.strip().removeprefix("export ").partition("=")
-        if sep:
-            tokens = shlex.split(value, comments=True)
-            values[key.strip()] = " ".join(tokens).strip() if "$" not in value else ""
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        key, sep, value = stripped.removeprefix("export ").partition("=")
+        key = key.strip()
+        if sep and key in ("REGISTRATION_INVITE_CODE", "FAMILY_ACCESS_CODE"):
+            try:
+                tokens = shlex.split(value, comments=True)
+            except ValueError:
+                values[key] = ""
+            else:
+                values[key] = " ".join(tokens).strip() if "$" not in value else ""
     return any(values.get(key) for key in ("REGISTRATION_INVITE_CODE", "FAMILY_ACCESS_CODE"))
 
 

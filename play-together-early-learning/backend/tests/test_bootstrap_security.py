@@ -34,7 +34,9 @@ def test_unconfigured_upgrade_rejects_remote_bootstrap(tmp_path, headers, client
         db_path=db, gateway=LiveMock(), auth_config=AuthRuntimeConfig()
     )
     client = TestClient(app, headers={**CSRF, **headers}, client=(client_host, 1234))
-    assert client.get("/api/auth/status").json()["inviteRequired"] is True
+    remote_status = client.get("/api/auth/status").json()
+    assert remote_status["inviteRequired"] is True
+    assert remote_status["bootstrapBlocked"] is True
     # Keep CSRF same-origin even for a public Host, to exercise bootstrap enforcement.
     client.headers["Origin"] = (
         f"http://{headers.get('X-Forwarded-Host', headers.get('Host', 'testserver'))}"
@@ -48,13 +50,16 @@ def test_unconfigured_upgrade_rejects_remote_bootstrap(tmp_path, headers, client
     with open_sqlite_connection(db) as conn:
         assert conn.execute("SELECT user_id FROM children").fetchone()[0] == "legacy_owner"
     local = TestClient(app, headers=CSRF)
-    assert local.get("/api/auth/status").json()["inviteRequired"] is False
+    local_status = local.get("/api/auth/status").json()
+    assert local_status["inviteRequired"] is False
+    assert local_status["bootstrapBlocked"] is False
     assert (
         local.post(
             "/api/auth/register", json={"username": "owner", "password": TEST_PASSPHRASE}
         ).json()["user"]["role"]
         == "admin"
     )
+    assert client.get("/api/auth/status").json()["bootstrapBlocked"] is False
 
 
 @pytest.mark.parametrize(
@@ -99,8 +104,8 @@ def test_deploy_config_check_blocks_blank_existing_env(tmp_path):
     root = Path(__file__).resolve().parents[3]
     env = tmp_path / "config.env"
     for content, expected in [
-        ("FAMILY_ACCESS_CODE=\nREGISTRATION_INVITE_CODE=''\n", 1),
-        ("REGISTRATION_INVITE_CODE=secret-test-value\n", 0),
+        ("# don't break on comment = quote\nFAMILY_ACCESS_CODE=\nREGISTRATION_INVITE_CODE=''\n", 1),
+        ("# child's note = ok\nREGISTRATION_INVITE_CODE=secret-test-value\n", 0),
     ]:
         env.write_text(content)
         result = subprocess.run(

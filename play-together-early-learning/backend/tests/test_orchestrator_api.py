@@ -165,6 +165,7 @@ def test_public_family_access_gate_blocks_bots_and_sets_cookie(tmp_path: Path) -
         "authenticated": False,
         "hasUsers": True,
         "inviteRequired": True,
+        "bootstrapBlocked": False,
         "user": None,
     }
 

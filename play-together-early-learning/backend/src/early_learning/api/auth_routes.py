@@ -104,11 +104,16 @@ def build_auth_router(
         response.headers["Cache-Control"] = "private, no-store"
         has_users = repo.count_users() > 0
         user = repo.get_user_by_id(principal.user_id) if principal else None
+        local_bootstrap = allows_local_bootstrap(request)
+        bootstrap_blocked = (
+            not has_users and not config.registration_invite_code and not local_bootstrap
+        )
         return {
             "required": True,
             "authenticated": principal is not None,
             "hasUsers": has_users,
-            "inviteRequired": bool(config.registration_invite_code) or has_users or not allows_local_bootstrap(request),
+            "inviteRequired": bool(config.registration_invite_code) or has_users or not local_bootstrap,
+            "bootstrapBlocked": bootstrap_blocked,
             "user": user.to_public() if user else None,
         }
 
