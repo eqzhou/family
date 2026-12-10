@@ -30,6 +30,7 @@ from early_learning.orchestrator.printable_and_stickers import (
     mint_magic_sticker,
 )
 from early_learning.orchestrator.track_builder import build_steps_for_track
+from qinzi_hub.domain.auth import LEGACY_USER_ID
 from qinzi_hub.domain.models import (
     AgeInteractionMode,
     ChildProfile,
@@ -44,6 +45,7 @@ from qinzi_hub.safety.guardrails import evaluate_time_gate
 
 @dataclass
 class _ActiveMission:
+    user_id: str
     session: MissionSession
     words: list[str]
     struggles: list[str] = field(default_factory=list)
@@ -70,10 +72,26 @@ class LearningSessionOrchestrator:
         self._sessions: dict[str, _ActiveMission] = {}
         self._session_lock = threading.Lock()
 
-    def _evict_stale_sessions(self, max_sessions: int = 64) -> None:
-        while len(self._sessions) >= max_sessions:
-            oldest_id = next(iter(self._sessions))
-            self._sessions.pop(oldest_id, None)
+    def _evict_stale_sessions(
+        self, user_id: str, *, max_per_user: int = 8, max_total: int = 256
+    ) -> None:
+        user_sids = [sid for sid, act in self._sessions.items() if act.user_id == user_id]
+        while len(user_sids) >= max_per_user:
+            self._sessions.pop(user_sids.pop(0), None)
+        while len(self._sessions) >= max_total:
+            self._sessions.pop(next(iter(self._sessions)), None)
+
+    def clear_user_sessions(self, user_id: str, *, child_id: str | None = None) -> int:
+        """Evict active sessions owned by ``user_id`` (optionally scoped to one child)."""
+        with self._session_lock:
+            to_remove = [
+                sid
+                for sid, act in self._sessions.items()
+                if act.user_id == user_id and (child_id is None or act.session.child_id == child_id)
+            ]
+            for sid in to_remove:
+                self._sessions.pop(sid, None)
+            return len(to_remove)
 
     def _gate_for(self, child: ChildProfile) -> TimeGateState:
         stats = self._repo.get_session_stats(child.id)
@@ -92,7 +110,9 @@ class LearningSessionOrchestrator:
             budget=self._gateway.get_budget_summary(),
         )
 
-    def start_mission(self, child_id: str, track: TrainingTrack = "mixed") -> MissionSession:
+    def start_mission(
+        self, child_id: str, track: TrainingTrack = "mixed", *, user_id: str = LEGACY_USER_ID
+    ) -> MissionSession:  # TODO(Phase 2A): make user_id required (remove LEGACY_USER_ID default)
         child = self._repo.get_child(child_id)
         gate = self._gate_for(child)
 
@@ -123,16 +143,22 @@ class LearningSessionOrchestrator:
             time_gate=gate,
         )
         with self._session_lock:
-            self._evict_stale_sessions()
-            self._sessions[session_id] = _ActiveMission(session, practiced_words)
+            self._evict_stale_sessions(user_id=user_id)
+            self._sessions[session_id] = _ActiveMission(user_id, session, practiced_words)
         return session
 
     def submit_step(
-        self, session_id: str, step_id: str, answer: str, attempt_number: int = 1
+        self,
+        session_id: str,
+        step_id: str,
+        answer: str,
+        attempt_number: int = 1,
+        *,
+        user_id: str = LEGACY_USER_ID,  # TODO(Phase 2A): make user_id required
     ) -> StepSubmissionResult:
         with self._session_lock:
             active = self._sessions.get(session_id)
-        if active is None:
+        if active is None or active.user_id != user_id:
             raise KeyError(f"Unknown session_id: {session_id}")
         with active.lock:
             session = active.session
@@ -253,10 +279,12 @@ class LearningSessionOrchestrator:
             updated_mastery=mastery,
         )
 
-    def record_heartbeat(self, session_id: str, child_id: str, delta_seconds: int) -> TimeGateState:
+    def record_heartbeat(
+        self, session_id: str, child_id: str, delta_seconds: int, *, user_id: str = LEGACY_USER_ID
+    ) -> TimeGateState:  # TODO(Phase 2A): make user_id required
         with self._session_lock:
             active = self._sessions.get(session_id)
-            if active is None or active.session.child_id != child_id:
+            if active is None or active.user_id != user_id or active.session.child_id != child_id:
                 raise KeyError("未找到该孩子的学习会话")
         stats = self._repo.add_elapsed_seconds(child_id, delta_seconds)
         return evaluate_time_gate(
@@ -315,11 +343,21 @@ class LearningSessionOrchestrator:
             drawings_dir=self._drawings_dir,
         )
 
-    def delete_child_sticker(self, child_id: str, sticker_id: str) -> None:
+    def delete_child_sticker(
+        self,
+        child_id: str,
+        sticker_id: str,
+        *,
+        user_id: str = LEGACY_USER_ID,  # TODO(Phase 2A): make user_id required
+        allow_legacy_root: bool | None = None,
+    ) -> None:
         existing = self._repo.delete_sticker(child_id, sticker_id)
         if existing is not None:
-            remove_owned_drawing_file(self._drawings_dir, existing.image_url)
-            remove_owned_drawing_file(self._drawings_dir, existing.sketch_url)
+            legacy = user_id == LEGACY_USER_ID if allow_legacy_root is None else allow_legacy_root
+            for url in (existing.image_url, existing.sketch_url):
+                remove_owned_drawing_file(
+                    self._drawings_dir, url, user_id=user_id, allow_legacy_root=legacy
+                )
 
     def list_child_stickers(self, child_id: str) -> list[EarnedSticker]:
         return self._repo.list_stickers(child_id)
