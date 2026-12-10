@@ -1,6 +1,7 @@
-import { BookOpenCheck, Compass, Sparkles, SunMedium, Volume2 } from "lucide-react";
-import type { ReactElement } from "react";
-import type { BootstrapDTO, ChildProfile } from "../types/api";
+import { BookOpenCheck, Compass, LogOut, Plus, Sparkles, SunMedium, Volume2 } from "lucide-react";
+import { type ReactElement, useState } from "react";
+import type { BootstrapDTO, ChildProfile, PublicUser } from "../types/api";
+import { apiClient } from "../services/apiClient";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
@@ -10,6 +11,9 @@ interface Props {
   onRetry: () => void;
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
+  user: PublicUser | null;
+  onLogout: () => void;
+  onChildCreated: (child: ChildProfile) => void;
 }
 
 export function HomeLandingView({
@@ -18,6 +22,9 @@ export function HomeLandingView({
   onRetry,
   onOpenParent,
   onSelectChild,
+  user,
+  onLogout,
+  onChildCreated,
 }: Props): ReactElement {
   const hourNow = new Date().getHours();
   const timeGreeting =
@@ -26,6 +33,25 @@ export function HomeLandingView({
       : hourNow < 18
         ? "下午好 · 一起探索数感与英语"
         : "晚上好 · 温馨亲子绘本时光";
+  const [createError, setCreateError] = useState("");
+
+  const handleCreateFirstChild = async () => {
+    try {
+      const child = await apiClient.createChild({
+        display_name: "朵朵",
+        age_years: 4.0,
+        mode: "explorer",
+        avatar_emoji: "🌟",
+        interests: [],
+        math_stage: "M0",
+        english_stage: "E0",
+        daily_limit_seconds: 900,
+      });
+      onChildCreated(child);
+    } catch (err: unknown) {
+      setCreateError(err instanceof Error ? err.message : "创建第一个宝贝档案失败");
+    }
+  };
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-7 sm:px-8 sm:py-10">
@@ -35,14 +61,29 @@ export function HomeLandingView({
             <SunMedium className="h-4 w-4 text-[#D89216]" />
             {timeGreeting}
           </span>
-
-          <button
-            type="button"
-            onClick={onOpenParent}
-            className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#2B241E]/22 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
-          >
-            <BookOpenCheck className="h-4 w-4 text-[#388660]" /> 学习档案与打印台
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {user && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EAD8] px-3.5 py-1 text-xs font-extrabold text-[#2B241E]">
+                <Sparkles className="h-4 w-4" /> 当前账号：{user.display_name}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onOpenParent}
+              className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#2B241E]/22 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+            >
+              <BookOpenCheck className="h-4 w-4 text-[#388660]" /> 学习档案与打印台
+            </button>
+            {user && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#D96B43]/40 bg-[#FFF5EE] px-4 py-2 text-sm font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]"
+              >
+                <LogOut className="h-4 w-4" /> 退出登录
+              </button>
+            )}
+          </div>
         </div>
 
         <section className="paper-card flex flex-col-reverse items-center justify-between gap-5 rounded-3xl px-6 py-6 sm:flex-row sm:px-9 sm:py-7">
@@ -70,6 +111,27 @@ export function HomeLandingView({
             <div className="my-5 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] p-4 font-bold text-[#D96B43]">
               {errorMsg}
             </div>
+          )}
+
+          {boot && boot.children.length === 0 && (
+            <section className="paper-card flex flex-col items-center gap-4 rounded-3xl px-6 py-8">
+              <div className="text-center">
+                <h2 className="text-2xl font-extrabold text-[#2B241E]">添加第一个宝贝档案</h2>
+                <p className="mt-2 text-sm leading-relaxed text-[#68594B]">
+                  还没有宝贝档案。创建第一个宝贝档案后，将自动进入其学习空间。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCreateFirstChild()}
+                className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#225C3E] bg-[#388660] px-6 py-3 text-base font-extrabold text-white hover:bg-[#317855]"
+              >
+                <Plus className="h-5 w-5" /> 创建第一个宝贝档案
+              </button>
+              {createError && (
+                <p className="text-sm font-bold text-[#D96B43]">{createError}</p>
+              )}
+            </section>
           )}
 
           <main className="my-7 grid grid-cols-1 gap-6 sm:grid-cols-2">

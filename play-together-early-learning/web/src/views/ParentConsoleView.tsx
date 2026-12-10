@@ -1,10 +1,13 @@
-import { ArrowLeft, Printer, RefreshCcw, Utensils } from "lucide-react";
+import { ArrowLeft, Plus, Printer, RefreshCcw, Trash2, Utensils } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
-import type { AgeInteractionMode, ParentDashboardDTO } from "../types/api";
+import { useAuth } from "../services/authContext";
+import type { AgeInteractionMode, CreateChildReq, ParentDashboardDTO } from "../types/api";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
+import { InviteManagerPanel } from "../visualizers/InviteManagerPanel";
 import { ParentBudgetBanner } from "../visualizers/ParentBudgetBanner";
 import { ParentMasteryPanel } from "../visualizers/ParentMasteryPanel";
+import { QuotaProgressCard } from "../visualizers/QuotaProgressCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
@@ -18,7 +21,11 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
   const [actionError, setActionError] = useState("");
   const [savingId, setSavingId] = useState<string | null>(null);
   const [newInterest, setNewInterest] = useState<Record<string, string>>({});
+  const [newChildName, setNewChildName] = useState("");
+  const [newChildAge, setNewChildAge] = useState("4.0");
+  const [newChildMode, setNewChildMode] = useState<AgeInteractionMode>("explorer");
   const reloadSeqRef = useRef(0);
+  const { user } = useAuth();
 
   const reload = useCallback(async () => {
     const seq = reloadSeqRef.current + 1;
@@ -93,6 +100,43 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
     void handleUpdateInterests(childId, [...currentInterests, val]);
   };
 
+  const handleAddChild = async () => {
+    const name = newChildName.trim();
+    const age = Number(newChildAge);
+    if (!name || newChildAge.trim() === "" || !Number.isFinite(age)) {
+      setActionError("请填写孩子名称与有效年龄");
+      return;
+    }
+    setActionError("");
+    try {
+      const req: CreateChildReq = {
+        display_name: name,
+        age_years: age,
+        mode: newChildMode,
+        avatar_emoji: "🌟",
+        interests: [],
+        math_stage: "M0",
+        english_stage: "E0",
+        daily_limit_seconds: 900,
+      };
+      await apiClient.createChild(req);
+      setNewChildName("");
+      await reload();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "创建孩子档案失败");
+    }
+  };
+
+  const handleDeleteChild = async (childId: string) => {
+    setActionError("");
+    try {
+      await apiClient.deleteChild(childId);
+      await reload();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "删除孩子档案失败");
+    }
+  };
+
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-7 px-5 py-7">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2B241E]/15 pb-4">
@@ -127,7 +171,58 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
         <p className="py-12 text-center font-bold text-[#68594B]">正在读取本地学情档案...</p>
       ) : (
         <>
-          <ParentBudgetBanner budget={dash.budget} />
+          {user && user.role === "admin" ? (
+            <>
+              <ParentBudgetBanner budget={dash.budget} />
+              <InviteManagerPanel />
+            </>
+          ) : (
+            dash.quota ? <QuotaProgressCard quota={dash.quota} /> : null
+          )}
+
+          <section className="paper-card flex flex-wrap items-center gap-3 rounded-3xl px-6 py-5">
+            <h2 className="text-lg font-extrabold text-[#2B241E]">新增孩子档案</h2>
+            <label className="flex items-center gap-2 text-sm font-bold text-[#2B241E]">
+              孩子名称
+              <input
+                type="text"
+                aria-label="孩子名称"
+                placeholder="如：朵朵"
+                value={newChildName}
+                onChange={(e) => setNewChildName(e.target.value)}
+                className="rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-3 py-2"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm font-bold text-[#2B241E]">
+              年龄（岁）
+              <input
+                type="number"
+                step="0.5"
+                aria-label="孩子年龄"
+                value={newChildAge}
+                onChange={(e) => setNewChildAge(e.target.value)}
+                className="w-20 rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2 py-2"
+              />
+            </label>
+            <label className="flex items-center gap-2 text-sm font-bold text-[#2B241E]">
+              模式
+              <select
+                value={newChildMode}
+                onChange={(e) => setNewChildMode(e.target.value as AgeInteractionMode)}
+                className="rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2 py-2"
+              >
+                <option value="explorer">自主探索</option>
+                <option value="director">家长实景陪玩</option>
+              </select>
+            </label>
+            <button
+              type="button"
+              onClick={() => void handleAddChild()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F6D58E] px-4 py-2 text-sm font-extrabold text-[#2B241E]"
+            >
+              <Plus className="h-4 w-4" /> 添加
+            </button>
+          </section>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {dash.children.map((child) => {
@@ -150,13 +245,22 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                         {stickers.length} 幅
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onOpenPrintable(child.id)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#F6D58E] px-3.5 py-2 text-sm font-extrabold"
-                    >
-                      <Printer className="h-4 w-4" /> 打印今日 A4 练习纸
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenPrintable(child.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#F6D58E] px-3.5 py-2 text-sm font-extrabold"
+                      >
+                        <Printer className="h-4 w-4" /> 打印今日 A4 练习纸
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteChild(child.id)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#D96B43]/40 bg-[#FFF5EE] px-3.5 py-2 text-sm font-extrabold text-[#D96B43]"
+                      >
+                        <Trash2 className="h-4 w-4" /> 删除孩子
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#FAF6EE] p-3.5 text-sm">

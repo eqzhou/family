@@ -3,6 +3,8 @@
  * Detects native MediaRecorder MIME type, supports AbortSignal cancellation, and always releases mic tracks.
  */
 
+import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient";
+
 export interface RecordOptions {
   language?: string | null;
   signal?: AbortSignal;
@@ -134,7 +136,27 @@ export async function captureAndTranscribe(
       form.append("language", language);
     }
 
-    const res = await fetch("/api/speech/stt", { method: "POST", body: form, signal });
+    const res = await fetch("/api/speech/stt", {
+      method: "POST",
+      body: form,
+      signal,
+      headers: { "X-Requested-With": "fetch" },
+    });
+    if (res.status === 401) {
+      notifyAuthRequired();
+      return null;
+    }
+    if (res.status === 429) {
+      let message = "语音服务限流中，请稍后再试";
+      try {
+        const body = (await res.json()) as { detail?: unknown };
+        if (typeof body.detail === "string" && body.detail) message = body.detail;
+      } catch {
+        // Non-JSON 429 body; keep the default Chinese message.
+      }
+      notifyRateLimit(message);
+      return null;
+    }
     if (!res.ok) return null;
     const data = (await res.json()) as { text: string; fallback_required: boolean };
     return data.text.trim() || null;

@@ -3,6 +3,8 @@
  * Isolates DOM Audio / Web Speech / fetch AbortController I/O from queue scheduling.
  */
 
+import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient";
+
 export type SpeechLang = "zh-CN" | "en-US";
 
 export interface SpeechVoiceOptions {
@@ -216,7 +218,10 @@ export async function fetchTtsBlob(
   try {
     const res = await fetch("/api/speech/tts", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "fetch",
+      },
       signal: controller.signal,
       body: JSON.stringify({
         text,
@@ -225,6 +230,21 @@ export async function fetchTtsBlob(
         style,
       }),
     });
+    if (res.status === 401) {
+      notifyAuthRequired();
+      return null;
+    }
+    if (res.status === 429) {
+      let message = "语音服务限流中，请稍后再试";
+      try {
+        const body = (await res.json()) as { detail?: unknown };
+        if (typeof body.detail === "string" && body.detail) message = body.detail;
+      } catch {
+        // Non-JSON 429 body; keep the default Chinese message.
+      }
+      notifyRateLimit(message);
+      return null;
+    }
     if (!isCurrentEpoch() || res.status !== 200) return null;
     const blob = await res.blob();
     if (!isCurrentEpoch() || blob.size === 0) return null;
