@@ -115,7 +115,7 @@ class ChildProfiles:
         interests: list[str] | None = None,
         math_stage: Literal["M0", "M1", "M2", "M3"] = "M0",
         english_stage: Literal["E0", "E1", "E2", "E3"] = "E0",
-        daily_limit_seconds: int = 900,
+        daily_limit_seconds: int = 0,
     ) -> ChildProfile:
         child = ChildProfile(
             id=generate_child_id(),

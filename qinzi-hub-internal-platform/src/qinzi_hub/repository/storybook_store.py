@@ -104,6 +104,7 @@ class StorybookRepository:
                 book.model_used = model
             if all(p.image_url for p in book.pages):
                 book.status = "ready"
+                book.partial_reason = ""
             self._update_book(conn, user_id, book)
             return book, old_url if old_url != image_url else None
 
@@ -120,14 +121,39 @@ class StorybookRepository:
                    WHERE json_extract(payload_json, '$.status') = 'illustrating'"""
             )
 
-    def finish_illustrating(
+    def mark_illustrating(
         self, user_id: str, child_id: str, book_id: str
+    ) -> IllustratedStorybook | None:
+        """Atomically transition a book back to illustrating state (e.g. for fill-missing)."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            book = self._read_book(conn, user_id, child_id, book_id)
+            if book:
+                book.status = "illustrating"
+                book.partial_reason = ""
+                self._update_book(conn, user_id, book)
+            return book
+
+    def finish_illustrating(
+        self,
+        user_id: str,
+        child_id: str,
+        book_id: str,
+        *,
+        partial_reason: str = "",
     ) -> IllustratedStorybook | None:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             book = self._read_book(conn, user_id, child_id, book_id)
             if book:
-                book.status = "ready" if all(p.image_url for p in book.pages) else "partial"
+                if all(p.image_url for p in book.pages):
+                    book.status = "ready"
+                    book.partial_reason = ""
+                else:
+                    book.status = "partial"
+                    cleaned_reason = partial_reason.strip()
+                    if cleaned_reason:
+                        book.partial_reason = cleaned_reason
                 self._update_book(conn, user_id, book)
             return book
 

@@ -18,6 +18,7 @@ from qinzi_hub.domain.auth import (
     generate_session_id,
     generate_user_id,
 )
+from qinzi_hub.repository.auth_admin_repo import AuthAdminStore
 from qinzi_hub.repository.schema import TENANT_TABLES, initialize_database
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.safety.password import normalize_username
@@ -30,6 +31,7 @@ class AuthRepository:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
             initialize_database(conn)
+        self._admin = AuthAdminStore(self._connect)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)
@@ -260,3 +262,33 @@ class AuthRepository:
                     (format_utc_iso(utc_now()), invite_id),
                 ).rowcount
             )
+
+    def update_display_name(self, user_id: str, display_name: str) -> User:
+        return self._admin.update_display_name(user_id, display_name)
+
+    def update_password(
+        self,
+        user_id: str,
+        password_hash: str,
+        *,
+        keep_session_id: str | None = None,
+    ) -> int:
+        return self._admin.update_password(user_id, password_hash, keep_session_id=keep_session_id)
+
+    def list_user_sessions(self, user_id: str) -> list[AuthSession]:
+        return self._admin.list_user_sessions(user_id)
+
+    def revoke_session_by_id(self, user_id: str, session_id: str) -> bool:
+        return self._admin.revoke_session_by_id(user_id, session_id)
+
+    def revoke_other_sessions(self, user_id: str, *, keep_session_id: str) -> int:
+        return self._admin.revoke_other_sessions(user_id, keep_session_id=keep_session_id)
+
+    def touch_session_seen(self, session_id: str, *, last_seen_at: str) -> None:
+        self._admin.touch_session_seen(session_id, last_seen_at=last_seen_at)
+
+    def list_users(self) -> list[User]:
+        return self._admin.list_users()
+
+    def set_user_active(self, user_id: str, *, is_active: bool) -> User:
+        return self._admin.set_user_active(user_id, is_active=is_active)

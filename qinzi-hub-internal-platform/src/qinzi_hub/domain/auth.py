@@ -136,6 +136,32 @@ class AuthSession(BaseModel):
     def is_revoked(self) -> bool:
         return self.revoked_at is not None
 
+    def to_info(self, *, current_session_id: str = "") -> UserSessionInfo:
+        """Project session to safe client view (omitting token_hash)."""
+        return UserSessionInfo(
+            id=self.id,
+            created_at=self.created_at,
+            expires_at=self.expires_at,
+            last_seen_at=self.last_seen_at,
+            user_agent=self.user_agent,
+            ip_address=self.ip_address,
+            is_current=bool(current_session_id) and self.id == current_session_id,
+        )
+
+
+class UserSessionInfo(BaseModel):
+    """Safe active session summary returned to the logged-in user (never contains token_hash)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    created_at: str
+    expires_at: str
+    last_seen_at: str
+    user_agent: str = ""
+    ip_address: str = ""
+    is_current: bool = False
+
 
 class InviteCode(BaseModel):
     """Database-managed registration invite code created by an administrator."""

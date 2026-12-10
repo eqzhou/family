@@ -10,7 +10,14 @@ from pathlib import Path
 from qinzi_hub.domain.auth import QuotaCheckResult, QuotaKind, UserDailyQuota, UserQuotaPolicy
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
-from qinzi_hub.safety.quota import QuotaExceededError, build_user_quota_view, evaluate_user_quota
+from qinzi_hub.safety.quota import (
+    QUOTA_OVERRIDE_SETTING_KEY,
+    QuotaExceededError,
+    build_user_quota_view,
+    evaluate_user_quota,
+    parse_quota_override_json,
+    validate_quota_policy,
+)
 from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
 
 
@@ -182,3 +189,98 @@ class AiUsageRepository:
                     (on_date or date.today()).isoformat(),
                 ),
             )
+
+    def get_user_quota_override(self, user_id: str) -> UserQuotaPolicy | None:
+        """Read a user's per-account AI quota override from user_settings, if set."""
+        with open_sqlite_connection(self._db_path) as conn:
+            row = conn.execute(
+                "SELECT value FROM user_settings WHERE user_id = ? AND key = ?",
+                (user_id, QUOTA_OVERRIDE_SETTING_KEY),
+            ).fetchone()
+        return parse_quota_override_json(str(row["value"])) if row else None
+
+    def set_user_quota_override(
+        self, user_id: str, policy: UserQuotaPolicy | None
+    ) -> UserQuotaPolicy | None:
+        """Persist a validated per-user quota override, or delete it when policy is None."""
+        with open_sqlite_connection(self._db_path) as conn:
+            if policy is None:
+                conn.execute(
+                    "DELETE FROM user_settings WHERE user_id = ? AND key = ?",
+                    (user_id, QUOTA_OVERRIDE_SETTING_KEY),
+                )
+                return None
+            validated = validate_quota_policy(policy)
+            conn.execute(
+                """INSERT INTO user_settings (user_id, key, value, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(user_id, key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = excluded.updated_at""",
+                (
+                    user_id,
+                    QUOTA_OVERRIDE_SETTING_KEY,
+                    validated.model_dump_json(),
+                    format_utc_iso(utc_now()),
+                ),
+            )
+            return validated
+
+    def list_user_quota_overrides(self) -> dict[str, UserQuotaPolicy]:
+        """Return all valid per-user quota overrides keyed by user_id."""
+        with open_sqlite_connection(self._db_path) as conn:
+            rows = conn.execute(
+                "SELECT user_id, value FROM user_settings WHERE key = ?",
+                (QUOTA_OVERRIDE_SETTING_KEY,),
+            ).fetchall()
+        overrides: dict[str, UserQuotaPolicy] = {}
+        for row in rows:
+            parsed = parse_quota_override_json(str(row["value"]))
+            if parsed is not None:
+                overrides[str(row["user_id"])] = parsed
+        return overrides
+
+    def resolve_user_quota_policy(
+        self, user_id: str, *, default_policy: UserQuotaPolicy
+    ) -> UserQuotaPolicy:
+        """Return user's override policy when configured, otherwise default_policy."""
+        override = self.get_user_quota_override(user_id)
+        return override if override is not None else default_policy
+
+    def list_daily_usage_all(
+        self,
+        *,
+        default_policy: UserQuotaPolicy,
+        on_date: date | None = None,
+    ) -> dict[str, UserDailyQuota]:
+        """Return effective daily quota snapshots for every user (merging per-user overrides)."""
+        target = (on_date or date.today()).isoformat()
+        with open_sqlite_connection(self._db_path) as conn:
+            user_rows = conn.execute("SELECT id FROM users").fetchall()
+            usage_rows = conn.execute(
+                "SELECT * FROM ai_usage_daily WHERE usage_date = ?", (target,)
+            ).fetchall()
+            override_rows = conn.execute(
+                "SELECT user_id, value FROM user_settings WHERE key = ?",
+                (QUOTA_OVERRIDE_SETTING_KEY,),
+            ).fetchall()
+
+        overrides: dict[str, UserQuotaPolicy] = {}
+        for row in override_rows:
+            parsed = parse_quota_override_json(str(row["value"]))
+            if parsed is not None:
+                overrides[str(row["user_id"])] = parsed
+
+        usage_by_user: dict[str, UserDailyQuota] = {
+            str(row["user_id"]): UserDailyQuota(**dict(row)) for row in usage_rows
+        }
+        all_user_ids = (
+            {str(row["id"]) for row in user_rows} | set(usage_by_user) | set(overrides)
+        )
+
+        result: dict[str, UserDailyQuota] = {}
+        for uid in sorted(all_user_ids):
+            raw_usage = usage_by_user.get(uid) or UserDailyQuota(user_id=uid, usage_date=target)
+            effective_policy = overrides.get(uid, default_policy)
+            result[uid] = build_user_quota_view(raw_usage, effective_policy)
+        return result

@@ -16,6 +16,7 @@ from qinzi_hub.domain.models import (
     SessionStats,
 )
 from qinzi_hub.repository.child_profiles import ChildProfiles
+from qinzi_hub.repository.learner_history import LearnerHistoryStore
 from qinzi_hub.repository.learner_port import LearnerRepository as LearnerRepository
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
@@ -31,6 +32,7 @@ class SQLiteLearnerRepository(ChildProfiles):
         enable_sqlite_wal(self._db_path)
         with self._connect() as conn:
             initialize_database(conn, default_pin=default_pin)
+        self._history = LearnerHistoryStore(self._connect)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)
@@ -151,6 +153,16 @@ class SQLiteLearnerRepository(ChildProfiles):
                 bonus_seconds=row["bonus_seconds"],
                 completed_missions=row["completed_missions"],
             )
+
+    def list_session_history(
+        self,
+        user_id: str,
+        child_id: str,
+        *,
+        days: int = 14,
+        end_date: date | None = None,
+    ) -> list[SessionStats]:
+        return self._history.list_session_history(user_id, child_id, days=days, end_date=end_date)
 
     def add_elapsed_seconds(
         self, user_id: str, child_id: str, delta_seconds: int, on_date: date | None = None
@@ -278,35 +290,12 @@ class SQLiteLearnerRepository(ChildProfiles):
     def save_report(
         self, user_id: str, report: ParentReport, *, complete_mission: bool = False
     ) -> None:
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            self._require_child(conn, user_id, report.child_id)
-            conn.execute(
-                """
-                INSERT INTO parent_reports (user_id, child_id, report_date, payload_json)
-                VALUES (?, ?, ?, ?)
-                ON CONFLICT(child_id, report_date) DO UPDATE SET payload_json=excluded.payload_json
-                WHERE parent_reports.user_id = excluded.user_id
-                """,
-                (user_id, report.child_id, report.report_date, report.model_dump_json()),
-            )
-
-            if complete_mission:
-                conn.execute(
-                    """INSERT INTO daily_sessions (user_id, child_id, session_date, completed_missions)
-                       VALUES (?, ?, ?, 1) ON CONFLICT(child_id, session_date) DO UPDATE
-                       SET completed_missions = completed_missions + 1 WHERE daily_sessions.user_id = excluded.user_id""",
-                    (user_id, report.child_id, report.report_date),
-                )
+        self._history.save_report(user_id, report, complete_mission=complete_mission)
 
     def get_latest_report(self, user_id: str, child_id: str) -> ParentReport | None:
-        self.get_child(user_id, child_id)
-        with self._connect() as conn:
-            row = conn.execute(
-                "SELECT payload_json FROM parent_reports WHERE user_id = ? AND child_id = ? ORDER BY report_date DESC LIMIT 1",
-                (
-                    user_id,
-                    child_id,
-                ),
-            ).fetchone()
-            return ParentReport.model_validate_json(row["payload_json"]) if row else None
+        return self._history.get_latest_report(user_id, child_id)
+
+    def list_reports(
+        self, user_id: str, child_id: str, *, limit: int = 14
+    ) -> list[ParentReport]:
+        return self._history.list_reports(user_id, child_id, limit=limit)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Annotated, Protocol
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -16,12 +17,15 @@ from qinzi_hub.safety.session_auth import (
     hash_session_token,
     is_secure_request,
     is_session_expired,
+    parse_utc_iso,
     read_session_cookie,
     set_session_cookie,
     should_renew_session,
     utc_now,
     verify_csrf_headers,
 )
+
+LAST_SEEN_TOUCH_INTERVAL_SECONDS = 15 * 60
 
 
 class SessionLookupPort(Protocol):
@@ -86,6 +90,21 @@ def resolve_request_origin(request: Request) -> str:
     return f"{scheme}://{host}"
 
 
+def _should_touch_last_seen(
+    last_seen_at: str,
+    *,
+    now: datetime,
+    min_interval_seconds: int = LAST_SEEN_TOUCH_INTERVAL_SECONDS,
+) -> bool:
+    if not last_seen_at:
+        return True
+    try:
+        previous = parse_utc_iso(last_seen_at)
+    except ValueError:
+        return True
+    return (now - previous).total_seconds() >= min_interval_seconds
+
+
 def get_optional_principal(request: Request, response: Response) -> Principal | None:
     """Resolve current authenticated Principal from session cookie, performing sliding renewal."""
     ctx = _get_auth_context(request)
@@ -105,12 +124,16 @@ def get_optional_principal(request: Request, response: Response) -> Principal | 
     if session.is_revoked or is_session_expired(session.expires_at, now=now):
         return None
 
+    if principal.session_id != session.id:
+        principal = principal.model_copy(update={"session_id": session.id})
+
+    now_iso = format_utc_iso(now)
     if should_renew_session(session.expires_at, ttl_days=ctx.session_ttl_days, now=now):
         new_expiry = compute_session_expiry(ctx.session_ttl_days, now=now)
         ctx.session_store.renew_session(
             session.id,
             new_expires_at=format_utc_iso(new_expiry),
-            last_seen_at=format_utc_iso(now),
+            last_seen_at=now_iso,
         )
         request.state.renewed_session_token = raw_token
         set_session_cookie(
@@ -120,6 +143,10 @@ def get_optional_principal(request: Request, response: Response) -> Principal | 
             secure=is_secure_request(request.url.scheme, request.headers.get("x-forwarded-proto")),
             cookie_name=ctx.cookie_name,
         )
+    elif _should_touch_last_seen(session.last_seen_at, now=now):
+        touch = getattr(ctx.session_store, "touch_session_seen", None)
+        if callable(touch):
+            touch(session.id, last_seen_at=now_iso)
 
     request.state.principal = principal
     return principal

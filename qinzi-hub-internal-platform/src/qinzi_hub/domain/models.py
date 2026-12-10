@@ -24,7 +24,7 @@ class ChildProfile(BaseModel):
     interests: list[str] = Field(default_factory=list)
     math_stage: Literal["M0", "M1", "M2", "M3"] = "M0"
     english_stage: Literal["E0", "E1", "E2", "E3"] = "E0"
-    daily_limit_seconds: int = 900
+    daily_limit_seconds: int = 0
 
 
 class MasteryRecord(BaseModel):
@@ -110,6 +110,7 @@ class IllustratedStorybook(BaseModel):
     protagonist: str
     theme: str
     status: Literal["illustrating", "ready", "partial"] = "ready"
+    partial_reason: str = ""
     split_reason_zh: str = ""
     character_bible_en: str = ""
     setting_en: str = ""

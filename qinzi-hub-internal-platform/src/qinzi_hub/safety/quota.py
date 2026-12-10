@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from datetime import datetime, timedelta
 
+from pydantic import ValidationError
 from qinzi_hub.domain.auth import (
     Principal,
     QuotaCheckResult,
@@ -13,6 +15,34 @@ from qinzi_hub.domain.auth import (
     UserQuotaPolicy,
 )
 from qinzi_hub.domain.models import BudgetSummary
+
+QUOTA_OVERRIDE_SETTING_KEY = "quota_override_json"
+_LOGGER = logging.getLogger(__name__)
+
+
+def validate_quota_policy(policy: UserQuotaPolicy) -> UserQuotaPolicy:
+    """Validate and normalize a UserQuotaPolicy before persisting or applying it."""
+    if not math.isfinite(policy.daily_budget_usd) or policy.daily_budget_usd < 0:
+        raise ValueError("每日预算限额必须为非负有限数值")
+    if policy.daily_ai_call_limit < 0 or policy.daily_image_limit < 0:
+        raise ValueError("每日调用与生图限额必须为非负整数")
+    return UserQuotaPolicy(
+        daily_budget_usd=round(policy.daily_budget_usd, 6),
+        daily_ai_call_limit=policy.daily_ai_call_limit,
+        daily_image_limit=policy.daily_image_limit,
+    )
+
+
+def parse_quota_override_json(raw: str | None) -> UserQuotaPolicy | None:
+    """Parse persisted quota_override_json; return None safely if empty or malformed."""
+    if not raw or not raw.strip():
+        return None
+    try:
+        parsed = UserQuotaPolicy.model_validate_json(raw)
+        return validate_quota_policy(parsed)
+    except (ValidationError, ValueError) as exc:
+        _LOGGER.warning("Ignoring malformed quota_override_json: %s", exc)
+        return None
 
 
 class QuotaExceededError(Exception):
