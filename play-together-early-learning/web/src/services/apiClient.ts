@@ -1,19 +1,29 @@
 import type {
   AgeInteractionMode,
+  AuthResponseDTO,
+  AuthStatusDTO,
   BootstrapDTO,
   ChildProfile,
+  CreateChildReq,
+  CreateInviteReq,
   EarnedSticker,
   IllustratedStorybook,
+  InviteCode,
+  LoginReq,
   MasteryRecord,
   MathProblem,
   MissionSession,
   ParentDashboardDTO,
   PrintableWorksheetDTO,
+  PublicUser,
+  QuotaErrorBody,
+  RegisterReq,
   RoleplayScenario,
   RoleplayTurnResponse,
   StepSubmissionResult,
   TimeGateState,
   TrainingTrack,
+  UserDailyQuota,
   VocabWallItem,
 } from "../types/api";
 
@@ -37,19 +47,92 @@ export function setAuthRequiredHandler(handler: (() => void) | null): void {
   authRequiredHandler = handler;
 }
 
+/**
+ * Invoked when a protected request receives 401, so callers can pull the
+ * user back to the login gate (session expired / revoked / cleared).
+ */
+export function notifyAuthRequired(): void {
+  authRequiredHandler?.();
+}
+
+let rateLimitHandler: ((message: string) => void) | null = null;
+
+export function setRateLimitHandler(handler: ((message: string) => void) | null): void {
+  rateLimitHandler = handler;
+}
+
+/** Surfaces a 429 business/rate-limit message to the UI layer. */
+export function notifyRateLimit(message: string): void {
+  rateLimitHandler?.(message);
+}
+
+export class RateLimitError extends Error {
+  public readonly code: string | null;
+  public readonly retryAfterSeconds: number | null;
+  public readonly quota: UserDailyQuota | null;
+
+  constructor(
+    message: string,
+    code: string | null = null,
+    retryAfterSeconds: number | null = null,
+    quota: UserDailyQuota | null = null,
+  ) {
+    super(message);
+    this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
+    this.quota = quota;
+  }
+}
+
+function isQuotaErrorBody(value: unknown): value is QuotaErrorBody {
+  if (!value || typeof value !== "object") return false;
+  const body = value as Record<string, unknown>;
+  return typeof body.detail === "string";
+}
+
+async function parseErrorBody(response: Response): Promise<QuotaErrorBody> {
+  try {
+    const body: unknown = await response.json();
+    if (isQuotaErrorBody(body)) return body;
+  } catch {
+    // Non-JSON error body; fall back to the status-based detail below.
+  }
+  return { detail: `接口请求失败 (${response.status})` };
+}
+
+function requestJsonHeaders(init?: RequestInit): HeadersInit {
+  // Every request (including the native TTS/STT fetches) must carry
+  // X-Requested-With: fetch to satisfy the backend CSRF contract.
+  const headers: Record<string, string> = { "X-Requested-With": "fetch" };
+  const method = init?.method ?? "GET";
+  if (method !== "GET" && method !== "HEAD") {
+    headers["Content-Type"] = "application/json";
+  }
+  return { ...headers, ...(init?.headers as Record<string, string> | undefined) };
+}
+
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+    headers: requestJsonHeaders(init),
   });
   if (response.status === 423) {
     const body = (await response.json()) as { detail: TimeGateState };
     throw new LockedGateError(body.detail);
   }
+  if (response.status === 429) {
+    const errBody = await parseErrorBody(response);
+    throw new RateLimitError(
+      errBody.detail,
+      typeof errBody.code === "string" ? errBody.code : null,
+      typeof errBody.retry_after_seconds === "number" ? errBody.retry_after_seconds : null,
+      errBody.quota ?? null,
+    );
+  }
   if (!response.ok) {
     let detail = `接口请求失败 (${response.status})`;
     try {
-      const errBody = (await response.json()) as { detail?: string };
+      const errBody = (await response.json()) as { detail?: unknown };
       if (typeof errBody.detail === "string" && errBody.detail) {
         detail = errBody.detail;
       }
@@ -57,8 +140,13 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       // ignore non-json error body
     }
     if (response.status === 401) {
-      authRequiredHandler?.();
-      throw new AuthRequiredError(detail);
+      // Login failures are plain 401s with a readable detail; they must not
+      // trigger the global "session required" handler.
+      if (!url.includes("/api/auth/login")) {
+        authRequiredHandler?.();
+        throw new AuthRequiredError(detail);
+      }
+      throw new Error(detail);
     }
     throw new Error(detail);
   }
@@ -66,14 +154,64 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const apiClient = {
-  getAuthStatus(): Promise<{ required: boolean; authenticated: boolean }> {
-    return requestJson<{ required: boolean; authenticated: boolean }>("/api/auth/status");
+  getAuthStatus(): Promise<AuthStatusDTO> {
+    return requestJson<AuthStatusDTO>("/api/auth/status");
   },
 
-  loginFamilyGate(passcode: string): Promise<{ authenticated: boolean }> {
-    return requestJson<{ authenticated: boolean }>("/api/auth/login", {
+  registerAccount(req: RegisterReq): Promise<AuthResponseDTO> {
+    return requestJson<AuthResponseDTO>("/api/auth/register", {
       method: "POST",
-      body: JSON.stringify({ passcode }),
+      body: JSON.stringify(req),
+    });
+  },
+
+  loginAccount(req: LoginReq): Promise<AuthResponseDTO> {
+    return requestJson<AuthResponseDTO>("/api/auth/login", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  },
+
+  logoutAccount(): Promise<{ authenticated: boolean }> {
+    return requestJson<{ authenticated: boolean }>("/api/auth/logout", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+  },
+
+  getMe(): Promise<{ user: PublicUser; quota: UserDailyQuota }> {
+    return requestJson<{ user: PublicUser; quota: UserDailyQuota }>("/api/auth/me");
+  },
+
+  listInvites(): Promise<{ invites: InviteCode[]; env_invite_configured: boolean }> {
+    return requestJson<{ invites: InviteCode[]; env_invite_configured: boolean }>(
+      "/api/admin/invites",
+    );
+  },
+
+  createInvite(req: CreateInviteReq): Promise<{ invite: InviteCode }> {
+    return requestJson<{ invite: InviteCode }>("/api/admin/invites", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  },
+
+  revokeInvite(inviteId: string): Promise<{ revoked: true; id: string }> {
+    return requestJson<{ revoked: true; id: string }>(`/api/admin/invites/${encodeURIComponent(inviteId)}`, {
+      method: "DELETE",
+    });
+  },
+
+  createChild(req: CreateChildReq): Promise<ChildProfile> {
+    return requestJson<ChildProfile>("/api/parent/children", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+  },
+
+  deleteChild(childId: string): Promise<{ deleted: true; child_id: string }> {
+    return requestJson<{ deleted: true; child_id: string }>(`/api/parent/children/${encodeURIComponent(childId)}`, {
+      method: "DELETE",
     });
   },
 

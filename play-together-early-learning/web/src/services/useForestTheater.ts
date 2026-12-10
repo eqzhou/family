@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "./apiClient";
+import { getCurrentUserId, subscribeCurrentUserId } from "./userScope.ts";
 import {
   recordAndTranscribe,
   speakSequence,
@@ -17,9 +18,9 @@ import type { ChildProfile, RoleplayScenario } from "../types/api";
 import type { TheaterReplayLine } from "../visualizers/theater/TheaterCurtainCall";
 import type { TheaterExchangeEntry } from "../visualizers/theater/TheaterReplyDock";
 
-function readCompletedShows(childId: string): string[] {
+function readCompletedShows(userId: string, childId: string): string[] {
   try {
-    const raw = window.localStorage.getItem(`family_theater_completed_${childId}`);
+    const raw = window.localStorage.getItem(`family_theater_completed_${userId}_${childId}`);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
@@ -28,9 +29,9 @@ function readCompletedShows(childId: string): string[] {
   }
 }
 
-function writeCompletedShows(childId: string, ids: string[]): void {
+function writeCompletedShows(userId: string, childId: string, ids: string[]): void {
   try {
-    window.localStorage.setItem(`family_theater_completed_${childId}`, JSON.stringify(ids));
+    window.localStorage.setItem(`family_theater_completed_${userId}_${childId}`, JSON.stringify(ids));
   } catch {
     // Ignore storage quota / private mode failures
   }
@@ -45,8 +46,9 @@ export function useForestTheater(child: ChildProfile) {
   const [promptOverride, setPromptOverride] = useState<string>("");
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [collectedProps, setCollectedProps] = useState<string[]>([]);
+  const [userId, setUserId] = useState<string>(() => getCurrentUserId());
   const [completedShowIds, setCompletedShowIds] = useState<string[]>(() =>
-    readCompletedShows(child.id),
+    readCompletedShows(userId, child.id),
   );
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -78,8 +80,12 @@ export function useForestTheater(child: ChildProfile) {
   }, []);
 
   useEffect(() => {
-    setCompletedShowIds(readCompletedShows(child.id));
-  }, [child.id]);
+    setCompletedShowIds(readCompletedShows(userId, child.id));
+  }, [child.id, userId]);
+
+  useEffect(() => {
+    return subscribeCurrentUserId(() => setUserId(getCurrentUserId()));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -201,7 +207,7 @@ export function useForestTheater(child: ChildProfile) {
         playApplauseChime();
         setCompletedShowIds((prev) => {
           const next = prev.includes(targetScene.id) ? prev : [...prev, targetScene.id];
-          writeCompletedShows(child.id, next);
+          writeCompletedShows(userId, child.id, next);
           return next;
         });
         setPhase("finale");
@@ -346,4 +352,29 @@ export function useForestTheater(child: ChildProfile) {
     handleVoiceSpeak,
     handleReplayWholePlay,
   };
+}
+
+/**
+ * Clears theater completion storage for one child (or all children of the
+ * current user). Used on logout so a different account sees a clean slate.
+ */
+export function clearForestTheaterCompleted(childId?: string): void {
+  if (childId !== undefined) {
+    try {
+      window.localStorage.removeItem(`family_theater_completed_${getCurrentUserId()}_${childId}`);
+    } catch {
+      // Ignore storage access failures.
+    }
+    return;
+  }
+  try {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key !== null && key.startsWith(`family_theater_completed_${getCurrentUserId()}_`)) {
+        window.localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Ignore storage access failures.
+  }
 }
