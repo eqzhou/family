@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 
@@ -55,11 +56,14 @@ def save_user_drawing_file(
     user_dir = (base_dir / safe_uid).resolve()
     if user_dir.parent != base_dir:
         raise ValueError("Resolved user drawing directory escaped base directory")
-    user_dir.mkdir(parents=True, exist_ok=True)
     target = (user_dir / safe_name).resolve()
     if target.parent != user_dir:
         raise ValueError("Resolved drawing path escaped user directory")
-    target.write_bytes(content)
+    try:
+        user_dir.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+    except OSError as exc:
+        raise DrawingCreationError("画作保存失败，请稍后重试") from exc
     return target, drawing_api_url(safe_name)
 
 
@@ -131,4 +135,4 @@ def remove_owned_drawing_file(
         if legacy_candidate.parent == base_dir and legacy_candidate.is_file():
             legacy_candidate.unlink(missing_ok=True)
     except (OSError, ValueError):
-        pass
+        logging.getLogger(__name__).warning("Unable to remove drawing file", exc_info=True)

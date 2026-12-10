@@ -6,16 +6,18 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from auth_test_support import TEST_USER_ID, authenticated_client
+from auth_test_support import create_seeded_app as create_app
+from auth_test_support import learner_repo as SQLiteLearnerRepository
+from auth_test_support import storybook_repo as StorybookRepository
 from early_learning.agents.storybook_studio import repaint_storybook_page
 from early_learning.agents.tutor_agents import EnglishBuddyAgent, ParentCopilotAgent, PlannerAgent
-from early_learning.api.app import create_app
 from early_learning.english_engine.phonics_data import build_contextual_listen_sentence
 from early_learning.english_engine.roleplay_theater import SCENARIOS_BY_ID, _build_offline_recast
 from early_learning.math_engine.generator import build_problem
 from early_learning.orchestrator.printable_and_stickers import mint_magic_sticker
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.orchestrator.track_builder import build_steps_for_track
-from fastapi.testclient import TestClient
 from qinzi_hub.domain.models import (
     CostRecord,
     IllustratedStorybook,
@@ -26,8 +28,6 @@ from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import OpenAIAdapter
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
 from qinzi_hub.gateway.protocol import dedupe_models, parse_daily_budget, strip_json_fences
-from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
-from qinzi_hub.repository.storybook_store import StorybookRepository
 
 
 def test_gateway_protocol_helpers_and_daily_budget_rollover() -> None:
@@ -60,19 +60,19 @@ def test_api_stage_validation_unknown_children_and_xff_rate_limit(tmp_path: Path
         gateway=DeterministicMockAdapter(),
         access_passcode="secret123",
     )
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     # Spoofing the first IP in X-Forwarded-For must not bypass login rate-limiting
-    for i in range(8):
+    for i in range(12):
         resp = client.post(
             "/api/auth/login",
-            json={"passcode": "wrong"},
+            json={"username": f"unknown_{i}", "password": "wrong"},
             headers={"X-Forwarded-For": f"10.0.0.{i}, 203.0.113.9"},
         )
         assert resp.status_code == 401
     blocked = client.post(
         "/api/auth/login",
-        json={"passcode": "wrong"},
+        json={"username": "unknown_final", "password": "wrong"},
         headers={"X-Forwarded-For": "10.0.0.99, 203.0.113.9"},
     )
     assert blocked.status_code == 429
@@ -80,14 +80,16 @@ def test_api_stage_validation_unknown_children_and_xff_rate_limit(tmp_path: Path
     # Authenticate cleanly from another client IP
     ok = client.post(
         "/api/auth/login",
-        json={"passcode": "secret123"},
+        json={"username": "test_parent", "password": "test-password-123"},
         headers={"X-Forwarded-For": "203.0.113.10"},
     )
     assert ok.status_code == 200
 
     # Invalid math_stage/english_stage rejected with 422; daily_limit_seconds=0 allowed
     assert client.put("/api/parent/profile/sister", json={"math_stage": "M99"}).status_code == 422
-    assert client.put("/api/parent/profile/sister", json={"english_stage": "BAD"}).status_code == 422
+    assert (
+        client.put("/api/parent/profile/sister", json={"english_stage": "BAD"}).status_code == 422
+    )
     assert (
         client.put("/api/parent/profile/sister", json={"daily_limit_seconds": 0}).status_code == 200
     )
@@ -116,22 +118,25 @@ class _DeletingRepaintGateway(DeterministicMockAdapter):
     ) -> ImageRenderResult:
         _ = (safe_prompt, sketch_png_bytes, slot_offset)
         if self._delete_on_call:
-            self._store.delete_book("sister", "book-delrace")
+            self._store.delete_book(TEST_USER_ID, "sister", "book-delrace")
         else:
             # Simulate background worker finishing page 2 while page 1 is repainting
-            book = self._store.get_book("sister", "book-mergerace")
+            book = self._store.get_book(TEST_USER_ID, "sister", "book-mergerace")
             if book is not None:
                 book.pages[1].image_url = "/api/drawings/concurrent-p2.webp"
-                self._store.save_book(book)
+                self._store.save_book(TEST_USER_ID, book)
         return ImageRenderResult(image_bytes=b"WEBP-fake-bytes", error_detail=None)
 
 
-def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(tmp_path: Path) -> None:
+def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(
+    tmp_path: Path,
+) -> None:
     store = StorybookRepository(db_path=tmp_path / "books.db")
     drawings_dir = tmp_path / "drawings"
 
     def _seed(book_id: str) -> None:
         store.save_book(
+            TEST_USER_ID,
             IllustratedStorybook(
                 id=book_id,
                 child_id="sister",
@@ -141,11 +146,15 @@ def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(tmp
                 theme="分享",
                 status="illustrating",
                 pages=[
-                    IllustratedStoryPage(page_number=1, english_text="One.", chinese_caption="一。"),
-                    IllustratedStoryPage(page_number=2, english_text="Two.", chinese_caption="二。"),
+                    IllustratedStoryPage(
+                        page_number=1, english_text="One.", chinese_caption="一。"
+                    ),
+                    IllustratedStoryPage(
+                        page_number=2, english_text="Two.", chinese_caption="二。"
+                    ),
                 ],
                 created_at="2026-12-09T10:00:00",
-            )
+            ),
         )
 
     _seed("book-delrace")
@@ -157,8 +166,9 @@ def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(tmp
             book_id="book-delrace",
             page_number=1,
             drawings_dir=drawings_dir,
+            user_id=TEST_USER_ID,
         )
-    assert store.get_book("sister", "book-delrace") is None
+    assert store.get_book(TEST_USER_ID, "sister", "book-delrace") is None
     assert not list(drawings_dir.glob("book-delrace*"))
 
     _seed("book-mergerace")
@@ -169,6 +179,7 @@ def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(tmp
         book_id="book-mergerace",
         page_number=1,
         drawings_dir=drawings_dir,
+        user_id=TEST_USER_ID,
     )
     assert updated.pages[0].image_url is not None
     assert updated.pages[1].image_url == "/api/drawings/concurrent-p2.webp"
@@ -178,15 +189,33 @@ def test_repaint_does_not_resurrect_deleted_book_and_merges_concurrent_pages(tmp
 class _CustomStoryGateway(DeterministicMockAdapter):
     """Returns custom story pages to ensure track_builder syncs spoken_english/answer_word_id."""
 
-    def complete_structured(self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model):  # type: ignore[override]
+    def complete_structured(
+        self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model
+    ):  # type: ignore[override]
         _ = (tier, system_prompt, user_prompt)
         if response_model.__name__ == "_MicroStorySchema":
             return response_model(
                 pages=[
-                    {"english_text": "Hello brave frog!", "highlight_word": "frog", "icon_key": "frog"},
-                    {"english_text": "Look at the duck!", "highlight_word": "duck", "icon_key": "duck"},
-                    {"english_text": "Jump in the sun!", "highlight_word": "sun", "icon_key": "sun"},
-                    {"english_text": "Goodnight happy frog!", "highlight_word": "frog", "icon_key": "frog"},
+                    {
+                        "english_text": "Hello brave frog!",
+                        "highlight_word": "frog",
+                        "icon_key": "frog",
+                    },
+                    {
+                        "english_text": "Look at the duck!",
+                        "highlight_word": "duck",
+                        "icon_key": "duck",
+                    },
+                    {
+                        "english_text": "Jump in the sun!",
+                        "highlight_word": "sun",
+                        "icon_key": "sun",
+                    },
+                    {
+                        "english_text": "Goodnight happy frog!",
+                        "highlight_word": "frog",
+                        "icon_key": "frog",
+                    },
                 ]
             )
         return None
@@ -200,7 +229,7 @@ def test_session_idempotent_completion_brother_reports_and_story_sync(tmp_path: 
 
     # Track builder syncs custom micro-story fields
     steps, _ = build_steps_for_track(
-        child=repo.get_child("sister"),
+        child=repo.get_child(TEST_USER_ID, "sister"),
         track="storybook",
         mastery=[],
         planner=PlannerAgent(),
@@ -211,26 +240,30 @@ def test_session_idempotent_completion_brother_reports_and_story_sync(tmp_path: 
     assert steps[0].english_activity.answer_word_id == "frog"
 
     # Brother math mission populates practiced_skills & double-submit does not double-count missions
-    math_sess = orch.start_mission("brother", track="math")
+    math_sess = orch.start_mission("brother", track="math", user_id=TEST_USER_ID)
     last_res = None
     for st in math_sess.steps:
-        last_res = orch.submit_step(math_sess.session_id, st.step_id, "done", 1)
+        last_res = orch.submit_step(
+            math_sess.session_id, st.step_id, "done", 1, user_id=TEST_USER_ID
+        )
     assert last_res is not None and last_res.session_completed is True
     assert last_res.parent_report is not None
     assert "数学思维专训" in last_res.parent_report.summary_headline
     assert any("顺利体验了数学" in s for s in last_res.parent_report.strengths)
-    count_after_first = repo.get_session_stats("brother").completed_missions
+    count_after_first = repo.get_session_stats(TEST_USER_ID, "brother").completed_missions
     assert count_after_first == 1
 
     # Re-submitting final step must be idempotent
-    repeat = orch.submit_step(math_sess.session_id, math_sess.steps[-1].step_id, "done", 1)
+    repeat = orch.submit_step(
+        math_sess.session_id, math_sess.steps[-1].step_id, "done", 1, user_id=TEST_USER_ID
+    )
     assert repeat.session_completed is True
-    assert repo.get_session_stats("brother").completed_missions == count_after_first
+    assert repo.get_session_stats(TEST_USER_ID, "brother").completed_missions == count_after_first
 
     # Brother English living-room report translates raw living_room_en_* IDs into Chinese titles
     copilot = ParentCopilotAgent(DeterministicMockAdapter())
     en_report = copilot.generate_report(
-        child=repo.get_child("brother"),
+        child=repo.get_child(TEST_USER_ID, "brother"),
         practiced_skills=[],
         struggled_skills=[],
         english_words=["living_room_en_wakeup", "living_room_en_frog"],
@@ -260,13 +293,22 @@ def test_english_grammar_recast_math_copy_and_sticker_pluralization(tmp_path: Pa
     checked_subtraction = False
     for seed in range(40):
         prob = build_problem(skill_id="add_sub_10", difficulty=2, seed=seed)
-        if prob.visual_spec.kind == "number_bond" and prob.visual_spec.icon_key in {"car", "rabbit", "dino", "star", "frog", "duck"}:
+        if prob.visual_spec.kind == "number_bond" and prob.visual_spec.icon_key in {
+            "car",
+            "rabbit",
+            "dino",
+            "star",
+            "frog",
+            "duck",
+        }:
             checked_subtraction = True
             assert "吃掉了" not in prob.prompt_zh
     assert checked_subtraction
     pat = build_problem(skill_id="pattern_ab", difficulty=1, seed=7)
     joined_hints = " ".join(pat.socratic_hints)
-    assert all(raw not in joined_hints for raw in ("apple", "duck", "car", "star", "banana", "frog"))
+    assert all(
+        raw not in joined_hints for raw in ("apple", "duck", "car", "star", "banana", "frog")
+    )
 
     # Magic sticker pluralizes consonant + y correctly
     repo = SQLiteLearnerRepository(db_path=tmp_path / "stk.db")
@@ -279,5 +321,6 @@ def test_english_grammar_recast_math_copy_and_sticker_pluralization(tmp_path: Pa
         color_word="red",
         noun_word="strawberry",
         prep_phrase="in a garden",
+        user_id=TEST_USER_ID,
     )
     assert sticker.english_phrase.startswith("two red strawberries")

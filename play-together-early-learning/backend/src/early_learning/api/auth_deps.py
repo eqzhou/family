@@ -112,13 +112,12 @@ def get_optional_principal(request: Request, response: Response) -> Principal | 
             new_expires_at=format_utc_iso(new_expiry),
             last_seen_at=format_utc_iso(now),
         )
+        request.state.renewed_session_token = raw_token
         set_session_cookie(
             response,
             raw_token,
             max_age_seconds=ctx.session_ttl_days * 86400,
-            secure=is_secure_request(
-                request.url.scheme, request.headers.get("x-forwarded-proto")
-            ),
+            secure=is_secure_request(request.url.scheme, request.headers.get("x-forwarded-proto")),
             cookie_name=ctx.cookie_name,
         )
 

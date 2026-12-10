@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import TypeVar
 
-from early_learning.api.app import create_app
+from auth_test_support import authenticated_client
+from auth_test_support import create_seeded_app as create_app
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 from qinzi_hub.domain.models import BudgetSummary, ModelTier
@@ -54,7 +55,7 @@ class SpoilerTryingGateway:
 
 def test_full_sister_explorer_and_brother_director_api_flows(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "test_app.db", gateway=SpoilerTryingGateway())
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     boot = client.get("/api/bootstrap").json()
     assert len(boot["children"]) == 2
@@ -155,30 +156,43 @@ def test_public_family_access_gate_blocks_bots_and_sets_cookie(tmp_path: Path) -
         gateway=SpoilerTryingGateway(),
         access_passcode="family2026",
     )
-    client = TestClient(app)
+    client = TestClient(app, headers={"X-Requested-With": "fetch", "Origin": "http://testserver"})
 
     assert client.get("/api/health").status_code == 200
     status = client.get("/api/auth/status").json()
-    assert status == {"required": True, "authenticated": False}
+    assert status == {
+        "required": True,
+        "authenticated": False,
+        "hasUsers": True,
+        "inviteRequired": True,
+        "user": None,
+    }
 
     # Protected endpoints must reject unauthenticated callers before touching OpenAI
     assert client.get("/api/bootstrap").status_code == 401
     assert client.post("/api/speech/tts", json={"text": "hello"}).status_code == 401
 
-    # Wrong passcode rejected
-    assert client.post("/api/auth/login", json={"passcode": "wrong"}).status_code == 401
+    # Wrong password rejected
+    assert (
+        client.post(
+            "/api/auth/login", json={"username": "test_parent", "password": "wrong"}
+        ).status_code
+        == 401
+    )
 
-    # Right passcode grants persistent cookie
-    login_ok = client.post("/api/auth/login", json={"passcode": "family2026"})
+    # Right password grants persistent cookie
+    login_ok = client.post(
+        "/api/auth/login", json={"username": "test_parent", "password": "test-password-123"}
+    )
     assert login_ok.status_code == 200
-    assert "family_access_token" in client.cookies
+    assert "family_session" in client.cookies
 
     assert client.get("/api/bootstrap").status_code == 200
 
 
 def test_separated_math_english_storybook_tracks_and_drawing_gallery(tmp_path: Path) -> None:
     app = create_app(db_path=tmp_path / "tracks.db", gateway=SpoilerTryingGateway())
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     # 1. Sister Math-only track: pure math + buggy robot, zero English steps mixed in!
     math_sess = client.post(

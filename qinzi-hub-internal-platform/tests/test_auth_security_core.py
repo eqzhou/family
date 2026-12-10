@@ -103,8 +103,12 @@ def test_domain_models_are_immutable_and_redact_secrets() -> None:
     )
     assert active.is_usable(now=now) is True
     assert active.model_copy(update={"used_count": 2}).is_usable(now=now) is False
-    assert active.model_copy(update={"revoked_at": "2026-12-10T01:00:00Z"}).is_usable(now=now) is False
-    assert active.model_copy(update={"expires_at": "2026-12-10T11:59:59Z"}).is_usable(now=now) is False
+    assert (
+        active.model_copy(update={"revoked_at": "2026-12-10T01:00:00Z"}).is_usable(now=now) is False
+    )
+    assert (
+        active.model_copy(update={"expires_at": "2026-12-10T11:59:59Z"}).is_usable(now=now) is False
+    )
 
 
 def test_scrypt_password_hashing_and_validation() -> None:
@@ -176,13 +180,16 @@ def test_dual_dimension_rate_limiter_blocks_ip_spray_and_username_bruteforce() -
 
 
 def test_csrf_same_origin_and_header_checks() -> None:
-    assert verify_csrf_headers(
-        method="GET",
-        request_origin="https://kids.example.com",
-        origin_header=None,
-        referer_header=None,
-        requested_with_header=None,
-    )[0] is True
+    assert (
+        verify_csrf_headers(
+            method="GET",
+            request_origin="https://kids.example.com",
+            origin_header=None,
+            referer_header=None,
+            requested_with_header=None,
+        )[0]
+        is True
+    )
 
     # Missing X-Requested-With is rejected on POST
     ok, _ = verify_csrf_headers(
@@ -426,26 +433,31 @@ def test_fastapi_auth_deps_enforce_auth_admin_csrf_and_sliding_renewal() -> None
 
 def test_orchestrator_sessions_isolated_by_user_id_and_eviction(tmp_path: Path) -> None:
     repo = SQLiteLearnerRepository(tmp_path / "orch.db")
+    alice_child = repo.create_child(
+        "usr_alice", display_name="Alice child", age_years=6, mode="explorer"
+    )
+    bob_child = repo.create_child("usr_bob", display_name="Bob child", age_years=6, mode="explorer")
     orch = LearningSessionOrchestrator(repo=repo, gateway=DeterministicMockAdapter())
 
-    sess_a = orch.start_mission("sister", track="math", user_id="usr_alice")
-    sess_b = orch.start_mission("sister", track="math", user_id="usr_bob")
+    sess_a = orch.start_mission(alice_child.id, track="math", user_id="usr_alice")
+    sess_b = orch.start_mission(bob_child.id, track="math", user_id="usr_bob")
 
     # Cross-user submit & heartbeat must fail with KeyError
     with pytest.raises(KeyError):
         orch.submit_step(sess_a.session_id, sess_a.steps[0].step_id, "1", user_id="usr_bob")
     with pytest.raises(KeyError):
-        orch.record_heartbeat(sess_a.session_id, "sister", 15, user_id="usr_bob")
+        orch.record_heartbeat(sess_a.session_id, alice_child.id, 15, user_id="usr_bob")
 
     # Owner can submit and heartbeat normally
-    hb = orch.record_heartbeat(sess_a.session_id, "sister", 15, user_id="usr_alice")
+    hb = orch.record_heartbeat(sess_a.session_id, alice_child.id, 15, user_id="usr_alice")
     assert hb.elapsed_seconds >= 15
 
     # Per-user eviction: Alice creating 10 sessions must not evict Bob's session
     for _ in range(10):
-        orch.start_mission("sister", track="math", user_id="usr_alice")
-    bob_hb = orch.record_heartbeat(sess_b.session_id, "sister", 10, user_id="usr_bob")
-    assert bob_hb.elapsed_seconds >= 25
+        orch.start_mission(alice_child.id, track="math", user_id="usr_alice")
+    bob_hb = orch.record_heartbeat(sess_b.session_id, bob_child.id, 10, user_id="usr_bob")
+    assert bob_hb.elapsed_seconds == 10
+    assert repo.get_session_stats("usr_alice", alice_child.id).elapsed_seconds == 15
     assert orch.clear_user_sessions("usr_bob") == 1
 
 
@@ -461,7 +473,10 @@ def test_artwork_user_isolation_legacy_fallback_and_traversal_defense(tmp_path: 
     )
     assert saved_path == (drawings / "usr_alice" / "stk-1.webp").resolve()
     assert api_url == "/api/drawings/stk-1.webp"
-    assert resolve_user_drawing_path(drawings, user_id="usr_alice", filename="stk-1.webp") == saved_path
+    assert (
+        resolve_user_drawing_path(drawings, user_id="usr_alice", filename="stk-1.webp")
+        == saved_path
+    )
     assert resolve_user_drawing_path(drawings, user_id="usr_bob", filename="stk-1.webp") is None
 
     # Legacy root file is readable ONLY when allow_legacy_root_fallback=True
@@ -469,7 +484,10 @@ def test_artwork_user_isolation_legacy_fallback_and_traversal_defense(tmp_path: 
     legacy_file.write_bytes(b"legacy-img")
     assert (
         resolve_user_drawing_path(
-            drawings, user_id="usr_bob", filename="old-book-p1.webp", allow_legacy_root_fallback=False
+            drawings,
+            user_id="usr_bob",
+            filename="old-book-p1.webp",
+            allow_legacy_root_fallback=False,
         )
         is None
     )

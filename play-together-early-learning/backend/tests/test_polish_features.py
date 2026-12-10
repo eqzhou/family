@@ -2,8 +2,8 @@ import base64
 from pathlib import Path
 from typing import TypeVar
 
-from early_learning.api.app import create_app
-from fastapi.testclient import TestClient
+from auth_test_support import authenticated_client
+from auth_test_support import create_seeded_app as create_app
 from pydantic import BaseModel
 from qinzi_hub.domain.models import BudgetSummary, ModelTier
 from qinzi_hub.gateway.tts_cache import CachedTTSService
@@ -72,7 +72,7 @@ def test_disk_tts_cache_deduplicates_repeated_phrases(tmp_path: Path) -> None:
 def test_vocab_dictionary_storybook_repaint_and_profile_settings(tmp_path: Path) -> None:
     gw = CountingTTSGateway()
     app = create_app(db_path=tmp_path / "polish.db", gateway=gw)
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     # 1. robots.txt protects family hub from search indexing
     robots = client.get("/robots.txt")

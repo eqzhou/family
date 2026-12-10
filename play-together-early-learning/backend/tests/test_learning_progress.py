@@ -8,15 +8,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from auth_test_support import TEST_USER_ID, authenticated_client
+from auth_test_support import create_seeded_app as create_app
+from auth_test_support import learner_repo as SQLiteLearnerRepository
 from early_learning.agents.tutor_agents import PlannerAgent
-from early_learning.api.app import create_app
 from early_learning.curriculum.catalog import CORE_VOCAB
 from early_learning.english_engine.generator import select_i_plus_one_words
 from early_learning.orchestrator.session import LearningSessionOrchestrator
-from fastapi.testclient import TestClient
 from qinzi_hub.domain.models import LearningAttempt, MasteryRecord
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
-from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.safety.access_gate import COOKIE_MAX_AGE_SECONDS, FamilyAccessGate
 
 
@@ -25,7 +25,7 @@ def test_math_track_can_progress_without_side_workshops(tmp_path: Path):
     orch = LearningSessionOrchestrator(repo, DeterministicMockAdapter())
     visited = set()
     for _ in range(30):
-        mission = orch.start_mission("sister", "math")
+        mission = orch.start_mission("sister", "math", user_id=TEST_USER_ID)
         visited.add(mission.math_stage)
         if mission.math_stage == "M3":
             break
@@ -35,22 +35,25 @@ def test_math_track_can_progress_without_side_workshops(tmp_path: Path):
                 if step.math_problem
                 else str(step.buggy_robot.buggy_step_index)
             )
-            assert orch.submit_step(mission.session_id, step.step_id, answer).correct
+            assert orch.submit_step(
+                mission.session_id, step.step_id, answer, user_id=TEST_USER_ID
+            ).correct
     assert visited == {"M0", "M1", "M2", "M3"}
 
 
 @pytest.mark.parametrize("stage", ["E0", "E1", "E2", "E3"])
 def test_english_track_tests_new_words_at_the_chosen_stage(tmp_path: Path, stage: str):
     repo = SQLiteLearnerRepository(tmp_path / "test.db")
-    repo.update_child_preferences("sister", english_stage=stage)
+    repo.update_child_preferences(TEST_USER_ID, "sister", english_stage=stage)
     known = {"red", "cat", "apple"}
     for word in known:
         for _ in range(3):
             repo.record_attempt(
-                LearningAttempt(child_id="sister", domain="english", skill_id=word, correct=True)
+                TEST_USER_ID,
+                LearningAttempt(child_id="sister", domain="english", skill_id=word, correct=True),
             )
     session = LearningSessionOrchestrator(repo, DeterministicMockAdapter()).start_mission(
-        "sister", "english"
+        "sister", "english", user_id=TEST_USER_ID
     )
     activities = [step.english_activity for step in session.steps]
     assert any(act.answer_word_id not in known for act in activities if act.kind == "listen_pick")
@@ -65,35 +68,47 @@ def test_english_track_tests_new_words_at_the_chosen_stage(tmp_path: Path, stage
         MasteryRecord(child_id="sister", domain="english", skill_id=f"lab{i}", level=3)
         for i in range(30)
     ]
-    assert PlannerAgent().compute_stage_upgrades(repo.get_child("sister"), lab_records)[1] == stage
+    assert (
+        PlannerAgent().compute_stage_upgrades(repo.get_child(TEST_USER_ID, "sister"), lab_records)[
+            1
+        ]
+        == stage
+    )
 
 
 def test_same_submission_is_counted_once_even_during_concurrent_retries(tmp_path: Path):
     repo = SQLiteLearnerRepository(tmp_path / "test.db")
     orch = LearningSessionOrchestrator(repo, DeterministicMockAdapter())
-    mission = orch.start_mission("brother", "math")
+    mission = orch.start_mission("brother", "math", user_id=TEST_USER_ID)
     for step in mission.steps[:-1]:
-        orch.submit_step(mission.session_id, step.step_id, "done")
+        orch.submit_step(mission.session_id, step.step_id, "done", user_id=TEST_USER_ID)
     last = mission.steps[-1].step_id
     with patch.object(repo, "save_report", side_effect=RuntimeError("temporary write failure")):
         with pytest.raises(RuntimeError):
-            orch.submit_step(mission.session_id, last, "done")
-    assert repo.get_session_stats("brother").completed_missions == 0
+            orch.submit_step(mission.session_id, last, "done", user_id=TEST_USER_ID)
+    assert repo.get_session_stats(TEST_USER_ID, "brother").completed_missions == 0
     with ThreadPoolExecutor(8) as pool:
         results = list(
-            pool.map(lambda _: orch.submit_step(mission.session_id, last, "done"), range(12))
+            pool.map(
+                lambda _: orch.submit_step(mission.session_id, last, "done", user_id=TEST_USER_ID),
+                range(12),
+            )
         )
     assert all(r == results[0] for r in results)
     assert results[0].session_completed and results[0].parent_report
-    assert repo.get_session_stats("brother").completed_missions == 1
-    assert sum(m.total_attempts for m in repo.list_mastery("brother")) == len(mission.steps)
+    assert repo.get_session_stats(TEST_USER_ID, "brother").completed_missions == 1
+    assert sum(m.total_attempts for m in repo.list_mastery(TEST_USER_ID, "brother")) == len(
+        mission.steps
+    )
 
-    math = orch.start_mission("sister", "math")
+    math = orch.start_mission("sister", "math", user_id=TEST_USER_ID)
     step = math.steps[0]
-    wrong = orch.submit_step(math.session_id, step.step_id, "99", 3)
+    wrong = orch.submit_step(math.session_id, step.step_id, "99", 3, user_id=TEST_USER_ID)
     assert not wrong.step_completed
-    assert orch.submit_step(math.session_id, step.step_id, "99", 3) == wrong
-    right = orch.submit_step(math.session_id, step.step_id, step.math_problem.expected_answer, 4)
+    assert orch.submit_step(math.session_id, step.step_id, "99", 3, user_id=TEST_USER_ID) == wrong
+    right = orch.submit_step(
+        math.session_id, step.step_id, step.math_problem.expected_answer, 4, user_id=TEST_USER_ID
+    )
     assert right.updated_mastery.total_attempts == 2 and right.updated_mastery.streak == 0
 
 
@@ -102,16 +117,16 @@ def test_concurrent_practice_and_old_schema(tmp_path: Path):
     SQLiteLearnerRepository(db)
     with sqlite3.connect(db) as conn:
         conn.execute("ALTER TABLE mastery DROP COLUMN listen_count")
-        conn.execute("""INSERT INTO mastery(child_id,domain,skill_id,level,total_attempts,correct_attempts)
-                        VALUES ('sister','english','cat',1,3,3)""")
+        conn.execute("""INSERT INTO mastery(user_id,child_id,domain,skill_id,level,total_attempts,correct_attempts)
+                        VALUES ('usr_000000000001','sister','english','cat',1,3,3)""")
     repo = SQLiteLearnerRepository(db)
-    old = repo.list_mastery("sister")[0]
+    old = repo.list_mastery(TEST_USER_ID, "sister")[0]
     assert (old.level, old.total_attempts, old.listen_count) == (1, 3, 0)
     attempt = LearningAttempt(child_id="sister", domain="english", skill_id="cat", correct=True)
     with ThreadPoolExecutor(8) as pool:
-        list(pool.map(lambda _: repo.record_attempt(attempt), range(24)))
-        list(pool.map(lambda _: repo.record_word_listen("sister", "cat"), range(12)))
-    saved = repo.list_mastery("sister")[0]
+        list(pool.map(lambda _: repo.record_attempt(TEST_USER_ID, attempt), range(24)))
+        list(pool.map(lambda _: repo.record_word_listen(TEST_USER_ID, "sister", "cat"), range(12)))
+    saved = repo.list_mastery(TEST_USER_ID, "sister")[0]
     assert (saved.total_attempts, saved.correct_attempts, saved.listen_count) == (27, 27, 12)
 
 
@@ -119,7 +134,7 @@ def test_heartbeat_is_scoped_to_the_session_owner(tmp_path: Path):
     app = create_app(
         db_path=tmp_path / "hb.db", gateway=DeterministicMockAdapter(), access_passcode=""
     )
-    with TestClient(app) as client:
+    with authenticated_client(app) as client:
         result = client.post("/api/sessions/start", json={"child_id": "sister", "track": "math"})
         sid = result.json()["session_id"]
         for session_id, child in ((sid, "brother"), ("expired", "sister")):
@@ -182,7 +197,7 @@ def test_full_length_audio_uses_distinct_cache_entries(tmp_path: Path):
         def speak(self, text, **kwargs):
             return text.encode()
 
-    with TestClient(
+    with authenticated_client(
         create_app(db_path=tmp_path / "tts.db", gateway=EchoAudio(), access_passcode="")
     ) as client:
         for suffix in ("first ending", "second ending"):
