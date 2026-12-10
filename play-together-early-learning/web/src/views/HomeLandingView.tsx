@@ -1,6 +1,7 @@
-import { BookOpenCheck, Compass, Sparkles, SunMedium, Volume2 } from "lucide-react";
-import type { ReactElement } from "react";
-import type { BootstrapDTO, ChildProfile } from "../types/api";
+import { BookOpenCheck, Compass, LogOut, Sparkles, SunMedium, Volume2 } from "lucide-react";
+import { type ReactElement } from "react";
+import type { BootstrapDTO, ChildProfile, PublicUser } from "../types/api";
+import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
@@ -10,6 +11,10 @@ interface Props {
   onRetry: () => void;
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
+  user: PublicUser | null;
+  logoutPending?: boolean;
+  onLogout: () => void;
+  onChildCreated: (child: ChildProfile) => void;
 }
 
 export function HomeLandingView({
@@ -18,6 +23,10 @@ export function HomeLandingView({
   onRetry,
   onOpenParent,
   onSelectChild,
+  user,
+  logoutPending = false,
+  onLogout,
+  onChildCreated,
 }: Props): ReactElement {
   const hourNow = new Date().getHours();
   const timeGreeting =
@@ -35,14 +44,30 @@ export function HomeLandingView({
             <SunMedium className="h-4 w-4 text-[#D89216]" />
             {timeGreeting}
           </span>
-
-          <button
-            type="button"
-            onClick={onOpenParent}
-            className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#2B241E]/22 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
-          >
-            <BookOpenCheck className="h-4 w-4 text-[#388660]" /> 学习档案与打印台
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {user && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F3EAD8] px-3.5 py-1 text-xs font-extrabold text-[#2B241E]">
+                <Sparkles className="h-4 w-4" /> 当前账号：{user.display_name}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onOpenParent}
+              className="tactile-btn inline-flex items-center gap-2 rounded-2xl border-[#2B241E]/22 bg-[#FFFDF8] px-4 py-2 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+            >
+              <BookOpenCheck className="h-4 w-4 text-[#388660]" /> 学习档案与打印台
+            </button>
+            {user && (
+              <button
+                type="button"
+                disabled={logoutPending}
+                onClick={onLogout}
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#D96B43]/40 bg-[#FFF5EE] px-4 py-2 text-sm font-extrabold text-[#D96B43] hover:bg-[#FFEDE4] disabled:opacity-60"
+              >
+                <LogOut className="h-4 w-4" /> {logoutPending ? "正在退出..." : "退出登录"}
+              </button>
+            )}
+          </div>
         </div>
 
         <section className="paper-card flex flex-col-reverse items-center justify-between gap-5 rounded-3xl px-6 py-6 sm:flex-row sm:px-9 sm:py-7">
@@ -69,6 +94,17 @@ export function HomeLandingView({
           {errorMsg && (
             <div className="my-5 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] p-4 font-bold text-[#D96B43]">
               {errorMsg}
+            </div>
+          )}
+
+          {boot && boot.children.length === 0 && (
+            <div className="my-6">
+              <AddChildCard
+                title="添加第一个宝贝档案"
+                description="还没有宝贝档案，填写昵称与年龄后将自动进入专属学习空间。"
+                submitLabel="创建第一个宝贝档案"
+                onCreated={onChildCreated}
+              />
             </div>
           )}
 

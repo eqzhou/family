@@ -2,14 +2,40 @@
 
 from __future__ import annotations
 
+import math
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import dotenv_values
+from qinzi_hub.domain.auth import UserQuotaPolicy
 from qinzi_hub.domain.models import MaskedSlotSummary
+from qinzi_hub.safety.session_auth import DEFAULT_SESSION_TTL_DAYS
 
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_USER_DAILY_BUDGET_USD = 1.0
+DEFAULT_USER_DAILY_AI_CALL_LIMIT = 60
+DEFAULT_USER_DAILY_IMAGE_LIMIT = 12
+
+
+@dataclass(frozen=True, slots=True)
+class AuthRuntimeConfig:
+    """Runtime authentication, invite, and per-user AI quota defaults loaded from environment."""
+
+    registration_invite_code: str = ""
+    session_ttl_days: int = DEFAULT_SESSION_TTL_DAYS
+    user_daily_budget_usd: float = DEFAULT_USER_DAILY_BUDGET_USD
+    user_daily_ai_call_limit: int = DEFAULT_USER_DAILY_AI_CALL_LIMIT
+    user_daily_image_limit: int = DEFAULT_USER_DAILY_IMAGE_LIMIT
+    csrf_allowed_origins: tuple[str, ...] = ()
+
+    def to_quota_policy(self) -> UserQuotaPolicy:
+        return UserQuotaPolicy(
+            daily_budget_usd=self.user_daily_budget_usd,
+            daily_ai_call_limit=self.user_daily_ai_call_limit,
+            daily_image_limit=self.user_daily_image_limit,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +114,12 @@ def load_env_map(
             "DAILY_BUDGET_USD",
             "ENABLE_AI_STICKER_IMAGE",
             "FAMILY_ACCESS_CODE",
+            "REGISTRATION_INVITE_CODE",
+            "SESSION_TTL_DAYS",
+            "USER_DAILY_BUDGET_USD",
+            "USER_DAILY_AI_CALL_LIMIT",
+            "USER_DAILY_IMAGE_LIMIT",
+            "CSRF_ALLOWED_ORIGINS",
             "PARENT_DEFAULT_PIN",
         ):
             proc_val = os.environ.get(env_key)
@@ -139,3 +171,83 @@ def load_key_slots(
             seen_keys.add(slot.api_key)
 
     return ordered
+
+
+def _parse_non_negative_float(raw: str | None, default: float) -> float:
+    text = (raw or "").strip()
+    if not text:
+        return default
+    try:
+        value = float(text)
+    except ValueError:
+        return default
+    if not math.isfinite(value) or value < 0:
+        return default
+    return value
+
+
+def _parse_non_negative_int(
+    raw: str | None,
+    default: int,
+    *,
+    min_value: int = 0,
+    max_value: int | None = None,
+) -> int:
+    text = (raw or "").strip()
+    if not text:
+        return default
+    try:
+        value = int(text)
+    except ValueError:
+        return default
+    if value < min_value:
+        return default
+    if max_value is not None:
+        return min(value, max_value)
+    return value
+
+
+def load_auth_runtime_config(
+    env_map: Mapping[str, str] | None = None,
+    *,
+    env_path: Path | None = None,
+    include_process_env: bool = True,
+) -> AuthRuntimeConfig:
+    """Load auth & per-user quota settings, falling back from REGISTRATION_INVITE_CODE to FAMILY_ACCESS_CODE."""
+    values = (
+        dict(env_map)
+        if env_map is not None
+        else load_env_map(env_path=env_path, include_process_env=include_process_env)
+    )
+    invite_code = (
+        values.get("REGISTRATION_INVITE_CODE", "").strip()
+        or values.get("FAMILY_ACCESS_CODE", "").strip()
+    )
+    session_ttl_days = _parse_non_negative_int(
+        values.get("SESSION_TTL_DAYS"),
+        DEFAULT_SESSION_TTL_DAYS,
+        min_value=1,
+        max_value=365,
+    )
+    budget_usd = _parse_non_negative_float(
+        values.get("USER_DAILY_BUDGET_USD"),
+        DEFAULT_USER_DAILY_BUDGET_USD,
+    )
+    ai_call_limit = _parse_non_negative_int(
+        values.get("USER_DAILY_AI_CALL_LIMIT"),
+        DEFAULT_USER_DAILY_AI_CALL_LIMIT,
+    )
+    image_limit = _parse_non_negative_int(
+        values.get("USER_DAILY_IMAGE_LIMIT"),
+        DEFAULT_USER_DAILY_IMAGE_LIMIT,
+    )
+    raw_origins = values.get("CSRF_ALLOWED_ORIGINS", "")
+    origins = tuple(item.strip() for item in raw_origins.split(",") if item.strip())
+    return AuthRuntimeConfig(
+        registration_invite_code=invite_code,
+        session_ttl_days=session_ttl_days,
+        user_daily_budget_usd=budget_usd,
+        user_daily_ai_call_limit=ai_call_limit,
+        user_daily_image_limit=image_limit,
+        csrf_allowed_origins=origins,
+    )

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from early_learning.api.auth_deps import require_principal, verify_csrf
+from early_learning.api.auth_routes import PrincipalDep
 from early_learning.english_engine.roleplay_theater import (
     ROLEPLAY_SCENARIOS,
     evaluate_roleplay_turn,
 )
-from fastapi import APIRouter, HTTPException
+from early_learning.quota_gateway import QuotaGateway
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import LearningAttempt
-from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 
 
@@ -35,21 +39,21 @@ class RecordEnglishLabReq(BaseModel):
 def build_english_router(
     *,
     repo: LearnerRepository,
-    gateway: LLMGateway,
+    gateway_for_user: Callable[[str], QuotaGateway],
 ) -> APIRouter:
     """Create APIRouter for the Forest Roleplay Theater and Phonics/Toddler English Labs."""
-    router = APIRouter()
+    router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
 
     @router.get("/api/english/roleplay/scenarios")
-    def list_roleplay_scenarios():
+    def list_roleplay_scenarios(principal: PrincipalDep):
         return {"scenarios": list(ROLEPLAY_SCENARIOS)}
 
     @router.post("/api/english/{child_id}/roleplay/reply")
-    def submit_roleplay_reply(child_id: str, req: RoleplayReplyReq):
+    def submit_roleplay_reply(principal: PrincipalDep, child_id: str, req: RoleplayReplyReq):
         try:
-            child = repo.get_child(child_id)
+            child = repo.get_child(principal.user_id, child_id)
             reply = evaluate_roleplay_turn(
-                gateway=gateway,
+                gateway=gateway_for_user(principal.user_id),
                 scenario_id=req.scenario_id,
                 child_utterance=req.child_utterance,
                 child_name=child.display_name,
@@ -60,6 +64,7 @@ def build_english_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
         mastery = repo.record_attempt(
+            principal.user_id,
             LearningAttempt(
                 child_id=child.id,
                 domain="english",
@@ -67,18 +72,21 @@ def build_english_router(
                 correct=True,
                 attempt_number=1,
                 detail_note=f"{req.scenario_id}: {req.child_utterance[:60]}",
-            )
+            ),
         )
         return {"reply": reply, "mastery": mastery}
 
     @router.post("/api/english/{child_id}/lab/record")
-    def record_english_lab_practice(child_id: str, req: RecordEnglishLabReq):
+    def record_english_lab_practice(
+        principal: PrincipalDep, child_id: str, req: RecordEnglishLabReq
+    ):
         try:
-            _ = repo.get_child(child_id)
+            _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
         updated = repo.record_attempt(
+            principal.user_id,
             LearningAttempt(
                 child_id=child_id,
                 domain="english",
@@ -86,7 +94,7 @@ def build_english_router(
                 correct=req.correct,
                 attempt_number=req.attempt_number,
                 detail_note=req.detail_note[:120],
-            )
+            ),
         )
         return {"mastery": updated}
 

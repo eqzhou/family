@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { apiClient } from "./apiClient";
 import {
+  clearForestTheaterCompleted,
+  readCompletedShows,
+  writeCompletedShows,
+} from "./theaterStorage.ts";
+import { getCurrentUserId, subscribeCurrentUserId } from "./userScope.ts";
+import {
   recordAndTranscribe,
   speakSequence,
   speakText,
@@ -17,24 +23,7 @@ import type { ChildProfile, RoleplayScenario } from "../types/api";
 import type { TheaterReplayLine } from "../visualizers/theater/TheaterCurtainCall";
 import type { TheaterExchangeEntry } from "../visualizers/theater/TheaterReplyDock";
 
-function readCompletedShows(childId: string): string[] {
-  try {
-    const raw = window.localStorage.getItem(`family_theater_completed_${childId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeCompletedShows(childId: string, ids: string[]): void {
-  try {
-    window.localStorage.setItem(`family_theater_completed_${childId}`, JSON.stringify(ids));
-  } catch {
-    // Ignore storage quota / private mode failures
-  }
-}
+export { clearForestTheaterCompleted };
 
 export function useForestTheater(child: ChildProfile) {
   const [scenarios, setScenarios] = useState<RoleplayScenario[]>([]);
@@ -45,8 +34,9 @@ export function useForestTheater(child: ChildProfile) {
   const [promptOverride, setPromptOverride] = useState<string>("");
   const [curtainKey, setCurtainKey] = useState<number>(0);
   const [collectedProps, setCollectedProps] = useState<string[]>([]);
+  const [userId, setUserId] = useState<string>(() => getCurrentUserId());
   const [completedShowIds, setCompletedShowIds] = useState<string[]>(() =>
-    readCompletedShows(child.id),
+    readCompletedShows(userId, child.id),
   );
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -78,8 +68,12 @@ export function useForestTheater(child: ChildProfile) {
   }, []);
 
   useEffect(() => {
-    setCompletedShowIds(readCompletedShows(child.id));
-  }, [child.id]);
+    setCompletedShowIds(readCompletedShows(userId, child.id));
+  }, [child.id, userId]);
+
+  useEffect(() => {
+    return subscribeCurrentUserId(() => setUserId(getCurrentUserId()));
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -201,7 +195,7 @@ export function useForestTheater(child: ChildProfile) {
         playApplauseChime();
         setCompletedShowIds((prev) => {
           const next = prev.includes(targetScene.id) ? prev : [...prev, targetScene.id];
-          writeCompletedShows(child.id, next);
+          writeCompletedShows(userId, child.id, next);
           return next;
         });
         setPhase("finale");

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import AbstractContextManager
 from pathlib import Path
 
 from qinzi_hub.domain.models import IllustratedStorybook
@@ -20,53 +21,65 @@ class StorybookRepository:
         with self._connect() as conn:
             initialize_database(conn)
 
-    def _connect(self):
+    def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)
 
-    def save_book(self, book: IllustratedStorybook) -> None:
+    def save_book(self, user_id: str, book: IllustratedStorybook) -> None:
         with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            if not conn.execute(
+                "SELECT 1 FROM children WHERE user_id = ? AND id = ?", (user_id, book.child_id)
+            ).fetchone():
+                raise KeyError("未找到孩子档案")
             conn.execute(
                 """
-                INSERT OR REPLACE INTO storybooks (id, child_id, created_at, payload_json)
-                VALUES (?, ?, ?, ?)
+                INSERT INTO storybooks (user_id, id, child_id, created_at, payload_json)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json
+                WHERE storybooks.user_id = excluded.user_id AND storybooks.child_id = excluded.child_id
                 """,
-                (book.id, book.child_id, book.created_at, book.model_dump_json()),
+                (user_id, book.id, book.child_id, book.created_at, book.model_dump_json()),
             )
 
-    def list_books(self, child_id: str) -> list[IllustratedStorybook]:
+    def list_books(self, user_id: str, child_id: str) -> list[IllustratedStorybook]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
                 SELECT payload_json FROM storybooks
-                WHERE child_id = ?
+                WHERE user_id = ? AND child_id = ?
                 ORDER BY created_at DESC, rowid DESC
                 """,
-                (child_id,),
+                (
+                    user_id,
+                    child_id,
+                ),
             ).fetchall()
             return [IllustratedStorybook.model_validate_json(r["payload_json"]) for r in rows]
 
-    def get_book(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
+    def get_book(self, user_id: str, child_id: str, book_id: str) -> IllustratedStorybook | None:
         with self._connect() as conn:
-            return self._read_book(conn, child_id, book_id)
+            return self._read_book(conn, user_id, child_id, book_id)
 
     @staticmethod
     def _read_book(
-        conn: sqlite3.Connection, child_id: str, book_id: str
+        conn: sqlite3.Connection, user_id: str, child_id: str, book_id: str
     ) -> IllustratedStorybook | None:
         row = conn.execute(
-            "SELECT payload_json FROM storybooks WHERE child_id = ? AND id = ?", (child_id, book_id)
+            "SELECT payload_json FROM storybooks WHERE user_id = ? AND child_id = ? AND id = ?",
+            (user_id, child_id, book_id),
         ).fetchone()
         return IllustratedStorybook.model_validate_json(row["payload_json"]) if row else None
 
     @staticmethod
-    def _update_book(conn: sqlite3.Connection, book: IllustratedStorybook) -> None:
+    def _update_book(conn: sqlite3.Connection, user_id: str, book: IllustratedStorybook) -> None:
         conn.execute(
-            "UPDATE storybooks SET payload_json = ? WHERE child_id = ? AND id = ?",
-            (book.model_dump_json(), book.child_id, book.id),
+            "UPDATE storybooks SET payload_json = ? WHERE user_id = ? AND child_id = ? AND id = ?",
+            (book.model_dump_json(), user_id, book.child_id, book.id),
         )
 
     def set_page_image(
         self,
+        user_id: str,
         child_id: str,
         book_id: str,
         page_number: int,
@@ -78,7 +91,7 @@ class StorybookRepository:
         """Merge one page atomically and return the file this write made obsolete."""
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            book = self._read_book(conn, child_id, book_id)
+            book = self._read_book(conn, user_id, child_id, book_id)
             if book is None or not 1 <= page_number <= len(book.pages):
                 raise KeyError("绘本或画页已不存在")
             page = book.pages[page_number - 1]
@@ -91,7 +104,7 @@ class StorybookRepository:
                 book.model_used = model
             if all(p.image_url for p in book.pages):
                 book.status = "ready"
-            self._update_book(conn, book)
+            self._update_book(conn, user_id, book)
             return book, old_url if old_url != image_url else None
 
     def recover_interrupted_books(self) -> None:
@@ -107,19 +120,21 @@ class StorybookRepository:
                    WHERE json_extract(payload_json, '$.status') = 'illustrating'"""
             )
 
-    def finish_illustrating(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
+    def finish_illustrating(
+        self, user_id: str, child_id: str, book_id: str
+    ) -> IllustratedStorybook | None:
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            book = self._read_book(conn, child_id, book_id)
+            book = self._read_book(conn, user_id, child_id, book_id)
             if book:
                 book.status = "ready" if all(p.image_url for p in book.pages) else "partial"
-                self._update_book(conn, book)
+                self._update_book(conn, user_id, book)
             return book
 
-    def delete_book(self, child_id: str, book_id: str) -> IllustratedStorybook | None:
+    def delete_book(self, user_id: str, child_id: str, book_id: str) -> IllustratedStorybook | None:
         with self._connect() as conn:
             row = conn.execute(
-                "DELETE FROM storybooks WHERE child_id = ? AND id = ? RETURNING payload_json",
-                (child_id, book_id),
+                "DELETE FROM storybooks WHERE user_id = ? AND child_id = ? AND id = ? RETURNING payload_json",
+                (user_id, child_id, book_id),
             ).fetchone()
             return IllustratedStorybook.model_validate_json(row["payload_json"]) if row else None

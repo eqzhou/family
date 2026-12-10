@@ -18,6 +18,7 @@ from openai import (
 )
 from pydantic import ValidationError
 from qinzi_hub.domain.models import BudgetSummary, CostRecord, CostTracker, ModelTier
+from qinzi_hub.gateway.billing import MeteredGateway, record_charge
 from qinzi_hub.gateway.env_slots import KeySlot, load_env_map, load_key_slots
 from qinzi_hub.gateway.image_studio import ImageRenderResult, render_storybook_image
 from qinzi_hub.gateway.protocol import (
@@ -26,22 +27,21 @@ from qinzi_hub.gateway.protocol import (
     TModel,
     dedupe_models,
     parse_daily_budget,
-    strip_json_fences,
 )
+from qinzi_hub.gateway.structured_response import invoke_structured
 from qinzi_hub.gateway.tts_styles import resolve_tts_instructions
 
 __all__ = ["LLMGateway", "OpenAIAdapter", "StructuredRunner"]
 
 _RETRYABLE = (APIConnectionError, APITimeoutError, RateLimitError, InternalServerError)
 
-# Conservative per-1M-token USD estimates for budget protection
 _PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "fast": (0.25, 1.00),
     "reasoning": (2.50, 10.00),
 }
 
 
-class OpenAIAdapter:
+class OpenAIAdapter(MeteredGateway):
     """Production OpenAI-compatible gateway supporting 1..4 slots and daily budget cutoff."""
 
     def __init__(
@@ -69,8 +69,8 @@ class OpenAIAdapter:
         self._image_model = env_map.get("OPENAI_IMAGE_MODEL") or "gpt-image-2.6-flare"
         self._image_edit_model = env_map.get("OPENAI_IMAGE_EDIT_MODEL") or "gpt-image-2.6-sunburst"
         self._enable_sticker_image = (
-            (env_map.get("ENABLE_AI_STICKER_IMAGE") or "true").lower() == "true"
-        )
+            env_map.get("ENABLE_AI_STICKER_IMAGE") or "true"
+        ).lower() == "true"
         self._daily_images_created = 0
         self._active_index = 0
         self._structured_runner = structured_runner
@@ -125,6 +125,7 @@ class OpenAIAdapter:
     ) -> None:
         in_rate, out_rate = _PRICING_PER_1M[tier]
         cost = (in_tokens / 1_000_000) * in_rate + (out_tokens / 1_000_000) * out_rate + extra_usd
+        record_charge(max(cost, 0.000015))
         with self._lock:
             tracker = self._current_tracker_locked()
             if slot_index is not None:
@@ -137,57 +138,6 @@ class OpenAIAdapter:
                     cost_usd=max(cost, 0.000015),
                 )
             )
-
-    def _invoke_structured_sdk(
-        self,
-        slot: KeySlot,
-        tier: ModelTier,
-        system_prompt: str,
-        user_prompt: str,
-        response_model: type[TModel],
-    ) -> tuple[TModel, int, int]:
-        model_name = self._fast_model if tier == "fast" else self._reasoning_model
-        client = self._client_for(slot)
-        try:
-            parsed_resp = client.chat.completions.parse(
-                model=model_name,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                response_format=response_model,
-                temperature=0.6,
-            )
-            parsed_obj = parsed_resp.choices[0].message.parsed
-            if parsed_obj is not None:
-                usage = parsed_resp.usage
-                return (
-                    parsed_obj,
-                    usage.prompt_tokens if usage else 250,
-                    usage.completion_tokens if usage else 120,
-                )
-        except (APIStatusError, ValidationError, ValueError):
-            # Relay compatibility fallback: use plain JSON response + Pydantic validation
-            pass
-
-        schema_hint = f"\n请严格只输出符合该 JSON Schema 的单个 JSON 对象：{response_model.model_json_schema()}"
-        raw_resp = client.chat.completions.create(
-            model=model_name,
-            messages=[
-                {"role": "system", "content": system_prompt + schema_hint},
-                {"role": "user", "content": user_prompt},
-            ],
-            response_format={"type": "json_object"},
-            temperature=0.5,
-        )
-        content = strip_json_fences(raw_resp.choices[0].message.content or "{}")
-        validated = response_model.model_validate_json(content)
-        usage = raw_resp.usage
-        return (
-            validated,
-            usage.prompt_tokens if usage else 250,
-            usage.completion_tokens if usage else 120,
-        )
 
     def complete_structured(
         self,
@@ -208,12 +158,17 @@ class OpenAIAdapter:
                         raw_obj, in_tok, out_tok = self._structured_runner(
                             slot, tier, system_prompt, user_prompt, response_model
                         )
+                        self._record_usage(model_name, tier, in_tok, out_tok, slot_index=idx)
                         typed_obj = response_model.model_validate(raw_obj.model_dump())
                     else:
-                        typed_obj, in_tok, out_tok = self._invoke_structured_sdk(
-                            slot, tier, system_prompt, user_prompt, response_model
+                        typed_obj, in_tok, out_tok = invoke_structured(
+                            self._client_for(slot),
+                            model_name,
+                            system_prompt,
+                            user_prompt,
+                            response_model,
+                            lambda i, o, idx=idx: self._record_usage(model_name, tier, i, o, slot_index=idx),
                         )
-                    self._record_usage(model_name, tier, in_tok, out_tok, slot_index=idx)
                     return typed_obj
                 except _RETRYABLE:
                     if attempt == 0:
@@ -245,11 +200,11 @@ class OpenAIAdapter:
                     if candidate_model.startswith("gpt-4o-mini-tts"):
                         kwargs["instructions"] = instructions
                     resp = client.audio.speech.create(**kwargs)  # type: ignore[arg-type]
+                    self._record_usage(
+                        candidate_model, "fast", len(text), 0, extra_usd=0.0008, slot_index=idx
+                    )
                     audio_bytes = resp.read()
                     if audio_bytes:
-                        self._record_usage(
-                            candidate_model, "fast", len(text), 0, extra_usd=0.0008, slot_index=idx
-                        )
                         return audio_bytes
                 except APIStatusError as exc:
                     if exc.status_code in (401, 403, 429):
@@ -278,11 +233,11 @@ class OpenAIAdapter:
                     if language:
                         kwargs["language"] = language
                     transcript = client.audio.transcriptions.create(**kwargs)  # type: ignore[arg-type]
+                    self._record_usage(
+                        candidate_model, "fast", 100, 20, extra_usd=0.0006, slot_index=idx
+                    )
                     text = getattr(transcript, "text", "") or ""
                     if text.strip():
-                        self._record_usage(
-                            candidate_model, "fast", 100, 20, extra_usd=0.0006, slot_index=idx
-                        )
                         return text.strip()
                 except APIStatusError as exc:
                     if exc.status_code in (401, 403, 429):

@@ -40,7 +40,8 @@ import json, urllib.request
 def get(path):
     with urllib.request.urlopen("http://127.0.0.1:8000" + path, timeout=2) as response:
         return json.load(response)
-if get("/api/health").get("ok") is not True or get("/api/auth/status") != {"required": True, "authenticated": False}:
+status = get("/api/auth/status")
+if get("/api/health").get("ok") is not True or status.get("required") is not True or status.get("authenticated") is not False or not (status.get("hasUsers") is True or status.get("inviteRequired") is True):
     raise SystemExit("Public deployment requires a family passcode")
 ' >/dev/null 2>&1; then return 0; fi
     sleep 1

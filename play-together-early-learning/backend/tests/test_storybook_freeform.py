@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from early_learning.api.app import create_app
-from fastapi.testclient import TestClient
+from auth_test_support import authenticated_client
+from auth_test_support import create_seeded_app as create_app
 from qinzi_hub.domain.models import ModelTier
 from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
@@ -19,7 +19,9 @@ class _CapturingStorybookGateway(DeterministicMockAdapter):
         self.user_prompts: list[str] = []
         self.image_prompts: list[str] = []
 
-    def complete_structured(self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model):  # type: ignore[override]
+    def complete_structured(
+        self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model
+    ):  # type: ignore[override]
         _ = (tier, system_prompt)
         self.user_prompts.append(user_prompt)
         if response_model.__name__ == "StoryScriptSchema":
@@ -70,7 +72,7 @@ class _CapturingStorybookGateway(DeterministicMockAdapter):
 def test_one_sentence_storybook_and_repaint_context(tmp_path: Path) -> None:
     gw = _CapturingStorybookGateway()
     app = create_app(db_path=tmp_path / "story.db", gateway=gw, access_passcode="")
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     # Empty submission (neither sentence nor template) is rejected cleanly
     assert client.post("/api/storybooks/generate", json={"child_id": "sister"}).status_code == 422
@@ -107,7 +109,7 @@ def test_offline_fallback_supports_one_sentence_and_partial_template(tmp_path: P
         gateway=DeterministicMockAdapter(),
         access_passcode="",
     )
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     # Pure one-sentence offline fallback produces 4 pages without forcing ducks/pond
     idea = "小企鹅背着热可可去给小熊过生日"
@@ -138,7 +140,9 @@ class _TerseThenRichMythGateway(DeterministicMockAdapter):
         self.calls = 0
         self.image_prompts: list[str] = []
 
-    def complete_structured(self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model):  # type: ignore[override]
+    def complete_structured(
+        self, *, tier: ModelTier, system_prompt: str, user_prompt: str, response_model
+    ):  # type: ignore[override]
         _ = (tier, system_prompt, user_prompt)
         self.calls += 1
         if response_model.__name__ != "StoryScriptSchema":
@@ -218,7 +222,7 @@ class _TerseThenRichMythGateway(DeterministicMockAdapter):
 def test_terse_draft_auto_expands_and_preserves_chinese_art_style(tmp_path: Path) -> None:
     gw = _TerseThenRichMythGateway()
     app = create_app(db_path=tmp_path / "myth.db", gateway=gw, access_passcode="")
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     res = client.post(
         "/api/storybooks/generate",

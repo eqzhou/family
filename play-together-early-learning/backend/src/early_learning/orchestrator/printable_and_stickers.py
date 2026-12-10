@@ -8,7 +8,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from early_learning.agents.tutor_agents import PlannerAgent
-from early_learning.artwork import DrawingCreationError
+from early_learning.artwork import DrawingCreationError, save_user_drawing_file
 from early_learning.artwork import remove_owned_drawing_file as remove_owned_drawing_file
 from early_learning.curriculum.catalog import VOCAB_BY_ID
 from early_learning.english_engine.vocabulary import select_i_plus_one_words
@@ -39,7 +39,6 @@ def _pluralize_noun(noun: str, qty: int) -> str:
     if len(noun) >= 2 and noun.endswith("y") and noun[-2] not in "aeiou":
         return f"{noun[:-1]}ies"
     return f"{noun}s"
-
 
 
 class _EnglishCaptionSchema(BaseModel):
@@ -79,6 +78,7 @@ def mint_magic_sticker(
     repo: LearnerRepository,
     gateway: LLMGateway,
     *,
+    user_id: str,
     child_id: str,
     number_word: str = "two",
     color_word: str = "yellow",
@@ -89,7 +89,7 @@ def mint_magic_sticker(
     drawings_dir: Path | None = None,
 ) -> EarnedSticker:
     """Render a watercolor picture-book artwork (from sketch via sunburst or prompt via flare)."""
-    _ = repo.get_child(child_id)
+    _ = repo.get_child(user_id, child_id)
     qty_map = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
     qty = qty_map.get(number_word.lower().strip(), 1)
     base_noun = noun_word.lower().strip()
@@ -122,10 +122,12 @@ def mint_magic_sticker(
     saved_url: str | None = None
     if render_res.image_bytes is not None:
         if drawings_dir is not None:
-            drawings_dir.mkdir(parents=True, exist_ok=True)
-            ext = render_res.ext
-            (drawings_dir / f"{sticker_id}.{ext}").write_bytes(render_res.image_bytes)
-            saved_url = f"/api/drawings/{sticker_id}.{ext}"
+            _, saved_url = save_user_drawing_file(
+                drawings_dir,
+                user_id=user_id,
+                filename=f"{sticker_id}.{render_res.ext}",
+                content=render_res.image_bytes,
+            )
         else:
             b64_str = base64.b64encode(render_res.image_bytes).decode("ascii")
             saved_url = f"data:image/{render_res.ext};base64,{b64_str}"
@@ -133,9 +135,9 @@ def mint_magic_sticker(
         raise DrawingCreationError(render_res.error_detail or "AI 绘本画师正忙，请重试一次")
 
     if sketch_bytes and drawings_dir is not None:
-        drawings_dir.mkdir(parents=True, exist_ok=True)
-        (drawings_dir / f"{sticker_id}-sketch.png").write_bytes(sketch_bytes)
-        sketch_url = f"/api/drawings/{sticker_id}-sketch.png"
+        _, sketch_url = save_user_drawing_file(
+            drawings_dir, user_id=user_id, filename=f"{sticker_id}-sketch.png", content=sketch_bytes
+        )
 
     color_vocab = VOCAB_BY_ID.get(color_word.lower().strip())
     noun_vocab = VOCAB_BY_ID.get(base_noun)
@@ -151,15 +153,16 @@ def mint_magic_sticker(
         model_used=render_res.model_used,
         created_at=datetime.now().isoformat(timespec="seconds"),
     )
-    repo.save_sticker(sticker)
+    repo.save_sticker(user_id, sticker)
     repo.record_attempt(
+        user_id,
         LearningAttempt(
             child_id=child_id,
             domain="ai_literacy",
             skill_id="magic_canvas_prompting",
             correct=True,
             attempt_number=1,
-        )
+        ),
     )
     return sticker
 
@@ -167,11 +170,12 @@ def mint_magic_sticker(
 def create_printable_worksheet(
     repo: LearnerRepository,
     planner: PlannerAgent,
+    user_id: str,
     child_id: str,
 ) -> PrintableWorksheetDTO:
     """Assemble structured A4 math & English exercises for offline paper practice."""
-    child = repo.get_child(child_id)
-    mastery = repo.list_mastery(child_id)
+    child = repo.get_child(user_id, child_id)
+    mastery = repo.list_mastery(user_id, child_id)
     skills = planner.select_today_math_skills(child.math_stage, mastery, count=4)
     math_items: list[PrintableMathItem] = []
     day_seed = date.today().toordinal()

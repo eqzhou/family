@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from early_learning.api.app import create_app
+from auth_test_support import authenticated_client
+from auth_test_support import create_seeded_app as create_app
 from early_learning.api.schemas import ALLOWED_TTS_VOICES
 from early_learning.english_engine.director_english_deck import (
     _LIVING_ROOM_ENGLISH_DECK,
@@ -19,7 +20,6 @@ from early_learning.english_engine.phonics_data import (
     build_contextual_listen_sentence,
     build_cvc_phonics_spoken,
 )
-from fastapi.testclient import TestClient
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
 
 
@@ -52,15 +52,13 @@ def test_forest_theater_and_english_lab_api_endpoints(tmp_path: Path) -> None:
         gateway=DeterministicMockAdapter(),
         access_passcode="",
     )
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     res_list = client.get("/api/english/roleplay/scenarios")
     assert res_list.status_code == 200
     scenarios = res_list.json()["scenarios"]
     assert len(scenarios) == 8
-    illustrations_dir = (
-        Path(__file__).resolve().parents[2] / "web" / "public" / "illustrations"
-    )
+    illustrations_dir = Path(__file__).resolve().parents[2] / "web" / "public" / "illustrations"
     for sc in scenarios:
         assert len(sc["acts"]) == 3
         assert sc["host_voice"] in ALLOWED_TTS_VOICES
@@ -217,7 +215,9 @@ def test_theater_strips_chinese_from_english_lines_and_prewarm_clips(tmp_path: P
     assert all(c.style == "story_zh" for c in zh_clips)
 
     class _FakeAudioGw(DeterministicMockAdapter):
-        def speak(self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto") -> bytes | None:
+        def speak(
+            self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
+        ) -> bytes | None:
             _ = (text, voice, speed, style)
             return b"ID3-mock"
 
@@ -226,4 +226,3 @@ def test_theater_strips_chinese_from_english_lines_and_prewarm_clips(tmp_path: P
         max_workers=2,
     )
     assert ok_cnt == total_cnt == len(clips)
-

@@ -17,12 +17,14 @@ import {
   ToddlerPlaygroundView,
   VocabWallView,
 } from "./routes/lazyViews";
-import { apiClient, AuthRequiredError, setAuthRequiredHandler } from "./services/apiClient";
+import { apiClient, AuthRequiredError } from "./services/apiClient";
+import { AuthProvider, useAuth } from "./services/authContext";
 import { stopSpeaking } from "./speech/speechBridge";
 import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api";
-import { FamilyPasscodeGate } from "./views/FamilyPasscodeGate";
+import { AuthGateView } from "./views/AuthGateView";
 import { HomeLandingView } from "./views/HomeLandingView";
 import { InlineRetryCard } from "./visualizers/InlineRetryCard";
+import { LogoutGuardCard } from "./visualizers/LogoutGuardCard";
 import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
 
 type ActiveRoute =
@@ -38,9 +40,18 @@ const chunkFallback = (
   </div>
 );
 
-export function App(): ReactElement {
+function AppShell(): ReactElement {
+  const {
+    user,
+    loading,
+    rateLimitMessage,
+    logoutPending,
+    logoutError,
+    clearRateLimitMessage,
+    clearLogoutError,
+    logout,
+  } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
-  const [authState, setAuthState] = useState<"checking" | "locked" | "ready">("checking");
   const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
   const [switchingMode, setSwitchingMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -61,18 +72,36 @@ export function App(): ReactElement {
       const data = await apiClient.getBootstrap();
       if (bootSeqRef.current !== mySeq) return;
       setBoot(data);
-      setAuthState("ready");
       setErrorMsg("");
     } catch (err: unknown) {
       if (bootSeqRef.current !== mySeq) return;
       if (err instanceof AuthRequiredError) {
+        // The auth layer already dropped the session; show the login gate.
         setBoot(null);
-        setAuthState("locked");
         return;
       }
       setErrorMsg("伴学服务暂未响应，请稍后刷新重试");
     }
   }, []);
+
+  const handleChildCreated = useCallback(
+    (child: ChildProfile) => {
+      void loadBootstrap();
+      navigateTo({ kind: "hub", child });
+    },
+    [loadBootstrap, navigateTo],
+  );
+
+  const activeUserId = user?.id ?? "";
+  useEffect(() => {
+    bootSeqRef.current += 1;
+    setBoot(null);
+    setRoute({ kind: "home" });
+    setErrorMsg("");
+    if (activeUserId) {
+      void loadBootstrap();
+    }
+  }, [activeUserId, loadBootstrap]);
 
   useEffect(() => {
     try {
@@ -80,43 +109,48 @@ export function App(): ReactElement {
     } catch {
       // Storage may be disabled in a private browsing session.
     }
-    setAuthRequiredHandler(() => {
-      stopSpeaking();
-      bootSeqRef.current += 1;
-      setRoute({ kind: "home" });
-      setBoot(null);
-      setAuthState("locked");
-    });
-    void loadBootstrap();
-    return () => {
-      setAuthRequiredHandler(null);
-    };
-  }, [loadBootstrap]);
+  }, []);
 
   // Quietly warm up frequently used chunks during browser idle time after first paint
   useEffect(() => {
-    if (authState !== "ready") return;
+    if (!user || !boot || logoutPending || logoutError) return;
     const timer = window.setTimeout(() => {
       prefetchHubAndTopStudios(route.kind === "hub");
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [authState, route.kind]);
+  }, [user, boot, logoutPending, logoutError, route.kind]);
 
-  if (authState === "checking") {
-    if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
+  if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
-        正在打开家庭启蒙工坊...
+        正在确认登录状态...
       </div>
     );
   }
 
-  if (authState === "locked") {
-    return <FamilyPasscodeGate onAuthenticated={() => {
-      setAuthState("checking");
-      setErrorMsg("");
-      return loadBootstrap();
-    }} />;
+  if (!user) {
+    return <AuthGateView />;
+  }
+
+  if (logoutPending || logoutError) {
+    return (
+      <LogoutGuardCard
+        userDisplayName={user.display_name}
+        pending={logoutPending}
+        errorMessage={logoutError}
+        onRetryLogout={() => void logout()}
+        onResumeSession={clearLogoutError}
+      />
+    );
+  }
+
+  if (!boot) {
+    if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
+    return (
+      <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
+        正在加载家庭数据...
+      </div>
+    );
   }
 
   const handleToggleChildMode = async (child: ChildProfile, nextMode: AgeInteractionMode) => {
@@ -145,24 +179,40 @@ export function App(): ReactElement {
   const resolveLatestChild = (fallback: ChildProfile): ChildProfile =>
     boot?.children.find((c) => c.id === fallback.id) ?? fallback;
 
+  const rateLimitBanner = rateLimitMessage ? (
+    <div className="mx-auto mt-4 flex max-w-5xl items-center justify-between gap-3 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
+      <span>{rateLimitMessage}</span>
+      <button
+        type="button"
+        onClick={clearRateLimitMessage}
+        className="shrink-0 rounded-lg border border-[#D96B43]/40 bg-white px-2.5 py-1 text-xs font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]"
+      >
+        知道了
+      </button>
+    </div>
+  ) : null;
+
   if (route.kind === "hub") {
     const activeChild = resolveLatestChild(route.child);
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>
-          <ChildSubjectHub
-            child={activeChild}
-            switchingMode={switchingMode}
-            errorMsg={errorMsg}
-            onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
-            onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
-            onBackHome={() => {
-              void loadBootstrap();
-              navigateTo({ kind: "home" });
-            }}
-          />
-        </Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>
+            <ChildSubjectHub
+              child={activeChild}
+              switchingMode={switchingMode}
+              errorMsg={errorMsg}
+              onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
+              onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
+              onBackHome={() => {
+                void loadBootstrap();
+                navigateTo({ kind: "home" });
+              }}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
@@ -214,25 +264,31 @@ export function App(): ReactElement {
     };
 
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>{renderStudio()}</Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
   if (route.kind === "parent") {
     return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>
-          <ParentConsoleView
-            onExit={() => {
-              void loadBootstrap();
-              navigateTo({ kind: "home" });
-            }}
-            onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
-          />
-        </Suspense>
-      </ChunkErrorBoundary>
+      <>
+        {rateLimitBanner}
+        <ChunkErrorBoundary>
+          <Suspense fallback={chunkFallback}>
+            <ParentConsoleView
+              onExit={() => {
+                void loadBootstrap();
+                navigateTo({ kind: "home" });
+              }}
+              onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
+            />
+          </Suspense>
+        </ChunkErrorBoundary>
+      </>
     );
   }
 
@@ -250,12 +306,27 @@ export function App(): ReactElement {
   }
 
   return (
-    <HomeLandingView
-      boot={boot}
-      errorMsg={errorMsg}
-      onRetry={() => void loadBootstrap()}
-      onOpenParent={() => navigateTo({ kind: "parent" })}
-      onSelectChild={(child) => navigateTo({ kind: "hub", child })}
-    />
+    <>
+      {rateLimitBanner}
+      <HomeLandingView
+        boot={boot}
+        errorMsg={errorMsg}
+        onRetry={() => void loadBootstrap()}
+        onOpenParent={() => navigateTo({ kind: "parent" })}
+        onSelectChild={(child) => navigateTo({ kind: "hub", child })}
+        user={user}
+        logoutPending={logoutPending}
+        onLogout={() => void logout()}
+        onChildCreated={handleChildCreated}
+      />
+    </>
+  );
+}
+
+export function App(): ReactElement {
+  return (
+    <AuthProvider>
+      <AppShell />
+    </AuthProvider>
   );
 }

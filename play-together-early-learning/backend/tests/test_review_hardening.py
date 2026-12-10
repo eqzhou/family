@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from auth_test_support import TEST_USER_ID, authenticated_client
+from auth_test_support import create_seeded_app as create_app
+from auth_test_support import learner_repo as SQLiteLearnerRepository
+from auth_test_support import storybook_repo as StorybookRepository
 from early_learning.agents.storybook_script import ScriptPage, StoryScriptSchema
 from early_learning.agents.storybook_studio import _render_pages_into_store
 from early_learning.agents.tutor_agents import ParentCopilotAgent, PlannerAgent
-from early_learning.api.app import create_app
 from early_learning.orchestrator.printable_and_stickers import remove_owned_drawing_file
 from early_learning.orchestrator.session import LearningSessionOrchestrator
-from fastapi.testclient import TestClient
 from qinzi_hub.domain.models import (
     EarnedSticker,
     IllustratedStorybook,
@@ -20,8 +22,6 @@ from qinzi_hub.domain.models import (
 from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
 from qinzi_hub.gateway.tts_cache import CachedTTSService
-from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
-from qinzi_hub.repository.storybook_store import StorybookRepository
 
 
 class _FailingImageGateway(DeterministicMockAdapter):
@@ -40,9 +40,9 @@ class _FailingImageGateway(DeterministicMockAdapter):
 
 def test_sqlite_daily_limit_zero_persists(tmp_path: Path) -> None:
     repo = SQLiteLearnerRepository(db_path=tmp_path / "test.db")
-    updated = repo.update_child_preferences("sister", daily_limit_seconds=0)
+    updated = repo.update_child_preferences(TEST_USER_ID, "sister", daily_limit_seconds=0)
     assert updated.daily_limit_seconds == 0
-    assert repo.get_child("sister").daily_limit_seconds == 0
+    assert repo.get_child(TEST_USER_ID, "sister").daily_limit_seconds == 0
 
 
 class _FakeAudioGateway(DeterministicMockAdapter):
@@ -72,9 +72,21 @@ def test_tts_cache_atomic_write_leaves_no_temp_files(tmp_path: Path) -> None:
     assert files[0].suffix == ".mp3"
 
 
-def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Path) -> None:
+def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Path, monkeypatch) -> None:
     db_path = tmp_path / "family.db"
     drawings_dir = tmp_path / "drawings"
+    from early_learning.agents import storybook_studio
+    original_save = storybook_studio.save_user_drawing_file
+    saved = []
+
+    def observe_save(*args, **kwargs):
+        path, url = original_save(*args, **kwargs)
+        assert path.is_file() and path.parent == (drawings_dir / TEST_USER_ID).resolve()
+        saved.append(path)
+        return path, url
+
+    monkeypatch.setattr(storybook_studio, "save_user_drawing_file", observe_save)
+
     store = StorybookRepository(db_path=db_path)
 
     book = IllustratedStorybook(
@@ -96,9 +108,9 @@ def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Pat
         ],
         created_at="2026-12-09T10:00:00",
     )
-    store.save_book(book)
+    store.save_book(TEST_USER_ID, book)
     # User deletes the book before background rendering finishes
-    store.delete_book("sister", "book-race01")
+    store.delete_book(TEST_USER_ID, "sister", "book-race01")
 
     script = StoryScriptSchema(
         full_story_outline_zh="完整故事",
@@ -116,16 +128,22 @@ def test_deleted_storybook_is_not_resurrected_by_background_worker(tmp_path: Pat
             for i in (1, 2, 3)
         ],
     )
+    class RenderedImage(DeterministicMockAdapter):
+        def render_drawing(self, *args, **kwargs):
+            return ImageRenderResult(image_bytes=b"deterministic-image", ext="webp")
+
     _render_pages_into_store(
         book=book,
         script=script,
         setting="sunny pond",
         book_store=store,
-        gateway=DeterministicMockAdapter(),
+        gateway=RenderedImage(),
         drawings_dir=drawings_dir,
+        user_id=TEST_USER_ID,
     )
-    assert store.get_book("sister", "book-race01") is None
-    assert not list(drawings_dir.glob("book-race01*"))
+    assert store.get_book(TEST_USER_ID, "sister", "book-race01") is None
+    assert len(saved) == 3
+    assert not [p for p in (drawings_dir / TEST_USER_ID).rglob("*") if p.is_file()]
 
 
 def test_unknown_child_endpoints_return_404_and_repaint_failure_returns_502(tmp_path: Path) -> None:
@@ -134,7 +152,7 @@ def test_unknown_child_endpoints_return_404_and_repaint_failure_returns_502(tmp_
         gateway=_FailingImageGateway(),
         access_passcode="",
     )
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     assert client.get("/api/math-labs/ghost/challenge?lab=flash").status_code == 404
     assert (
@@ -158,6 +176,7 @@ def test_unknown_child_endpoints_return_404_and_repaint_failure_returns_502(tmp_
     # Seed a storybook directly, then verify repaint returns 502 on upstream image failure
     store = StorybookRepository(db_path=tmp_path / "api.db")
     store.save_book(
+        TEST_USER_ID,
         IllustratedStorybook(
             id="book-fail01",
             child_id="sister",
@@ -174,7 +193,7 @@ def test_unknown_child_endpoints_return_404_and_repaint_failure_returns_502(tmp_
                 )
             ],
             created_at="2026-12-09T10:00:00",
-        )
+        ),
     )
     resp = client.post("/api/storybooks/sister/book-fail01/pages/1/repaint")
     assert resp.status_code == 502
@@ -185,22 +204,25 @@ def test_planner_ignores_standalone_lab_skills_and_report_matches_domain(tmp_pat
     # Mark a standalone spatial skill as needs_review
     for _ in range(2):
         repo.record_attempt(
+            TEST_USER_ID,
             LearningAttempt(
                 child_id="sister",
                 domain="math",
                 skill_id="clock_time",
                 correct=False,
                 attempt_number=1,
-            )
+            ),
         )
     planner = PlannerAgent()
-    chosen = planner.select_today_math_skills("M0", repo.list_mastery("sister"), count=3)
+    chosen = planner.select_today_math_skills(
+        "M0", repo.list_mastery(TEST_USER_ID, "sister"), count=3
+    )
     assert "clock_time" not in chosen
 
     # Pure math report must not fabricate red/apple English words
     copilot = ParentCopilotAgent(DeterministicMockAdapter())
     report = copilot.generate_report(
-        child=repo.get_child("sister"),
+        child=repo.get_child(TEST_USER_ID, "sister"),
         practiced_skills=["count_1_5", "bonds_5"],
         struggled_skills=[],
         english_words=[],
@@ -217,18 +239,22 @@ def test_session_eviction_word_boundary_and_safe_file_cleanup(tmp_path: Path) ->
     )
 
     for _ in range(70):
-        orch.start_mission("sister", track="math")
+        orch.start_mission("sister", track="math", user_id=TEST_USER_ID)
     assert len(orch._sessions) <= 64
 
     # Word boundary: "bread" must NOT match target "red"
-    eng_sess = orch.start_mission("sister", track="english")
+    eng_sess = orch.start_mission("sister", track="english", user_id=TEST_USER_ID)
     step0 = eng_sess.steps[0]
     assert step0.english_activity is not None
     target = step0.english_activity.answer_word_id
     wrapped_false = f"super{target}hero"
-    wrong_res = orch.submit_step(eng_sess.session_id, step0.step_id, wrapped_false, 1)
+    wrong_res = orch.submit_step(
+        eng_sess.session_id, step0.step_id, wrapped_false, 1, user_id=TEST_USER_ID
+    )
     assert wrong_res.correct is False
-    right_res = orch.submit_step(eng_sess.session_id, step0.step_id, f"I see {target}!", 2)
+    right_res = orch.submit_step(
+        eng_sess.session_id, step0.step_id, f"I see {target}!", 2, user_id=TEST_USER_ID
+    )
     assert right_res.correct is True
 
     # Safe file cleanup refuses path traversal outside drawings_dir
@@ -255,7 +281,7 @@ def test_static_cache_control_headers_and_gzip(tmp_path: Path) -> None:
         web_dist_dir=dist_dir,
         access_passcode="",
     )
-    client = TestClient(app)
+    client = authenticated_client(app)
 
     r_html = client.get("/")
     assert r_html.status_code == 200
@@ -272,6 +298,7 @@ def test_sticker_deletion_cleans_art_outside_gallery_window(tmp_path: Path) -> N
     repo = SQLiteLearnerRepository(db)
     for idx in range(31):
         repo.save_sticker(
+            TEST_USER_ID,
             EarnedSticker(
                 id=f"stk-{idx}",
                 child_id="sister",
@@ -281,17 +308,17 @@ def test_sticker_deletion_cleans_art_outside_gallery_window(tmp_path: Path) -> N
                 created_at=f"2026-01-{idx + 1:02d}",
                 image_url=f"/api/drawings/stk-{idx}.webp",
                 sketch_url=f"/api/drawings/stk-{idx}-sketch.png",
-            )
+            ),
         )
-    client = TestClient(
+    client = authenticated_client(
         create_app(db_path=db, gateway=DeterministicMockAdapter(), access_passcode="")
     )
     files = [(tmp_path / "drawings" / name) for name in ("stk-0.webp", "stk-0-sketch.png")]
     for path in files:
         path.write_bytes(b"test drawing")
-    assert "stk-0" not in {s.id for s in repo.list_stickers("sister")}
-    assert client.delete("/api/stickers/brother/stk-0").is_success
+    assert "stk-0" not in {s.id for s in repo.list_stickers(TEST_USER_ID, "sister")}
+    assert client.delete("/api/stickers/brother/stk-0").status_code == 404
     assert all(path.is_file() for path in files)
     assert client.delete("/api/stickers/sister/stk-0").is_success
     assert not any(path.exists() for path in files)
-    assert client.delete("/api/stickers/sister/stk-0").is_success
+    assert client.delete("/api/stickers/sister/stk-0").status_code == 404

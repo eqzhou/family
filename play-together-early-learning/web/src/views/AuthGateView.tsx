@@ -1,0 +1,205 @@
+import { type FormEvent, type ReactElement, useEffect, useState } from "react";
+import { KeyRound, UserRound } from "lucide-react";
+import { useAuth } from "../services/authContext";
+import { resolveAuthGatePresentation } from "../services/authGateState";
+import { TokenIllustration } from "../visualizers/SvgIcons";
+
+export function AuthGateView(): ReactElement {
+  const { authStatus, login, register, rateLimitMessage } = useAuth();
+  const gate = resolveAuthGatePresentation(authStatus);
+  const { hasUsers, inviteRequired, bootstrapBlocked, showInviteInput, registerDisabled } = gate;
+  const [mode, setMode] = useState<"login" | "register">(() => (hasUsers ? "login" : "register"));
+  const [userToggledMode, setUserToggledMode] = useState(false);
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!userToggledMode && authStatus) {
+      setMode(authStatus.hasUsers ? "login" : "register");
+    }
+  }, [authStatus, userToggledMode]);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    if (!username.trim() || !password) {
+      setError("请输入用户名和密码");
+      return;
+    }
+    if (mode === "register") {
+      if (bootstrapBlocked) {
+        setError(gate.blockedSubmitError);
+        return;
+      }
+      if (inviteRequired && !inviteCode.trim()) {
+        setError("请输入邀请码");
+        return;
+      }
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      if (mode === "login") {
+        await login(username.trim(), password);
+      } else {
+        await register({
+          username: username.trim(),
+          password,
+          display_name: displayName.trim() || undefined,
+          invite_code: inviteRequired ? inviteCode.trim() : undefined,
+        });
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "认证请求失败，请稍后重试");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center px-6 py-12 text-center">
+      <div className="paper-card flex w-full flex-col items-center gap-5 rounded-3xl p-8">
+        <div className="animate-float-slow">
+          <TokenIllustration iconKey="hero_family_banner" size={142} />
+        </div>
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-[#2B241E]">
+            一起玩 · 家庭启蒙绘本工坊
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#68594B]">{gate.subtitle}</p>
+        </div>
+
+        {gate.noticeTone === "blocked" && (
+          <p
+            role="alert"
+            className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#B84A24]"
+          >
+            {gate.noticeText}
+          </p>
+        )}
+
+        {gate.noticeTone === "warning" && (
+          <p className="rounded-2xl border-2 border-[#F6D58E] bg-[#FFF9E6] px-4 py-3 text-sm font-bold text-[#7D520A]">
+            {gate.noticeText}
+          </p>
+        )}
+
+        <div className="flex w-full gap-2 rounded-2xl bg-[#FAF5EB] p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setUserToggledMode(true);
+              setMode("login");
+              setError("");
+            }}
+            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold ${
+              mode === "login" ? "bg-[#388660] text-white" : "text-[#68594B]"
+            }`}
+          >
+            登录
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setUserToggledMode(true);
+              setMode("register");
+              setError("");
+            }}
+            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold ${
+              mode === "register" ? "bg-[#D96B43] text-white" : "text-[#68594B]"
+            }`}
+          >
+            注册
+          </button>
+        </div>
+
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex w-full flex-col gap-3.5">
+          <label htmlFor="auth-username" className="sr-only">
+            用户名
+          </label>
+          <div className="flex items-center gap-2 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3">
+            <UserRound className="h-5 w-5 text-[#68594B]" />
+            <input
+              id="auth-username"
+              type="text"
+              autoComplete="username"
+              aria-label="用户名"
+              placeholder="用户名"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              className="w-full bg-transparent outline-none placeholder:text-[#9C8B7A]"
+            />
+          </div>
+          <label htmlFor="auth-password" className="sr-only">
+            密码
+          </label>
+          <input
+            id="auth-password"
+            type="password"
+            autoComplete={mode === "login" ? "current-password" : "new-password"}
+            aria-label="密码"
+            placeholder="密码"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-center font-extrabold text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
+          />
+
+          {mode === "register" && (
+            <>
+              <label htmlFor="auth-display-name" className="sr-only">
+                显示名称
+              </label>
+              <input
+                id="auth-display-name"
+                type="text"
+                aria-label="显示名称（可选）"
+                placeholder="显示名称（可选）"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
+              />
+              {showInviteInput && (
+                <>
+                  <label htmlFor="auth-invite-code" className="sr-only">
+                    邀请码
+                  </label>
+                  <input
+                    id="auth-invite-code"
+                    type="text"
+                    aria-label="邀请码"
+                    placeholder="邀请码"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
+                  />
+                </>
+              )}
+            </>
+          )}
+
+          {error && <p className="text-sm font-bold text-[#D96B43]">{error}</p>}
+          {rateLimitMessage && (
+            <p className="text-sm font-bold text-[#D96B43]">{rateLimitMessage}</p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting || (mode === "register" && registerDisabled)}
+            className="tactile-btn inline-flex items-center justify-center gap-2 rounded-2xl border-[#225C3E] bg-[#388660] py-3.5 text-base font-extrabold text-white hover:bg-[#317855] disabled:opacity-50"
+          >
+            <KeyRound className="h-5 w-5" />
+            {submitting
+              ? "正在验证..."
+              : mode === "login"
+                ? "进入工坊"
+                : gate.registerSubmitLabel}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

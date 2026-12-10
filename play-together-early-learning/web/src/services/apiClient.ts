@@ -1,5 +1,4 @@
 import type {
-  AgeInteractionMode,
   BootstrapDTO,
   ChildProfile,
   EarnedSticker,
@@ -14,68 +13,24 @@ import type {
   StepSubmissionResult,
   TimeGateState,
   TrainingTrack,
+  UpdateChildReq,
   VocabWallItem,
 } from "../types/api";
+import { authApi } from "./authApi";
+import { requestJson } from "./httpCore";
 
-export class AuthRequiredError extends Error {
-  constructor(message = "需要输入家庭访问口令") {
-    super(message);
-  }
-}
-
-export class LockedGateError extends Error {
-  public readonly gate: TimeGateState;
-  constructor(gate: TimeGateState) {
-    super(gate.message);
-    this.gate = gate;
-  }
-}
-
-let authRequiredHandler: (() => void) | null = null;
-
-export function setAuthRequiredHandler(handler: (() => void) | null): void {
-  authRequiredHandler = handler;
-}
-
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
-  });
-  if (response.status === 423) {
-    const body = (await response.json()) as { detail: TimeGateState };
-    throw new LockedGateError(body.detail);
-  }
-  if (!response.ok) {
-    let detail = `接口请求失败 (${response.status})`;
-    try {
-      const errBody = (await response.json()) as { detail?: string };
-      if (typeof errBody.detail === "string" && errBody.detail) {
-        detail = errBody.detail;
-      }
-    } catch {
-      // ignore non-json error body
-    }
-    if (response.status === 401) {
-      authRequiredHandler?.();
-      throw new AuthRequiredError(detail);
-    }
-    throw new Error(detail);
-  }
-  return (await response.json()) as T;
-}
+export {
+  AuthRequiredError,
+  LockedGateError,
+  RateLimitError,
+  notifyAuthRequired,
+  notifyRateLimit,
+  setAuthRequiredHandler,
+  setRateLimitHandler,
+} from "./httpCore";
 
 export const apiClient = {
-  getAuthStatus(): Promise<{ required: boolean; authenticated: boolean }> {
-    return requestJson<{ required: boolean; authenticated: boolean }>("/api/auth/status");
-  },
-
-  loginFamilyGate(passcode: string): Promise<{ authenticated: boolean }> {
-    return requestJson<{ authenticated: boolean }>("/api/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ passcode }),
-    });
-  },
+  ...authApi,
 
   getBootstrap(): Promise<BootstrapDTO> {
     return requestJson<BootstrapDTO>("/api/bootstrap");
@@ -94,14 +49,17 @@ export const apiClient = {
     answer: string,
     attemptNumber: number,
   ): Promise<StepSubmissionResult> {
-    return requestJson<StepSubmissionResult>(`/api/sessions/${sessionId}/submit`, {
-      method: "POST",
-      body: JSON.stringify({
-        step_id: stepId,
-        answer,
-        attempt_number: attemptNumber,
-      }),
-    });
+    return requestJson<StepSubmissionResult>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/submit`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          step_id: stepId,
+          answer,
+          attempt_number: attemptNumber,
+        }),
+      },
+    );
   },
 
   sendHeartbeat(
@@ -109,10 +67,13 @@ export const apiClient = {
     childId: string,
     deltaSeconds: number,
   ): Promise<{ time_gate: TimeGateState }> {
-    return requestJson<{ time_gate: TimeGateState }>(`/api/sessions/${sessionId}/heartbeat`, {
-      method: "POST",
-      body: JSON.stringify({ child_id: childId, delta_seconds: deltaSeconds }),
-    });
+    return requestJson<{ time_gate: TimeGateState }>(
+      `/api/sessions/${encodeURIComponent(sessionId)}/heartbeat`,
+      {
+        method: "POST",
+        body: JSON.stringify({ child_id: childId, delta_seconds: deltaSeconds }),
+      },
+    );
   },
 
   mintMagicSticker(
@@ -141,13 +102,14 @@ export const apiClient = {
   },
 
   listChildStickers(childId: string): Promise<EarnedSticker[]> {
-    return requestJson<EarnedSticker[]>(`/api/stickers/${childId}`);
+    return requestJson<EarnedSticker[]>(`/api/stickers/${encodeURIComponent(childId)}`);
   },
 
   deleteChildSticker(childId: string, stickerId: string): Promise<{ deleted: boolean }> {
-    return requestJson<{ deleted: boolean }>(`/api/stickers/${childId}/${stickerId}`, {
-      method: "DELETE",
-    });
+    return requestJson<{ deleted: boolean }>(
+      `/api/stickers/${encodeURIComponent(childId)}/${encodeURIComponent(stickerId)}`,
+      { method: "DELETE" },
+    );
   },
 
   generateStorybook(
@@ -172,17 +134,20 @@ export const apiClient = {
   },
 
   listStorybooks(childId: string): Promise<IllustratedStorybook[]> {
-    return requestJson<IllustratedStorybook[]>(`/api/storybooks/${childId}`);
+    return requestJson<IllustratedStorybook[]>(`/api/storybooks/${encodeURIComponent(childId)}`);
   },
 
   getStorybookDetail(childId: string, bookId: string): Promise<IllustratedStorybook> {
-    return requestJson<IllustratedStorybook>(`/api/storybooks/${childId}/${bookId}`);
+    return requestJson<IllustratedStorybook>(
+      `/api/storybooks/${encodeURIComponent(childId)}/${encodeURIComponent(bookId)}`,
+    );
   },
 
   deleteStorybook(childId: string, bookId: string): Promise<{ deleted: boolean }> {
-    return requestJson<{ deleted: boolean }>(`/api/storybooks/${childId}/${bookId}`, {
-      method: "DELETE",
-    });
+    return requestJson<{ deleted: boolean }>(
+      `/api/storybooks/${encodeURIComponent(childId)}/${encodeURIComponent(bookId)}`,
+      { method: "DELETE" },
+    );
   },
 
   repaintStorybookPage(
@@ -191,20 +156,26 @@ export const apiClient = {
     pageNumber: number,
   ): Promise<IllustratedStorybook> {
     return requestJson<IllustratedStorybook>(
-      `/api/storybooks/${childId}/${bookId}/pages/${pageNumber}/repaint`,
+      `/api/storybooks/${encodeURIComponent(childId)}/${encodeURIComponent(bookId)}/pages/${pageNumber}/repaint`,
       { method: "POST" },
     );
   },
 
   getVocabWall(childId: string): Promise<{ words: VocabWallItem[] }> {
-    return requestJson<{ words: VocabWallItem[] }>(`/api/vocab/${childId}`);
+    return requestJson<{ words: VocabWallItem[] }>(`/api/vocab/${encodeURIComponent(childId)}`);
   },
 
-  practiceVocabWord(childId: string, wordId: string): Promise<{ mastery: MasteryRecord; practiced_count: number }> {
-    return requestJson<{ mastery: MasteryRecord; practiced_count: number }>(`/api/vocab/${childId}/practice`, {
-      method: "POST",
-      body: JSON.stringify({ word_id: wordId }),
-    });
+  practiceVocabWord(
+    childId: string,
+    wordId: string,
+  ): Promise<{ mastery: MasteryRecord; practiced_count: number }> {
+    return requestJson<{ mastery: MasteryRecord; practiced_count: number }>(
+      `/api/vocab/${encodeURIComponent(childId)}/practice`,
+      {
+        method: "POST",
+        body: JSON.stringify({ word_id: wordId }),
+      },
+    );
   },
 
   getParentDashboard(): Promise<ParentDashboardDTO> {
@@ -226,24 +197,15 @@ export const apiClient = {
     });
   },
 
-  updateChildProfile(
-    childId: string,
-    patch: {
-      mode?: AgeInteractionMode;
-      interests?: string[];
-      daily_limit_seconds?: number;
-      math_stage?: string;
-      english_stage?: string;
-    },
-  ): Promise<ChildProfile> {
-    return requestJson<ChildProfile>(`/api/parent/profile/${childId}`, {
+  updateChildProfile(childId: string, patch: UpdateChildReq): Promise<ChildProfile> {
+    return requestJson<ChildProfile>(`/api/parent/profile/${encodeURIComponent(childId)}`, {
       method: "PUT",
       body: JSON.stringify(patch),
     });
   },
 
   getPrintableWorksheet(childId: string): Promise<PrintableWorksheetDTO> {
-    return requestJson<PrintableWorksheetDTO>(`/api/printable/${childId}`);
+    return requestJson<PrintableWorksheetDTO>(`/api/printable/${encodeURIComponent(childId)}`);
   },
 
   getMathLabChallenge(
@@ -252,7 +214,7 @@ export const apiClient = {
     difficulty: 1 | 2 = 1,
   ): Promise<MathProblem> {
     return requestJson<MathProblem>(
-      `/api/math-labs/${childId}/challenge?lab=${lab}&difficulty=${difficulty}`,
+      `/api/math-labs/${encodeURIComponent(childId)}/challenge?lab=${lab}&difficulty=${difficulty}`,
     );
   },
 
@@ -260,15 +222,18 @@ export const apiClient = {
     childId: string,
     payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
   ): Promise<{ mastery: MasteryRecord }> {
-    return requestJson<{ mastery: MasteryRecord }>(`/api/math-labs/${childId}/record`, {
-      method: "POST",
-      body: JSON.stringify({
-        skill_id: payload.skillId,
-        correct: payload.correct,
-        attempt_number: payload.attemptNumber ?? 1,
-        detail_note: payload.detailNote ?? "",
-      }),
-    });
+    return requestJson<{ mastery: MasteryRecord }>(
+      `/api/math-labs/${encodeURIComponent(childId)}/record`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          skill_id: payload.skillId,
+          correct: payload.correct,
+          attempt_number: payload.attemptNumber ?? 1,
+          detail_note: payload.detailNote ?? "",
+        }),
+      },
+    );
   },
 
   recordMathLabPracticeSafe(
@@ -292,7 +257,7 @@ export const apiClient = {
     },
   ): Promise<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }> {
     return requestJson<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }>(
-      `/api/english/${childId}/roleplay/reply`,
+      `/api/english/${encodeURIComponent(childId)}/roleplay/reply`,
       {
         method: "POST",
         body: JSON.stringify({
@@ -309,14 +274,17 @@ export const apiClient = {
     childId: string,
     payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
   ): void {
-    void requestJson<{ mastery: MasteryRecord }>(`/api/english/${childId}/lab/record`, {
-      method: "POST",
-      body: JSON.stringify({
-        skill_id: payload.skillId,
-        correct: payload.correct,
-        attempt_number: payload.attemptNumber ?? 1,
-        detail_note: payload.detailNote ?? "",
-      }),
-    }).catch(() => undefined);
+    void requestJson<{ mastery: MasteryRecord }>(
+      `/api/english/${encodeURIComponent(childId)}/lab/record`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          skill_id: payload.skillId,
+          correct: payload.correct,
+          attempt_number: payload.attemptNumber ?? 1,
+          detail_note: payload.detailNote ?? "",
+        }),
+      },
+    ).catch(() => undefined);
   },
 };

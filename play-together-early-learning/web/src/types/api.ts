@@ -1,4 +1,28 @@
-export type AgeInteractionMode = "explorer" | "director";
+import type {
+  AgeInteractionMode,
+  EnglishStageCode,
+  MathStageCode,
+  PublicUser,
+  UserDailyQuota,
+} from "./auth";
+
+export type {
+  AgeInteractionMode,
+  AuthResponseDTO,
+  AuthStatusDTO,
+  CreateChildReq,
+  CreateInviteReq,
+  EnglishStageCode,
+  InviteCode,
+  LoginReq,
+  MathStageCode,
+  PublicUser,
+  QuotaErrorBody,
+  RegisterReq,
+  UpdateChildReq,
+  UserDailyQuota,
+  UserRole,
+} from "./auth";
 
 export interface VocabWallItem {
   id: string;
@@ -21,8 +45,8 @@ export interface ChildProfile {
   mode: AgeInteractionMode;
   avatar_emoji: string;
   interests: string[];
-  math_stage: "M0" | "M1" | "M2" | "M3";
-  english_stage: "E0" | "E1" | "E2" | "E3";
+  math_stage: MathStageCode;
+  english_stage: EnglishStageCode;
   daily_limit_seconds: number;
 }
 
@@ -266,6 +290,8 @@ export interface BootstrapDTO {
   children: ChildProfile[];
   time_gates: Record<string, TimeGateState>;
   budget: BudgetSummary;
+  user: PublicUser;
+  quota: UserDailyQuota;
 }
 
 export interface ParentDashboardDTO {
@@ -275,6 +301,8 @@ export interface ParentDashboardDTO {
   reports: Record<string, ParentReport | null>;
   stickers_by_child: Record<string, EarnedSticker[]>;
   budget: BudgetSummary;
+  user?: PublicUser;
+  quota: UserDailyQuota;
 }
 
 export interface PrintableWorksheetDTO {

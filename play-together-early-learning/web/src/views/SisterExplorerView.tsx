@@ -283,7 +283,7 @@ export function SisterExplorerView({
 
       <section className="flex items-center justify-between gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] px-6 py-4 shadow-[0_6px_18px_rgba(43,36,30,0.06)]">
         <div className="flex items-center gap-4">
-          <TokenIllustration iconKey={child.id === "brother" ? "dino" : "rabbit"} size={54} />
+          <TokenIllustration iconKey={child.mode === "director" ? "dino" : "rabbit"} size={54} />
           <p className="text-lg font-bold leading-snug text-[#2B241E] sm:text-xl">{coachMsg}</p>
         </div>
         <button

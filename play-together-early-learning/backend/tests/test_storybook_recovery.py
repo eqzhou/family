@@ -3,16 +3,16 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from auth_test_support import TEST_USER_ID, authenticated_client
+from auth_test_support import create_seeded_app as create_app
+from auth_test_support import storybook_repo as StorybookRepository
 from early_learning.agents.nuwa_retelling import requests_nuwa_retelling
 from early_learning.agents.storybook_script import (
     build_fallback_dynamic_script,
     is_terse_story_script,
 )
-from early_learning.api.app import create_app
-from fastapi.testclient import TestClient
 from qinzi_hub.domain.models import IllustratedStorybook, IllustratedStoryPage
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
-from qinzi_hub.repository.storybook_store import StorybookRepository
 
 
 def draft() -> IllustratedStorybook:
@@ -36,22 +36,24 @@ def test_concurrent_page_writes_are_merged_and_repaints_take_precedence(tmp_path
     path = tmp_path / "books.db"
     a, b = StorybookRepository(path), StorybookRepository(path)
     book = draft()
-    a.save_book(book)
+    a.save_book(TEST_USER_ID, book)
     with ThreadPoolExecutor(2) as pool:
         results = [
-            pool.submit(store.set_page_image, "sister", book.id, page, f"page-{page}")
+            pool.submit(store.set_page_image, TEST_USER_ID, "sister", book.id, page, f"page-{page}")
             for store, page in [(a, 1), (b, 2)]
         ]
         for result in results:
             result.result()
-    updated, discarded = b.set_page_image("sister", book.id, 1, "slow-initial", only_if_empty=True)
+    updated, discarded = b.set_page_image(
+        TEST_USER_ID, "sister", book.id, 1, "slow-initial", only_if_empty=True
+    )
     assert discarded == "slow-initial"
     assert [p.image_url for p in updated.pages] == ["page-1", "page-2", None]
-    replaced, discarded = a.set_page_image("sister", book.id, 2, "manual-page-2")
+    replaced, discarded = a.set_page_image(TEST_USER_ID, "sister", book.id, 2, "manual-page-2")
     assert discarded == "page-2"
-    assert b.finish_illustrating("sister", book.id).status == "partial"
-    assert b.delete_book("sister", book.id).pages == replaced.pages
-    assert a.finish_illustrating("sister", book.id) is None
+    assert b.finish_illustrating(TEST_USER_ID, "sister", book.id).status == "partial"
+    assert b.delete_book(TEST_USER_ID, "sister", book.id).pages == replaced.pages
+    assert a.finish_illustrating(TEST_USER_ID, "sister", book.id) is None
 
 
 def test_restart_exposes_missing_pages_for_manual_repaint(tmp_path: Path):
@@ -59,8 +61,8 @@ def test_restart_exposes_missing_pages_for_manual_repaint(tmp_path: Path):
     store = StorybookRepository(db)
     book = draft()
     book.pages[0].image_url = "/api/drawings/previous.webp"
-    store.save_book(book)
-    with TestClient(
+    store.save_book(TEST_USER_ID, book)
+    with authenticated_client(
         create_app(db_path=db, gateway=DeterministicMockAdapter(), access_passcode="")
     ) as api:
         base = f"/api/storybooks/{book.child_id}/{book.id}"
@@ -106,7 +108,7 @@ class RepeatedInvalidDraft(DeterministicMockAdapter):
 def test_persistently_invalid_script_never_enters_the_drawing_queue(tmp_path: Path):
     gateway = RepeatedInvalidDraft()
     app = create_app(db_path=tmp_path / "bad.db", gateway=gateway, access_passcode="")
-    with TestClient(app) as api:
+    with authenticated_client(app) as api:
         response = api.post(
             "/api/storybooks/generate",
             json={"child_id": "sister", "custom_idea": "小熊去散步", "wait_for_images": True},
@@ -122,15 +124,17 @@ def test_shelf_keeps_older_books_accessible_with_stable_same_second_order(tmp_pa
     expected = []
     for i in range(30):
         book = draft().model_copy(update={"id": f"book-{i:02d}", "status": "partial"})
-        store.save_book(book)
+        store.save_book(TEST_USER_ID, book)
         expected.insert(0, book.id)
     app = create_app(db_path=db, gateway=DeterministicMockAdapter(), access_passcode="")
-    with TestClient(app) as api:
+    with authenticated_client(app) as api:
         listed = api.get("/api/storybooks/sister").json()
         assert [book["id"] for book in listed] == expected
         old_book = listed[-1]
         assert api.get(f"/api/storybooks/sister/{old_book['id']}").status_code == 200
         # Updating an illustration must preserve the shelf order.
-        store.set_page_image("sister", old_book["id"], 1, "/api/drawings/repaint.webp")
+        store.set_page_image(
+            TEST_USER_ID, "sister", old_book["id"], 1, "/api/drawings/repaint.webp"
+        )
         assert [book["id"] for book in api.get("/api/storybooks/sister").json()] == expected
         assert api.get("/api/storybooks/brother").json() == []

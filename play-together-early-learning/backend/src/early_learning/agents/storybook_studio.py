@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -20,6 +21,7 @@ from early_learning.agents.storybook_script import (
 from early_learning.artwork import (
     DrawingCreationError,
     remove_owned_drawing_file,
+    save_user_drawing_file,
 )
 from qinzi_hub.domain.models import (
     ChildProfile,
@@ -31,6 +33,7 @@ from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
+from qinzi_hub.safety.quota import QuotaExceededError
 
 _ART_SAFETY_RULES = (
     "Award-winning children's picture book full-bleed illustration, expressive storytelling "
@@ -46,6 +49,7 @@ def _compose_art_style(art_style_en: str) -> str:
 
 def _render_and_persist_page(
     *,
+    user_id: str,
     gateway: LLMGateway,
     prompt: str,
     slot_offset: int,
@@ -67,10 +71,13 @@ def _render_and_persist_page(
         return None, res.model_used
 
     if drawings_dir is not None:
-        drawings_dir.mkdir(parents=True, exist_ok=True)
-        filename = f"{filename_stem}.{res.ext}"
-        (drawings_dir / filename).write_bytes(res.image_bytes)
-        return f"/api/drawings/{filename}", res.model_used
+        _, url = save_user_drawing_file(
+            drawings_dir,
+            user_id=user_id,
+            filename=f"{filename_stem}.{res.ext}",
+            content=res.image_bytes,
+        )
+        return url, res.model_used
 
     mime = "image/webp" if res.ext == "webp" else "image/png"
     b64 = base64.b64encode(res.image_bytes).decode("ascii")
@@ -79,8 +86,10 @@ def _render_and_persist_page(
 
 def _render_pages_into_store(
     *,
+    user_id: str,
     book: IllustratedStorybook,
     script: StoryScriptSchema,
+    background_render: bool = True,
     setting: str,
     book_store: StorybookRepository,
     gateway: LLMGateway,
@@ -101,6 +110,7 @@ def _render_pages_into_store(
                 f"scene: {sp.scene_illustration_en}."
             )
             img_url, model_used = _render_and_persist_page(
+                user_id=user_id,
                 gateway=gateway,
                 prompt=full_prompt,
                 slot_offset=idx,
@@ -109,21 +119,37 @@ def _render_pages_into_store(
             )
             if img_url:
                 _, obsolete = book_store.set_page_image(
-                    book.child_id, book.id, idx + 1, img_url, model=model_used, only_if_empty=True
+                    user_id,
+                    book.child_id,
+                    book.id,
+                    idx + 1,
+                    img_url,
+                    model=model_used,
+                    only_if_empty=True,
                 )
+        except QuotaExceededError:
+            if not background_render:
+                raise
+            logging.getLogger(__name__).info("Storybook stopped at user quota")
+            return
         except Exception:
-            remove_owned_drawing_file(drawings_dir, img_url)
+            logging.getLogger(__name__).exception("Storybook page rendering failed")
+            remove_owned_drawing_file(drawings_dir, img_url, user_id=user_id)
             return
         if img_url:
-            remove_owned_drawing_file(drawings_dir, obsolete)
+            remove_owned_drawing_file(drawings_dir, obsolete, user_id=user_id)
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(_paint_one, range(len(script.pages))))
-    return book_store.finish_illustrating(book.child_id, book.id) or book
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(_paint_one, range(len(script.pages))))
+    finally:
+        updated = book_store.finish_illustrating(user_id, book.child_id, book.id)
+    return updated or book
 
 
 def generate_illustrated_storybook(
     *,
+    user_id: str,
     repo: LearnerRepository,
     book_store: StorybookRepository,
     gateway: LLMGateway,
@@ -230,19 +256,22 @@ def generate_illustrated_storybook(
         pages=initial_pages,
         created_at=datetime.now().isoformat(timespec="seconds"),
     )
-    book_store.save_book(draft_book)
+    book_store.save_book(user_id, draft_book)
     repo.record_attempt(
+        user_id,
         LearningAttempt(
             child_id=child.id,
             domain="english",
             skill_id="illustrated_storybook",
             correct=True,
             attempt_number=1,
-        )
+        ),
     )
 
     if not background_render:
         return _render_pages_into_store(
+            user_id=user_id,
+            background_render=False,
             book=draft_book,
             script=script,
             setting=resolved_setting,
@@ -254,6 +283,7 @@ def generate_illustrated_storybook(
     worker = threading.Thread(
         target=_render_pages_into_store,
         kwargs={
+            "user_id": user_id,
             "book": draft_book,
             "script": script,
             "setting": resolved_setting,
@@ -269,6 +299,7 @@ def generate_illustrated_storybook(
 
 def repaint_storybook_page(
     *,
+    user_id: str,
     book_store: StorybookRepository,
     gateway: LLMGateway,
     child_id: str,
@@ -277,7 +308,7 @@ def repaint_storybook_page(
     drawings_dir: Path | None = None,
 ) -> IllustratedStorybook:
     """Re-render a single missing or unsatisfactory page illustration inside an existing book."""
-    book = book_store.get_book(child_id, book_id)
+    book = book_store.get_book(user_id, child_id, book_id)
     if book is None:
         raise KeyError(f"Unknown book_id: {book_id}")
     idx = page_number - 1
@@ -296,6 +327,7 @@ def repaint_storybook_page(
         f"{setting_clause} Story scene for page {page_number}: {scene_desc}."
     )
     img_url, model_used = _render_and_persist_page(
+        user_id=user_id,
         gateway=gateway,
         prompt=prompt,
         slot_offset=idx,
@@ -307,10 +339,10 @@ def repaint_storybook_page(
 
     try:
         updated, obsolete = book_store.set_page_image(
-            child_id, book_id, page_number, img_url, model=model_used
+            user_id, child_id, book_id, page_number, img_url, model=model_used
         )
     except Exception:
-        remove_owned_drawing_file(drawings_dir, img_url)
+        remove_owned_drawing_file(drawings_dir, img_url, user_id=user_id)
         raise
-    remove_owned_drawing_file(drawings_dir, obsolete)
+    remove_owned_drawing_file(drawings_dir, obsolete, user_id=user_id)
     return updated
