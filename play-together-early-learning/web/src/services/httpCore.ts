@@ -115,9 +115,9 @@ export async function requestJson<T>(url: string, init?: RequestInit): Promise<T
       // ignore non-json error body
     }
     if (response.status === 401) {
-      // Login failures are plain 401s with a readable detail; they must not
-      // trigger the global "session required" handler.
-      if (!url.includes("/api/auth/login")) {
+      // Login and logout responses are handled directly by the auth controller;
+      // they must not trigger the global "session required" redirect handler.
+      if (!url.includes("/api/auth/login") && !url.includes("/api/auth/logout")) {
         authRequiredHandler?.();
         throw new AuthRequiredError(detail);
       }

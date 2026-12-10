@@ -1,13 +1,14 @@
 import {
   createContext,
-  useCallback,
   useContext,
   useEffect,
   useMemo,
-  useState,
+  useRef,
+  useSyncExternalStore,
   type ReactElement,
 } from "react";
 import { apiClient, setAuthRequiredHandler, setRateLimitHandler } from "./apiClient";
+import { createAuthController, type AuthController } from "./authController.ts";
 import { stopSpeaking } from "../speech/speechBridge";
 import { clearAudioBlobCache } from "../speech/speechPlayback";
 import { clearForestTheaterCompleted } from "./theaterStorage.ts";
@@ -21,191 +22,71 @@ export interface AuthContextValue {
   authStatus: AuthStatusDTO | null;
   loading: boolean;
   rateLimitMessage: string | null;
+  logoutPending: boolean;
+  logoutError: string | null;
   clearRateLimitMessage: () => void;
+  clearLogoutError: () => void;
   refreshAuth: () => Promise<void>;
   login: (username: string, password: string) => Promise<PublicUser | null>;
   register: (req: RegisterReq) => Promise<PublicUser | null>;
-  logout: () => Promise<void>;
+  logout: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactElement }): ReactElement {
-  const [user, setUser] = useState<PublicUser | null>(null);
-  const [quota, setQuota] = useState<UserDailyQuota | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatusDTO | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [rateLimitMessage, setRateLimitMessage] = useState<string | null>(null);
+  const controllerRef = useRef<AuthController | null>(null);
+  if (controllerRef.current === null) {
+    controllerRef.current = createAuthController({
+      api: apiClient,
+      onApplyUserScope: setCurrentUserId,
+      onStopMedia: stopSpeaking,
+      onClearAudioCache: clearAudioBlobCache,
+      onClearUserCaches: () => {
+        clearAudioBlobCache();
+        clearStorybookDraft();
+        clearForestTheaterCompleted();
+      },
+    });
+  }
+  const controller = controllerRef.current;
 
-  const clearRateLimitMessage = useCallback(() => {
-    setRateLimitMessage(null);
-  }, []);
-
-  const applyUser = useCallback((nextUser: PublicUser | null, nextQuota: UserDailyQuota | null) => {
-    setUser(nextUser);
-    setQuota(nextQuota);
-    setCurrentUserId(nextUser ? nextUser.id : "");
-  }, []);
-
-  const syncAuthStatus = useCallback(async (): Promise<AuthStatusDTO | null> => {
-    try {
-      const status = await apiClient.getAuthStatus();
-      setAuthStatus(status);
-      return status;
-    } catch {
-      return null;
-    }
-  }, []);
-
-  const refreshAuth = useCallback(async (): Promise<void> => {
-    setLoading(true);
-    try {
-      const status = await apiClient.getAuthStatus();
-      setAuthStatus(status);
-      if (!status.authenticated || !status.user) {
-        applyUser(null, null);
-        return;
-      }
-      try {
-        const me = await apiClient.getMe();
-        applyUser(me.user, me.quota);
-      } catch {
-        // The user is known from the status payload; quota is optional.
-        applyUser(status.user, null);
-      }
-    } catch {
-      // The session is gone or unreadable; fall back to the login gate.
-      setAuthStatus({
-        required: true,
-        authenticated: false,
-        hasUsers: false,
-        inviteRequired: false,
-        user: null,
-      });
-      applyUser(null, null);
-    } finally {
-      setLoading(false);
-    }
-  }, [applyUser]);
-
-  const login = useCallback(
-    async (username: string, password: string): Promise<PublicUser | null> => {
-      const res = await apiClient.loginAccount({ username, password });
-      setRateLimitMessage(null);
-      setAuthStatus((prev) => ({
-        required: true,
-        authenticated: true,
-        hasUsers: true,
-        inviteRequired: prev?.inviteRequired ?? true,
-        user: res.user,
-      }));
-      applyUser(res.user, null);
-      try {
-        const me = await apiClient.getMe();
-        applyUser(me.user, me.quota);
-      } catch {
-        // Quota is optional; the user can still enter the workshop.
-      }
-      return res.user;
-    },
-    [applyUser],
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getState,
+    controller.getState,
   );
-
-  const register = useCallback(
-    async (req: RegisterReq): Promise<PublicUser | null> => {
-      const res = await apiClient.registerAccount(req);
-      setRateLimitMessage(null);
-      setAuthStatus({
-        required: true,
-        authenticated: true,
-        hasUsers: true,
-        inviteRequired: true,
-        user: res.user,
-      });
-      applyUser(res.user, null);
-      try {
-        const me = await apiClient.getMe();
-        applyUser(me.user, me.quota);
-      } catch {
-        // Quota is optional; the user can still enter the workshop.
-      }
-      return res.user;
-    },
-    [applyUser],
-  );
-
-  const logout = useCallback(async (): Promise<void> => {
-    try {
-      await apiClient.logoutAccount();
-    } catch {
-      // Best effort: local cleanup below still applies.
-    }
-    stopSpeaking();
-    clearAudioBlobCache();
-    // Clean local per-user state and drafts so the next account starts fresh.
-    clearStorybookDraft();
-    clearForestTheaterCompleted();
-    setRateLimitMessage(null);
-    applyUser(null, null);
-    const latest = await syncAuthStatus();
-    if (!latest) {
-      setAuthStatus((prev) => ({
-        required: true,
-        authenticated: false,
-        hasUsers: prev?.hasUsers ?? true,
-        inviteRequired: prev?.inviteRequired ?? true,
-        user: null,
-      }));
-    }
-  }, [applyUser, syncAuthStatus]);
 
   useEffect(() => {
-    setAuthRequiredHandler(() => {
-      // A protected request hit 401: pull back to the login gate.
-      stopSpeaking();
-      clearAudioBlobCache();
-      setRateLimitMessage(null);
-      applyUser(null, null);
-      void syncAuthStatus();
-    });
-    setRateLimitHandler((message: string) => {
-      setRateLimitMessage(message);
-    });
+    setAuthRequiredHandler(controller.handleAuthRequired);
+    setRateLimitHandler(controller.notifyRateLimit);
     return () => {
       setAuthRequiredHandler(null);
       setRateLimitHandler(null);
     };
-  }, [applyUser, syncAuthStatus]);
+  }, [controller]);
 
   useEffect(() => {
-    void refreshAuth();
-  }, [refreshAuth]);
+    void controller.refreshAuth();
+  }, [controller]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      user,
-      quota,
-      authStatus,
-      loading,
-      rateLimitMessage,
-      clearRateLimitMessage,
-      refreshAuth,
-      login,
-      register,
-      logout,
+      user: snapshot.user,
+      quota: snapshot.quota,
+      authStatus: snapshot.authStatus,
+      loading: snapshot.loading,
+      rateLimitMessage: snapshot.rateLimitMessage,
+      logoutPending: snapshot.logoutPending,
+      logoutError: snapshot.logoutError,
+      clearRateLimitMessage: controller.clearRateLimitMessage,
+      clearLogoutError: controller.clearLogoutError,
+      refreshAuth: controller.refreshAuth,
+      login: controller.login,
+      register: controller.register,
+      logout: controller.logout,
     }),
-    [
-      user,
-      quota,
-      authStatus,
-      loading,
-      rateLimitMessage,
-      clearRateLimitMessage,
-      refreshAuth,
-      login,
-      register,
-      logout,
-    ],
+    [snapshot, controller],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -12,6 +12,7 @@ interface Props {
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
   user: PublicUser | null;
+  logoutPending?: boolean;
   onLogout: () => void;
   onChildCreated: (child: ChildProfile) => void;
 }
@@ -23,6 +24,7 @@ export function HomeLandingView({
   onOpenParent,
   onSelectChild,
   user,
+  logoutPending = false,
   onLogout,
   onChildCreated,
 }: Props): ReactElement {
@@ -58,10 +60,11 @@ export function HomeLandingView({
             {user && (
               <button
                 type="button"
+                disabled={logoutPending}
                 onClick={onLogout}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#D96B43]/40 bg-[#FFF5EE] px-4 py-2 text-sm font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-[#D96B43]/40 bg-[#FFF5EE] px-4 py-2 text-sm font-extrabold text-[#D96B43] hover:bg-[#FFEDE4] disabled:opacity-60"
               >
-                <LogOut className="h-4 w-4" /> 退出登录
+                <LogOut className="h-4 w-4" /> {logoutPending ? "正在退出..." : "退出登录"}
               </button>
             )}
           </div>

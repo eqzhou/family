@@ -24,6 +24,7 @@ import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api
 import { AuthGateView } from "./views/AuthGateView";
 import { HomeLandingView } from "./views/HomeLandingView";
 import { InlineRetryCard } from "./visualizers/InlineRetryCard";
+import { LogoutGuardCard } from "./visualizers/LogoutGuardCard";
 import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
 
 type ActiveRoute =
@@ -40,7 +41,16 @@ const chunkFallback = (
 );
 
 function AppShell(): ReactElement {
-  const { user, loading, rateLimitMessage, clearRateLimitMessage, logout } = useAuth();
+  const {
+    user,
+    loading,
+    rateLimitMessage,
+    logoutPending,
+    logoutError,
+    clearRateLimitMessage,
+    clearLogoutError,
+    logout,
+  } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
   const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
   const [switchingMode, setSwitchingMode] = useState(false);
@@ -103,12 +113,12 @@ function AppShell(): ReactElement {
 
   // Quietly warm up frequently used chunks during browser idle time after first paint
   useEffect(() => {
-    if (!user || !boot) return;
+    if (!user || !boot || logoutPending || logoutError) return;
     const timer = window.setTimeout(() => {
       prefetchHubAndTopStudios(route.kind === "hub");
     }, 900);
     return () => window.clearTimeout(timer);
-  }, [user, boot, route.kind]);
+  }, [user, boot, logoutPending, logoutError, route.kind]);
 
   if (loading) {
     return (
@@ -120,6 +130,18 @@ function AppShell(): ReactElement {
 
   if (!user) {
     return <AuthGateView />;
+  }
+
+  if (logoutPending || logoutError) {
+    return (
+      <LogoutGuardCard
+        userDisplayName={user.display_name}
+        pending={logoutPending}
+        errorMessage={logoutError}
+        onRetryLogout={() => void logout()}
+        onResumeSession={clearLogoutError}
+      />
+    );
   }
 
   if (!boot) {
@@ -293,6 +315,7 @@ function AppShell(): ReactElement {
         onOpenParent={() => navigateTo({ kind: "parent" })}
         onSelectChild={(child) => navigateTo({ kind: "hub", child })}
         user={user}
+        logoutPending={logoutPending}
         onLogout={() => void logout()}
         onChildCreated={handleChildCreated}
       />
