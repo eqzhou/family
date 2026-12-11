@@ -1,5 +1,5 @@
 import { type FormEvent, type ReactElement, useEffect, useRef, useState } from "react";
-import { KeyRound, UserRound } from "lucide-react";
+import { Eye, EyeOff, KeyRound, Lock, UserRound } from "lucide-react";
 import { useAuth } from "../services/authContext";
 import { resolveAuthGatePresentation } from "../services/authGateState";
 import { readInviteCodeFromSearch, stripInviteQueryParam } from "../services/inviteLink";
@@ -17,6 +17,7 @@ export function AuthGateView(): ReactElement {
   const [userToggledMode, setUserToggledMode] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -97,41 +98,47 @@ export function AuthGateView(): ReactElement {
           </p>
         )}
 
-        <div className="flex w-full gap-2 rounded-2xl bg-[#FAF5EB] p-1">
+        <div className="flex w-full gap-1.5 rounded-2xl border border-[#2B241E]/10 bg-[#FAF5EB] p-1">
           <button
             type="button"
+            aria-pressed={mode === "login"}
             onClick={() => {
               setUserToggledMode(true);
               setMode("login");
               setError("");
             }}
-            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold ${
-              mode === "login" ? "bg-[#388660] text-white" : "text-[#68594B]"
+            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition ${
+              mode === "login"
+                ? "bg-[#388660] text-white shadow-xs"
+                : "text-[#68594B] hover:text-[#2B241E]"
             }`}
           >
             登录
           </button>
           <button
             type="button"
+            aria-pressed={mode === "register"}
             onClick={() => {
               setUserToggledMode(true);
               setMode("register");
               setError("");
             }}
-            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold ${
-              mode === "register" ? "bg-[#D96B43] text-white" : "text-[#68594B]"
+            className={`flex-1 rounded-xl px-3 py-2 text-sm font-extrabold transition ${
+              mode === "register"
+                ? "bg-[#D96B43] text-white shadow-xs"
+                : "text-[#68594B] hover:text-[#2B241E]"
             }`}
           >
             注册
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex w-full flex-col gap-3.5">
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex w-full flex-col gap-3.5 text-left">
           <label htmlFor="auth-username" className="sr-only">
             用户名
           </label>
-          <div className="flex items-center gap-2 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3">
-            <UserRound className="h-5 w-5 text-[#68594B]" />
+          <div className="paper-input flex items-center gap-2.5 rounded-2xl px-4 py-3">
+            <UserRound className="h-5 w-5 shrink-0 text-[#68594B]" />
             <input
               id="auth-username"
               type="text"
@@ -140,22 +147,33 @@ export function AuthGateView(): ReactElement {
               placeholder="用户名"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full bg-transparent outline-none placeholder:text-[#9C8B7A]"
+              className="w-full bg-transparent text-sm font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
             />
           </div>
           <label htmlFor="auth-password" className="sr-only">
             密码
           </label>
-          <input
-            id="auth-password"
-            type="password"
-            autoComplete={mode === "login" ? "current-password" : "new-password"}
-            aria-label="密码"
-            placeholder="密码"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-center font-extrabold text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
-          />
+          <div className="paper-input flex items-center gap-2.5 rounded-2xl px-4 py-3">
+            <Lock className="h-5 w-5 shrink-0 text-[#68594B]" />
+            <input
+              id="auth-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              aria-label="密码"
+              placeholder="密码"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="w-full bg-transparent text-sm font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
+            />
+            <button
+              type="button"
+              aria-label={showPassword ? "隐藏密码" : "显示密码"}
+              onClick={() => setShowPassword((v) => !v)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#68594B] hover:bg-[#F3EAD8] hover:text-[#2B241E]"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
 
           {mode === "register" && (
             <>
@@ -169,7 +187,7 @@ export function AuthGateView(): ReactElement {
                 placeholder="显示名称（可选）"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
+                className="paper-input w-full rounded-2xl px-4 py-3 text-sm font-bold outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
               />
               {showInviteInput && (
                 <>
@@ -183,10 +201,10 @@ export function AuthGateView(): ReactElement {
                     placeholder="邀请码"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
-                    className="w-full rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-4 py-3 text-[#2B241E] transition focus:border-[#D96B43] focus:bg-white focus:outline-none"
+                    className="paper-input w-full rounded-2xl px-4 py-3 text-sm font-bold uppercase outline-none placeholder:font-semibold placeholder:normal-case placeholder:text-[#8C7B6B]"
                   />
                   {inviteFromUrlRef.current && (
-                    <p className="text-xs font-bold text-[#388660]">
+                    <p className="text-center text-xs font-bold text-[#388660]">
                       已从邀请链接自动填入邀请码
                     </p>
                   )}
@@ -195,9 +213,15 @@ export function AuthGateView(): ReactElement {
             </>
           )}
 
-          {error && <p className="text-sm font-bold text-[#D96B43]">{error}</p>}
+          {error && (
+            <p role="alert" className="text-center text-sm font-bold text-[#C64E27]">
+              {error}
+            </p>
+          )}
           {rateLimitMessage && (
-            <p className="text-sm font-bold text-[#D96B43]">{rateLimitMessage}</p>
+            <p role="alert" className="text-center text-sm font-bold text-[#C64E27]">
+              {rateLimitMessage}
+            </p>
           )}
 
           <button

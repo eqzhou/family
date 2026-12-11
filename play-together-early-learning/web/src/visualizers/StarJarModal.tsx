@@ -13,6 +13,43 @@ interface Props {
   onClose: () => void;
 }
 
+function StarJarGraphic({ fillPct }: { fillPct: number }): ReactElement {
+  const clamped = Math.max(8, Math.min(100, fillPct));
+  const liquidHeight = Math.round((clamped / 100) * 64);
+  const liquidY = 92 - liquidHeight;
+  return (
+    <svg
+      width="78"
+      height="102"
+      viewBox="0 0 78 102"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0 drop-shadow-[0_6px_12px_rgba(216,146,22,0.22)]"
+    >
+      <defs>
+        <clipPath id="jar-interior">
+          <rect x="13" y="26" width="52" height="66" rx="16" />
+        </clipPath>
+      </defs>
+      <rect x="24" y="6" width="30" height="12" rx="4" fill="#D5A36A" stroke="#2B241E" strokeWidth="2.4" />
+      <rect x="20" y="17" width="38" height="7" rx="3.5" fill="#F3EAD8" stroke="#2B241E" strokeWidth="2.4" />
+      <rect x="11" y="24" width="56" height="70" rx="18" fill="#FFFDF8" stroke="#2B241E" strokeWidth="2.6" />
+      <g clipPath="url(#jar-interior)">
+        <rect x="11" y={liquidY} width="56" height={liquidHeight + 6} fill="#FCE39E" />
+        <path
+          d={`M11 ${liquidY} Q25 ${liquidY - 5} 39 ${liquidY} T67 ${liquidY} L67 96 L11 96 Z`}
+          fill="#F6C453"
+          opacity="0.72"
+        />
+        <path d="M29 66l2.4 4.8 5.3.8-3.8 3.7.9 5.3-4.8-2.5-4.8 2.5.9-5.3-3.8-3.7 5.3-.8L29 66z" fill="#D89216" />
+        <path d="M49 54l1.9 3.8 4.2.6-3 3 .7 4.2-3.8-2-3.8 2 .7-4.2-3-3 4.2-.6L49 54z" fill="#D96B43" />
+        <circle cx="43" cy="79" r="3" fill="#FFFDF8" opacity="0.85" />
+      </g>
+      <path d="M20 34v44" stroke="#FFFFFF" strokeWidth="3.5" strokeLinecap="round" opacity="0.8" />
+    </svg>
+  );
+}
+
 export function StarJarModal({ child, initialSummary, onClose }: Props): ReactElement {
   const [summary, setSummary] = useState<ChildStarSummary | null>(initialSummary);
   const [wishes, setWishes] = useState<StarWish[]>(
@@ -89,14 +126,14 @@ export function StarJarModal({ child, initialSummary, onClose }: Props): ReactEl
       role="dialog"
       aria-modal="true"
       aria-label={`${child.display_name}的星星罐`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B241E]/45 p-4 backdrop-blur-xs"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#2B241E]/45 p-4 backdrop-blur-xs"
       onClick={() => {
         stopSpeaking();
         onClose();
       }}
     >
       <div
-        className="paper-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6"
+        className="paper-card animate-modal-in max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[#2B241E]/10 pb-3">
@@ -143,46 +180,44 @@ export function StarJarModal({ child, initialSummary, onClose }: Props): ReactEl
           </div>
         )}
 
-        <section className="mt-4 rounded-3xl border-2 border-[#D89216]/35 bg-gradient-to-br from-[#FEF6E0] via-[#FFFDF8] to-[#FFF5E2] p-5">
-          <div className="grid grid-cols-3 gap-3 text-center">
-            <div className="rounded-2xl bg-white/85 px-3 py-3">
-              <div className="text-xs font-bold text-[#68594B]">可用星星</div>
-              <div className="mt-1 text-2xl font-extrabold text-[#D89216] sm:text-3xl">
-                {avail}
+        <section className="mt-4 rounded-3xl border-2 border-[#D89216]/35 bg-gradient-to-br from-[#FEF6E0] via-[#FFFDF8] to-[#FFF4E0] p-5">
+          <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
+            <StarJarGraphic fillPct={stagePct} />
+            <div className="w-full flex-1 text-center sm:text-left">
+              <div className="flex flex-wrap items-baseline justify-center gap-2 sm:justify-start">
+                <span className="text-4xl font-extrabold tracking-tight text-[#B56E08]">
+                  {avail}
+                </span>
+                <span className="text-sm font-extrabold text-[#7D520A]">颗可用小星星</span>
               </div>
-            </div>
-            <div className="rounded-2xl bg-white/85 px-3 py-3">
-              <div className="text-xs font-bold text-[#68594B]">今日收获</div>
-              <div className="mt-1 text-2xl font-extrabold text-[#388660] sm:text-3xl">
-                +{today}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold sm:justify-start">
+                <span className="rounded-full bg-[#EBF7F0] px-3 py-1 text-[#225C3E]">
+                  今日收获 +{today}
+                </span>
+                <span className="rounded-full bg-white/90 px-3 py-1 text-[#43372C] ring-1 ring-[#2B241E]/10">
+                  历史累计 {total} ⭐
+                </span>
               </div>
-            </div>
-            <div className="rounded-2xl bg-white/85 px-3 py-3">
-              <div className="text-xs font-bold text-[#68594B]">历史累计</div>
-              <div className="mt-1 text-2xl font-extrabold text-[#2B241E] sm:text-3xl">
-                {total}
-              </div>
+              {stage && (
+                <div className="mt-3.5">
+                  <div className="flex items-center justify-between text-xs font-extrabold text-[#7D520A]">
+                    <span className="inline-flex items-center gap-1">
+                      <Sparkles className="h-3.5 w-3.5" /> {stage.title_zh}
+                    </span>
+                    <span>
+                      {total} / {stage.next_milestone} ⭐
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-white/95 ring-1 ring-[#D89216]/25">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#F6C453] to-[#D96B43] transition-all duration-300"
+                      style={{ width: `${stagePct}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
-
-          {stage && (
-            <div className="mt-4">
-              <div className="flex items-center justify-between text-xs font-extrabold text-[#7D520A]">
-                <span className="inline-flex items-center gap-1">
-                  <Sparkles className="h-3.5 w-3.5" /> {stage.title_zh}
-                </span>
-                <span>
-                  {total} / {stage.next_milestone} ⭐
-                </span>
-              </div>
-              <div className="mt-1.5 h-3 overflow-hidden rounded-full bg-white/90">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#F6C453] to-[#D96B43] transition-all duration-300"
-                  style={{ width: `${stagePct}%` }}
-                />
-              </div>
-            </div>
-          )}
         </section>
 
         <section className="mt-5">

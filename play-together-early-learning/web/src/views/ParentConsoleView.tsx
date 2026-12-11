@@ -1,4 +1,4 @@
-import { ArrowLeft, RefreshCcw } from "lucide-react";
+import { ArrowLeft, RefreshCcw, Settings2, ShieldCheck, Users } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { useAuth } from "../services/authContext";
@@ -76,33 +76,52 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-7 px-5 py-7">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#2B241E]/15 pb-4">
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-6 sm:pt-5">
+      <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/92 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onExit}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/25 bg-[#FFFDF8] px-3.5 py-2 text-sm font-bold"
+            className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
           >
             <ArrowLeft className="h-4 w-4" /> 返回门厅
           </button>
-          <h1 className="text-2xl font-extrabold text-[#2B241E]">学习档案、偏好设置与打印台</h1>
+          <h1 className="text-lg font-extrabold text-[#2B241E] sm:text-xl">
+            学习档案、心愿台与打印中心
+          </h1>
         </div>
         <button
           type="button"
           onClick={() => void reload()}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#F3EAD8] px-3.5 py-2 text-sm font-bold"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/15 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#43372C] transition hover:bg-[#F3EAD8] sm:text-sm"
         >
-          <RefreshCcw className="h-4 w-4" /> 刷新数据
+          <RefreshCcw className="h-3.5 w-3.5" /> 刷新数据
         </button>
       </header>
 
-      <nav aria-label="家长控制台分区" className="flex flex-wrap gap-3">
-        {([ ["children", "孩子档案与成长"], ["security", "账号与设备安全"],
-          ...(user?.role === "admin" ? [["admin", "管理员治理"] as const] : []),
-        ] as const).map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}
-            className={`rounded-xl border-2 border-[#2B241E]/25 px-4 py-2 font-bold ${tab === id ? "bg-[#F6D58E]" : "bg-white"}`}>
+      <nav
+        aria-label="家长控制台分区"
+        className="inline-flex flex-wrap gap-1.5 self-start rounded-2xl border border-[#2B241E]/12 bg-[#F3EAD8]/70 p-1.5"
+      >
+        {(
+          [
+            ["children", "孩子档案与成长", Users],
+            ["security", "账号与设备安全", ShieldCheck],
+            ...(user?.role === "admin" ? [["admin", "管理员治理", Settings2] as const] : []),
+          ] as const
+        ).map(([id, label, Icon]) => (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={tab === id}
+            onClick={() => setTab(id)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-extrabold transition ${
+              tab === id
+                ? "bg-[#FFFDF8] text-[#2B241E] shadow-xs ring-1 ring-[#2B241E]/15"
+                : "text-[#68594B] hover:text-[#2B241E]"
+            }`}
+          >
+            <Icon className="h-4 w-4 text-[#D96B43]" />
             {label}
           </button>
         ))}

@@ -16,12 +16,9 @@ import { HomeLandingView } from "./views/HomeLandingView";
 import { InlineRetryCard } from "./visualizers/InlineRetryCard";
 import { LogoutGuardCard } from "./visualizers/LogoutGuardCard";
 import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
+import { PageLoadingCard } from "./visualizers/PageLoadingCard";
 
-const chunkFallback = (
-  <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
-    正在打开工坊...
-  </div>
-);
+const chunkFallback = <PageLoadingCard label="正在打开工坊..." hint="马上铺开绘本与互动教具" />;
 
 function AppShell(): ReactElement {
   const {
@@ -107,11 +104,7 @@ function AppShell(): ReactElement {
   }, [user, boot, logoutPending, logoutError, route.kind]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
-        正在确认登录状态...
-      </div>
-    );
+    return <PageLoadingCard label="正在确认登录状态..." hint="保护家庭学习档案安全" />;
   }
 
   if (!user) {
@@ -132,11 +125,7 @@ function AppShell(): ReactElement {
 
   if (!boot || boot.user.id !== user.id) {
     if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
-    return (
-      <div className="flex min-h-screen items-center justify-center font-bold text-[#68594B]">
-        正在加载家庭数据...
-      </div>
-    );
+    return <PageLoadingCard label="正在加载家庭数据..." hint="同步星星罐与上次学习进度" />;
   }
 
   const handleToggleChildMode = async (child: ChildProfile, nextMode: AgeInteractionMode) => {

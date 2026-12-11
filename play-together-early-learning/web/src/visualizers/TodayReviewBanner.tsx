@@ -30,7 +30,7 @@ export function TodayReviewBanner({
   const voicePrompt = `${childName}，今天有 ${reviewQueue.due_total} 个学过的小本领到期回来打招呼啦！点下面的复习按钮玩一轮，记忆会更牢固哦！`;
 
   return (
-    <section className="paper-card flex flex-col gap-3 rounded-3xl border-2 border-[#D89216]/45 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#FFF5EE] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <section className="paper-card flex h-full flex-col justify-between gap-3 rounded-3xl border-2 border-[#D89216]/45 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#FFF5EE] px-5 py-4 sm:flex-row sm:items-center">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FCE8B2] text-[#9A630D]">
           <Sparkles className="h-5 w-5" />

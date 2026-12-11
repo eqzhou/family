@@ -1,7 +1,19 @@
-import { BookOpenCheck, Clock3, Compass, LogOut, Play, Sparkles, Star, SunMedium, Volume2 } from "lucide-react";
+import {
+  BookOpenCheck,
+  Clock3,
+  Compass,
+  Gift,
+  LogOut,
+  MoonStar,
+  Play,
+  Sparkles,
+  Star,
+  SunMedium,
+  Volume2,
+} from "lucide-react";
 import { type ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
-import { formatRelativeResumeTime } from "../services/resumeUi";
+import { computeWishProgress, formatRelativeResumeTime } from "../services/resumeUi";
 import type { BootstrapDTO, ChildProfile, PublicUser, ResumeCursor } from "../types/api";
 import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
@@ -33,19 +45,30 @@ export function HomeLandingView({
   onChildCreated,
 }: Props): ReactElement {
   const hourNow = new Date().getHours();
+  const isLateNight = hourNow < 5 || hourNow >= 21;
   const timeGreeting =
-    hourNow < 11
-      ? "早安 · 晨间轻松启蒙时光"
-      : hourNow < 18
-        ? "下午好 · 一起探索数感与英语"
-        : "晚上好 · 温馨亲子绘本时光";
+    hourNow < 5
+      ? "夜深了 · 轻柔晚安故事时光"
+      : hourNow < 11
+        ? "早安 · 晨间轻松启蒙时光"
+        : hourNow < 18
+          ? "下午好 · 一起探索数感与英语"
+          : "晚上好 · 温馨亲子绘本时光";
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col justify-between px-5 py-7 sm:px-8 sm:py-10">
       <header className="flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF6E0] px-3.5 py-1 text-xs font-extrabold text-[#7D520A]">
-            <SunMedium className="h-4 w-4 text-[#D89216]" />
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-extrabold ${
+              isLateNight ? "bg-[#EBE5F8] text-[#4C368A]" : "bg-[#FEF6E0] text-[#7D520A]"
+            }`}
+          >
+            {isLateNight ? (
+              <MoonStar className="h-4 w-4 text-[#5A429D]" />
+            ) : (
+              <SunMedium className="h-4 w-4 text-[#D89216]" />
+            )}
             {timeGreeting}
           </span>
           <div className="flex flex-wrap items-center gap-2">
@@ -118,10 +141,15 @@ export function HomeLandingView({
           const sceneIcon = isToddler ? "hero_brother_scene" : "hero_sister_scene";
           const starSummary = boot?.star_summaries?.[child.id] ?? null;
           const resumeState = boot?.resume_states?.[child.id] ?? null;
+          const nextWish = starSummary?.next_wish ?? null;
+          const wishProg =
+            starSummary && nextWish
+              ? computeWishProgress(starSummary.available_stars, nextWish.cost_stars)
+              : null;
           return (
             <div
               key={child.id}
-              className={`paper-card group flex flex-col items-start justify-between gap-4 rounded-3xl p-6 text-left transition duration-200 hover:-translate-y-1 sm:p-7 ${
+              className={`paper-card paper-card-hover group flex flex-col items-start justify-between gap-4 rounded-3xl p-6 text-left sm:p-7 ${
                 isToddler
                   ? "bg-gradient-to-br from-[#F4FBF6] to-[#FFFDF8] hover:border-[#388660]/45"
                   : "bg-gradient-to-br from-[#FFFBF1] to-[#FFFDF8] hover:border-[#D96B43]/45"
@@ -151,8 +179,16 @@ export function HomeLandingView({
                         <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" />
                         {starSummary.available_stars} 颗星
                         {starSummary.today_earned > 0 && (
-                          <span className="text-[#388660]">· 今日 +{starSummary.today_earned}</span>
+                          <span className="text-[#225C3E]">· 今日 +{starSummary.today_earned}</span>
                         )}
+                      </span>
+                    )}
+                    {nextWish && wishProg && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-bold text-[#5C4E41] ring-1 ring-[#2B241E]/10">
+                        <Gift className="h-3 w-3 text-[#D96B43]" />
+                        {wishProg.ready
+                          ? `「${nextWish.title_zh}」可兑现`
+                          : `距「${nextWish.title_zh}」差 ${wishProg.remaining}⭐`}
                       </span>
                     )}
                   </div>

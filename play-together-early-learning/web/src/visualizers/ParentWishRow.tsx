@@ -136,7 +136,7 @@ export function ParentWishRow({
               type="button"
               disabled={busy || !prog.ready}
               onClick={() => setMode("redeem")}
-              className="rounded-lg border border-[#388660]/40 bg-[#EDF9F2] px-2.5 py-1 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5] disabled:opacity-45"
+              className="min-h-8 rounded-lg border border-[#388660]/40 bg-[#EDF9F2] px-2.5 py-1 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5] disabled:opacity-45"
             >
               兑现心愿
             </button>
@@ -149,7 +149,7 @@ export function ParentWishRow({
                 setEditCost(wish.cost_stars);
                 setMode("edit");
               }}
-              className="rounded-lg p-1 text-[#68594B] hover:bg-[#FAF6EE] hover:text-[#2B241E]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#68594B] hover:bg-[#FAF6EE] hover:text-[#2B241E]"
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
@@ -158,7 +158,7 @@ export function ParentWishRow({
               aria-label={`删除心愿${wish.title_zh}`}
               disabled={busy}
               onClick={() => setMode("delete")}
-              className="rounded-lg p-1 text-[#68594B] hover:bg-[#FFF5EE] hover:text-[#D96B43]"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-[#68594B] hover:bg-[#FFF5EE] hover:text-[#D96B43]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>

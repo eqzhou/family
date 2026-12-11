@@ -154,34 +154,45 @@ export function ChildSubjectHub({
         </button>
       </section>
 
-      {resumeState && allCards[resumeState.studio] && (
-        <ContinueLearningBanner
-          childName={child.display_name}
-          resume={resumeState}
-          studioCard={allCards[resumeState.studio]}
-          onResume={(studio, cursor) => {
-            if (onResumeStudio) onResumeStudio(studio, cursor);
-            else onSelectStudio(studio);
-          }}
-        />
-      )}
+      {(resumeState && allCards[resumeState.studio]) || (reviewQueue && reviewQueue.due_total > 0) ? (
+        <div
+          className={`grid grid-cols-1 gap-4 ${
+            resumeState && allCards[resumeState.studio] && reviewQueue && reviewQueue.due_total > 0
+              ? "lg:grid-cols-2"
+              : ""
+          }`}
+        >
+          {resumeState && allCards[resumeState.studio] && (
+            <ContinueLearningBanner
+              childName={child.display_name}
+              resume={resumeState}
+              studioCard={allCards[resumeState.studio]}
+              onResume={(studio, cursor) => {
+                if (onResumeStudio) onResumeStudio(studio, cursor);
+                else onSelectStudio(studio);
+              }}
+            />
+          )}
 
-      {reviewQueue && reviewQueue.due_total > 0 && (
-        <TodayReviewBanner
-          childName={child.display_name}
-          reviewQueue={reviewQueue}
-          onStartReviewTrack={onSelectStudio}
-        />
-      )}
+          {reviewQueue && reviewQueue.due_total > 0 && (
+            <TodayReviewBanner
+              childName={child.display_name}
+              reviewQueue={reviewQueue}
+              onStartReviewTrack={onSelectStudio}
+            />
+          )}
+        </div>
+      ) : null}
 
       {/* Featured Dual Core Studios */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {featuredIds.map((id) => {
           const st = allCards[id];
+          const isLastStudio = resumeState?.studio === st.id;
           return (
             <div
               key={st.id}
-              className={`paper-card group relative flex flex-col justify-between rounded-3xl p-5 transition duration-200 hover:-translate-y-1 sm:p-6 ${st.cardBg}`}
+              className={`paper-card paper-card-hover group relative flex flex-col justify-between rounded-3xl p-5 sm:p-6 ${st.cardBg}`}
             >
               <button
                 type="button"
@@ -209,9 +220,16 @@ export function ChildSubjectHub({
                     <TokenIllustration iconKey={st.artIcon} size={86} />
                   </div>
                   <div className="flex flex-col items-start gap-1">
-                    <span className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${st.badgeBg}`}>
-                      {st.badge}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${st.badgeBg}`}>
+                        {st.badge}
+                      </span>
+                      {isLastStudio && (
+                        <span className="rounded-full bg-[#DDF2E5] px-2.5 py-0.5 text-[11px] font-extrabold text-[#225C3E]">
+                          上次玩过
+                        </span>
+                      )}
+                    </div>
                     <h2 className="text-2xl font-extrabold text-[#2B241E]">{st.title}</h2>
                   </div>
                 </div>
@@ -241,10 +259,11 @@ export function ChildSubjectHub({
             >
               {row.ids.map((id) => {
                 const st = allCards[id];
+                const isLastStudio = resumeState?.studio === st.id;
                 return (
                   <div
                     key={st.id}
-                    className={`paper-card group relative rounded-3xl p-4 transition duration-200 hover:-translate-y-0.5 ${st.cardBg}`}
+                    className={`paper-card paper-card-hover group relative rounded-3xl p-4 ${st.cardBg}`}
                   >
                     <button
                       type="button"
@@ -276,6 +295,11 @@ export function ChildSubjectHub({
                           >
                             {st.badge}
                           </span>
+                          {isLastStudio && (
+                            <span className="rounded-full bg-[#DDF2E5] px-2 py-0.5 text-[10px] font-extrabold text-[#225C3E]">
+                              上次
+                            </span>
+                          )}
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-[#68594B]">
                           {st.subtitle}

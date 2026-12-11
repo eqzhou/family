@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Loader2,
   RefreshCw,
+  SlidersHorizontal,
   Volume2,
 } from "lucide-react";
 import { type ReactElement, type TouchEvent, useEffect, useRef, useState } from "react";
@@ -50,8 +51,23 @@ export function StorybookReaderPanel({
 }: Props): ReactElement {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [instruction, setInstruction] = useState("");
+  const [showRepaintPrompt, setShowRepaintPrompt] = useState(false);
   const [printOpen, setPrintOpen] = useState(false);
-  useEffect(() => { setInstruction(""); }, [book.id, pageIdx]);
+  useEffect(() => {
+    setInstruction("");
+    setShowRepaintPrompt(false);
+  }, [book.id, pageIdx]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (printOpen) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (e.key === "ArrowLeft" && pageIdx > 0) onChangePage(pageIdx - 1);
+      else if (e.key === "ArrowRight" && pageIdx < book.pages.length - 1) onChangePage(pageIdx + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [printOpen, pageIdx, book.pages.length, onChangePage]);
   const currentPage = book.pages[pageIdx] ?? book.pages[0];
   if (!currentPage) return <div />;
 
@@ -127,15 +143,35 @@ export function StorybookReaderPanel({
           )}
         </div>
       )}
-      {!isPainting && <label className="flex flex-col gap-1 text-xs font-bold text-[#68594B]">本页重绘微调指令（可选，最多 300 字）
-        <input aria-label="本页重绘微调指令" maxLength={300} value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="例如：把小恐龙涂成天蓝色" className="rounded-xl border bg-white p-2 text-sm" />
-      </label>}
+      {!isPainting && showRepaintPrompt && (
+        <div className="animate-pop flex flex-wrap items-center gap-2 rounded-2xl border border-[#2B241E]/15 bg-[#FAF6EE] p-3">
+          <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs font-bold text-[#68594B]">
+            本页重绘微调指令（可选，最多 300 字）
+            <input
+              aria-label="本页重绘微调指令"
+              maxLength={300}
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              placeholder="例如：把小恐龙涂成天蓝色，背景加上彩虹"
+              className="paper-input rounded-xl px-3 py-2 text-sm font-semibold outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={repaintBusy}
+            onClick={() => onRepaintCurrentPage(sanitizeRepaintInstruction(instruction))}
+            className="tactile-btn self-end rounded-xl border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-xs font-extrabold text-[#2B241E] disabled:opacity-50"
+          >
+            {repaintingPage ? "重绘中…" : "按指令重绘"}
+          </button>
+        </div>
+      )}
 
       <div
         key={`spread-${book.id}-${currentPage.page_number}`}
         className="animate-pop grid grid-cols-1 items-center gap-6 md:grid-cols-2"
       >
-        <div className="relative overflow-hidden rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF6EE]">
+        <div className="relative overflow-hidden rounded-2xl border-2 border-[#2B241E]/18 bg-[#FAF6EE] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.5)]">
           {currentPage.image_url ? (
             <>
               <img
@@ -146,15 +182,25 @@ export function StorybookReaderPanel({
                 }`}
               />
               {!isPainting && (
-                <button
-                  type="button"
-                  disabled={repaintBusy}
-                  onClick={() => onRepaintCurrentPage(sanitizeRepaintInstruction(instruction))}
-                  className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-white/90 px-2.5 py-1 text-[11px] font-extrabold text-[#2B241E] shadow-xs backdrop-blur-xs transition hover:bg-[#F6D58E] disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3 w-3 ${repaintingPage ? "animate-spin" : ""}`} />
-                  {repaintingPage ? "重绘中…" : otherRepaint ? "正在绘制其他页" : "重绘此页"}
-                </button>
+                <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-expanded={showRepaintPrompt}
+                    onClick={() => setShowRepaintPrompt((v) => !v)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/25 bg-white/92 px-2.5 py-1 text-[11px] font-extrabold text-[#43372C] shadow-xs backdrop-blur-xs transition hover:bg-[#FAF6EE]"
+                  >
+                    <SlidersHorizontal className="h-3 w-3" /> 微调
+                  </button>
+                  <button
+                    type="button"
+                    disabled={repaintBusy}
+                    onClick={() => onRepaintCurrentPage(sanitizeRepaintInstruction(instruction))}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-white/92 px-2.5 py-1 text-[11px] font-extrabold text-[#2B241E] shadow-xs backdrop-blur-xs transition hover:bg-[#F6D58E] disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${repaintingPage ? "animate-spin" : ""}`} />
+                    {repaintingPage ? "重绘中…" : otherRepaint ? "正在绘制其他页" : "重绘此页"}
+                  </button>
+                </div>
               )}
             </>
           ) : (
@@ -274,12 +320,12 @@ export function StorybookReaderPanel({
               aria-label={`第 ${p.page_number} 页${!p.image_url && !isPainting ? "，待补画" : ""}`}
               aria-current={active ? "page" : undefined}
               onClick={() => goToPage(idx)}
-              className={`flex h-8 w-8 items-center justify-center rounded-full border text-xs font-extrabold transition ${
+              className={`flex h-9 min-w-9 items-center justify-center rounded-full border px-2 text-xs font-extrabold transition ${
                 active
-                  ? "border-[#2B241E] bg-[#D96B43] text-white scale-110"
+                  ? "scale-105 border-[#2B241E] bg-[#D96B43] text-white shadow-xs"
                   : p.image_url
-                    ? "border-[#2B241E]/30 bg-[#EBF7F0] text-[#2B241E]"
-                    : "border-dashed border-[#2B241E]/25 bg-[#FAF6EE] text-[#68594B]"
+                    ? "border-[#2B241E]/25 bg-[#EBF7F0] text-[#2B241E] hover:bg-[#DDF2E5]"
+                    : "border-dashed border-[#2B241E]/25 bg-[#FAF6EE] text-[#68594B] hover:bg-[#F3EAD8]"
               }`}
             >
               {p.page_number}

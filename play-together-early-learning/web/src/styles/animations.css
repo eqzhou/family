@@ -181,6 +181,34 @@
   animation: shrink-timer var(--flash-dur, 1800ms) linear forwards;
 }
 
+@keyframes modal-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdrop-fade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-modal-in {
+  animation: modal-enter 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-backdrop-in {
+  animation: backdrop-fade 180ms ease-out;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-pop,
@@ -190,7 +218,9 @@
   .animate-burst,
   .animate-bulb-twinkle,
   .animate-actor-bob,
-  .animate-prop-land {
+  .animate-prop-land,
+  .animate-modal-in,
+  .animate-backdrop-in {
     animation: none !important;
   }
   .animate-curtain-left {

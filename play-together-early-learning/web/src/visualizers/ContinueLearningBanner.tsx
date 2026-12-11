@@ -24,7 +24,7 @@ export function ContinueLearningBanner({
   return (
     <section
       aria-label="继续上次学习"
-      className="paper-card flex flex-col items-start justify-between gap-4 rounded-3xl border-2 border-[#388660]/35 bg-gradient-to-r from-[#EDF9F2] via-[#FFFDF8] to-[#FFF9EB] px-5 py-4 sm:flex-row sm:items-center sm:px-6"
+      className="paper-card flex h-full flex-col items-start justify-between gap-4 rounded-3xl border-2 border-[#388660]/35 bg-gradient-to-r from-[#EDF9F2] via-[#FFFDF8] to-[#FFF9EB] px-5 py-4 sm:flex-row sm:items-center sm:px-6"
     >
       <div className="flex items-center gap-3.5">
         <div className="shrink-0">
