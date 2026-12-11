@@ -8,29 +8,47 @@ import {
   type RhythmChant,
 } from "../data/toddlerEnglishData";
 import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
+import { useChildStars } from "../services/useChildStars";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../speech/soundEffects";
-import type { ChildProfile } from "../types/api";
+import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
-export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
-  const [tab, setTab] = useState<"listen" | "chants">("listen");
+export function ToddlerEnglishView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
+  const [tab, setTab] = useState<"listen" | "chants">(() =>
+    readCursorString(initialCursor, "tab") === "chants" ? "chants" : "listen",
+  );
   const [round, setRound] = useState<ListenRound>(() => buildListenRound());
   const [solved, setSolved] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [wrongId, setWrongId] = useState<string | null>(null);
   const [shakeSeq, setShakeSeq] = useState(0);
   const [activeChantId, setActiveChantId] = useState<string | null>(null);
-  const [stars, setStars] = useState(0);
-  const [burstKey, setBurstKey] = useState(0);
+  const starState = useChildStars(child.id, starSummary);
   const mountedRef = useRef(true);
   const scoredChantsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    apiClient.upsertChildResumeSafe(child.id, "toddler_english", {
+      titleZh: "宝宝磨耳朵",
+      subtitleZh: tab === "chants" ? "正在听：6 首拍手英语歌谣" : "正在玩：纯图听音寻宝",
+      cursor: { tab },
+    });
+  }, [child.id, tab]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -63,8 +81,7 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
       playSuccessChime();
       setSolved(true);
       setWrongId(null);
-      setStars((s) => s + 1);
-      setBurstKey((k) => k + 1);
+      starState.recordClientStar("toddler_english", `宝宝磨耳朵·找到 ${pic.word}`);
       void speakText(`Yay! ${pic.word}! Great job!`, "en-US");
       apiClient.recordEnglishLabPracticeSafe(child.id, {
         skillId: "toddler_en_listen",
@@ -91,8 +108,13 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
     setActiveChantId(ch.id);
     if (!scoredChantsRef.current.has(ch.id)) {
       scoredChantsRef.current.add(ch.id);
-      setStars((s) => s + 1);
-      setBurstKey((k) => k + 1);
+      const todayKey = new Date().toISOString().slice(0, 10);
+      starState.recordClientStar(
+        "toddler_english",
+        `宝宝磨耳朵·听歌谣 ${ch.titleZh}`,
+        1,
+        `chant:${ch.id}:${todayKey}`,
+      );
       apiClient.recordEnglishLabPracticeSafe(child.id, {
         skillId: "toddler_en_chant",
         correct: true,
@@ -108,7 +130,7 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
 
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-5 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
-      <CelebrationBurst burstKey={burstKey} />
+      <CelebrationBurst burstKey={starState.burstKey} />
       <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/90 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
         <div className="flex items-center gap-2.5">
           <button
@@ -128,13 +150,14 @@ export function ToddlerEnglishView({ child, onBack }: Props): ReactElement {
         </div>
 
         <div
-          key={`star-${burstKey}`}
+          key={`star-${starState.burstKey}`}
           className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#D89216]/45 bg-[#FEF6E0] px-4 py-1.5 text-sm font-extrabold text-[#7D520A] ${
-            burstKey > 0 ? "animate-star-bump" : ""
+            starState.burstKey > 0 ? "animate-star-bump" : ""
           }`}
         >
           <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
-          小耳朵星 × {stars}
+          星罐 {starState.availableStars}
+          {starState.sessionStars > 0 ? `（本次 +${starState.sessionStars}）` : ""}
         </div>
       </header>
 

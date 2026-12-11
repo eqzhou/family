@@ -22,6 +22,7 @@ from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
 from early_learning.api.insights_routes import build_insights_router
 from early_learning.api.learning_routes import build_learning_router
+from early_learning.api.progress_routes import build_progress_router
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.quota_gateway import QuotaGateway
 from fastapi import FastAPI, HTTPException, Request
@@ -35,7 +36,9 @@ from qinzi_hub.gateway.env_slots import AuthRuntimeConfig, load_auth_runtime_con
 from qinzi_hub.gateway.llm_gateway import LLMGateway, OpenAIAdapter
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
 from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
@@ -69,6 +72,8 @@ def create_app(
     auth_repo = AuthRepository(resolved_db)
     usage = AiUsageRepository(resolved_db)
     book_store = StorybookRepository(resolved_db)
+    stars_store = StarsRepository(resolved_db)
+    progress_store = ProgressRepository(resolved_db)
     drawings_dir = resolved_db.parent / "drawings"
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
@@ -84,12 +89,18 @@ def create_app(
         )
 
     orchestrator = LearningSessionOrchestrator(
-        repo, resolved_gateway, drawings_dir, gateway_for_user=gateway_for_user
+        repo,
+        resolved_gateway,
+        drawings_dir,
+        gateway_for_user=gateway_for_user,
+        stars_store=stars_store,
+        progress_store=progress_store,
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await run_in_threadpool(recover_storybooks, book_store, repo, auth_repo)
+        await run_in_threadpool(stars_store.backfill_all_legacy_children)
         yield
 
     app = FastAPI(title="Family AI Early Learning Hub", version="0.3.0", lifespan=lifespan)
@@ -202,10 +213,18 @@ def create_app(
             book_store=book_store,
             gateway_for_user=gateway_for_user,
             drawings_dir=drawings_dir,
+            stars_store=stars_store,
         )
     )
-    app.include_router(build_english_router(repo=repo, gateway_for_user=gateway_for_user))
+    app.include_router(
+        build_english_router(
+            repo=repo, gateway_for_user=gateway_for_user, stars_store=stars_store
+        )
+    )
     app.include_router(build_insights_router(repo=repo))
+    app.include_router(
+        build_progress_router(stars_store=stars_store, progress_store=progress_store)
+    )
     app.include_router(
         build_bedtime_router(
             repo=repo,
@@ -213,6 +232,7 @@ def create_app(
             gateway_for_user=gateway_for_user,
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
+            stars_store=stars_store,
         )
     )
     dist = web_dist_dir or (repo_root / "play-together-early-learning" / "web" / "dist")

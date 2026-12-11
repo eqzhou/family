@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import LearningAttempt
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
+from qinzi_hub.time_utils import app_today
 
 
 class RoleplayHistoryTurn(BaseModel):
@@ -40,6 +42,7 @@ def build_english_router(
     *,
     repo: LearnerRepository,
     gateway_for_user: Callable[[str], QuotaGateway],
+    stars_store: StarsRepository | None = None,
 ) -> APIRouter:
     """Create APIRouter for the Forest Roleplay Theater and Phonics/Toddler English Labs."""
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
@@ -74,7 +77,29 @@ def build_english_router(
                 detail_note=f"{req.scenario_id}: {req.child_utterance[:60]}",
             ),
         )
-        return {"reply": reply, "mastery": mastery}
+        stars_earned = 0
+        if stars_store is not None:
+            today_str = app_today().isoformat()
+            act_award = stars_store.award_stars(
+                principal.user_id,
+                child.id,
+                delta=1,
+                source="forest_theater",
+                source_key=f"theater:{req.scenario_id}:{today_str}:act:{req.act_number}",
+                reason_zh=f"森林小剧场第 {req.act_number} 幕登台对话",
+            )
+            stars_earned += act_award.delta_applied
+            if reply.show_completed:
+                fin_award = stars_store.award_stars(
+                    principal.user_id,
+                    child.id,
+                    delta=3,
+                    source="forest_theater",
+                    source_key=f"theater:{req.scenario_id}:{today_str}:finale",
+                    reason_zh="完成森林舞台剧三幕谢幕",
+                )
+                stars_earned += fin_award.delta_applied
+        return {"reply": reply, "mastery": mastery, "stars_earned": stars_earned}
 
     @router.post("/api/english/{child_id}/lab/record")
     def record_english_lab_practice(

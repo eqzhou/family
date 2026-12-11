@@ -18,7 +18,9 @@ from qinzi_hub.domain.models import (
     ParentReport,
     TimeGateState,
 )
+from qinzi_hub.domain.progress import ResumeState
 from qinzi_hub.domain.spaced_repetition import ReviewQueueSummary
+from qinzi_hub.domain.stars import ChildStarSummary, StarWish
 
 
 class TimeGateLockedError(Exception):
@@ -57,6 +59,8 @@ class MissionSession(BaseModel):
     english_stage: str
     steps: list[MissionStep]
     time_gate: TimeGateState
+    current_step_idx: int = 0
+    resumed: bool = False
 
 
 class StepSubmissionResult(BaseModel):
@@ -69,6 +73,7 @@ class StepSubmissionResult(BaseModel):
     spoken_english_replay: str = ""
     updated_mastery: MasteryRecord | None = None
     parent_report: ParentReport | None = None
+    stars_earned: int = 0
 
 
 class PrintableMathItem(BaseModel):
@@ -110,6 +115,8 @@ class BootstrapDTO(BaseModel):
     children: list[ChildProfile]
     time_gates: dict[str, TimeGateState]
     review_queues: dict[str, ReviewQueueSummary] = Field(default_factory=dict)
+    star_summaries: dict[str, ChildStarSummary] = Field(default_factory=dict)
+    resume_states: dict[str, ResumeState | None] = Field(default_factory=dict)
     budget: BudgetSummary
 
 
@@ -118,6 +125,8 @@ class ParentDashboardDTO(BaseModel):
     time_gates: dict[str, TimeGateState]
     mastery_by_child: dict[str, list[MasteryRecord]]
     review_queues: dict[str, ReviewQueueSummary] = Field(default_factory=dict)
+    star_summaries: dict[str, ChildStarSummary] = Field(default_factory=dict)
+    wishes_by_child: dict[str, list[StarWish]] = Field(default_factory=dict)
     reports: dict[str, ParentReport | None]
     stickers_by_child: dict[str, list[EarnedSticker]] = Field(default_factory=dict)
     budget: BudgetSummary

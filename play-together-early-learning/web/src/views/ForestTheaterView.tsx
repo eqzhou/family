@@ -3,7 +3,14 @@ import type { ReactElement } from "react";
 import { useForestTheater } from "../services/useForestTheater";
 import { canUseMicrophone, speakText, stopSpeaking } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
-import type { ChildProfile, HostEmotion, RoleplayQuickReply, TheaterAct } from "../types/api";
+import type {
+  ChildProfile,
+  ChildStarSummary,
+  HostEmotion,
+  ResumeCursor,
+  RoleplayQuickReply,
+  TheaterAct,
+} from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TheaterCurtainCall } from "../visualizers/theater/TheaterCurtainCall";
@@ -13,11 +20,18 @@ import { TheaterStageCanvas } from "../visualizers/theater/TheaterStageCanvas";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
-export function ForestTheaterView({ child, onBack }: Props): ReactElement {
-  const t = useForestTheater(child);
+export function ForestTheaterView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
+  const t = useForestTheater(child, initialCursor, starSummary);
   const { activeScene } = t;
 
   const activeAct: TheaterAct | null = activeScene
@@ -82,7 +96,8 @@ export function ForestTheaterView({ child, onBack }: Props): ReactElement {
           }`}
         >
           <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
-          剧场掌声星 × {t.stars}
+          星罐 {t.totalStars}
+          {t.stars > 0 ? `（本次 +${t.stars}）` : ""}
         </div>
       </header>
 

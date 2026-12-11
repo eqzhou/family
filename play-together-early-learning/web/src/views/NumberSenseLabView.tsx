@@ -1,5 +1,8 @@
-import { type ReactElement, useState } from "react";
-import type { ChildProfile } from "../types/api";
+import { type ReactElement, useEffect, useState } from "react";
+import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
+import { useChildStars } from "../services/useChildStars";
+import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { CompareAndShopLab } from "../visualizers/labs/CompareAndShopLab";
 import { FlashSubitizeLab } from "../visualizers/labs/FlashSubitizeLab";
@@ -10,6 +13,8 @@ type LabTab = "flash" | "number_line" | "plate_split" | "compare_shop";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
@@ -20,22 +25,42 @@ const LAB_TABS: Array<WorkshopTabDef<LabTab>> = [
   { id: "compare_shop", title: "比多少&商店", desc: "配对差值与买东西", artIcon: "duck" },
 ];
 
-export function NumberSenseLabView({ child, onBack }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<LabTab>("flash");
-  const [stars, setStars] = useState<number>(0);
-  const [burstKey, setBurstKey] = useState<number>(0);
+function resolveInitialTab(cursor?: ResumeCursor): LabTab {
+  const raw = readCursorString(cursor, "tab");
+  return LAB_TABS.some((t) => t.id === raw) ? (raw as LabTab) : "flash";
+}
+
+export function NumberSenseLabView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
+  const [activeTab, setActiveTab] = useState<LabTab>(() => resolveInitialTab(initialCursor));
+  const starState = useChildStars(child.id, starSummary);
+
+  useEffect(() => {
+    const tabMeta = LAB_TABS.find((t) => t.id === activeTab);
+    apiClient.upsertChildResumeSafe(child.id, "math_lab", {
+      titleZh: "数感实验室",
+      subtitleZh: tabMeta ? `正在玩：${tabMeta.title}` : "",
+      cursor: { tab: activeTab },
+    });
+  }, [child.id, activeTab]);
 
   const earnStar = () => {
-    setStars((s) => s + 1);
-    setBurstKey((k) => k + 1);
+    const tabMeta = LAB_TABS.find((t) => t.id === activeTab);
+    starState.recordClientStar("math_lab", `数感实验室·${tabMeta?.title ?? "探索"}`);
   };
 
   return (
     <WorkshopShell
       workshopTitle={`${child.display_name} · 数感实验室`}
       starLabel="数感星星"
-      stars={stars}
-      burstKey={burstKey}
+      stars={starState.sessionStars}
+      totalStars={starState.availableStars}
+      cappedNote={starState.cappedNote}
+      burstKey={starState.burstKey}
       tabs={LAB_TABS}
       activeTab={activeTab}
       onSelectTab={setActiveTab}

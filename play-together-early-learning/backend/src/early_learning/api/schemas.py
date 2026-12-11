@@ -61,6 +61,7 @@ class CreateChildReq(BaseModel):
 class StartSessionReq(BaseModel):
     child_id: str = Field(min_length=1, max_length=64)
     track: TrainingTrack = "mixed"
+    resume: bool = True
 
 
 class SubmitStepReq(BaseModel):

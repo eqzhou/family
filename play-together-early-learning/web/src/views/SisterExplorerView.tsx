@@ -13,8 +13,10 @@ import {
   playSuccessChime,
   playTapPop,
 } from "../speech/soundEffects";
+import { useChildStars } from "../services/useChildStars";
 import type {
   ChildProfile,
+  ChildStarSummary,
   MissionSession,
   ParentReport,
 } from "../types/api";
@@ -27,6 +29,7 @@ import { TokenIllustration } from "../visualizers/SvgIcons";
 interface Props {
   child: ChildProfile;
   track: "math" | "english";
+  starSummary?: ChildStarSummary | null;
   onExit: () => void;
   onOpenDrawingBook: () => void;
 }
@@ -45,18 +48,21 @@ function englishStepStyle(kind: string): string {
 export function SisterExplorerView({
   child,
   track,
+  starSummary,
   onExit,
   onOpenDrawingBook,
 }: Props): ReactElement {
   const [session, setSession] = useState<MissionSession | null>(null);
-  const [reloadSeq, setReloadSeq] = useState(0);
+  const [reloadReq, setReloadReq] = useState<{ seq: number; resume: boolean }>({
+    seq: 0,
+    resume: true,
+  });
   const [stepIdx, setStepIdx] = useState(0);
   const [attemptNum, setAttemptNum] = useState(1);
   const [coachMsg, setCoachMsg] = useState("准备好了吗？点喇叭听题目，开启今天的森林小探险！");
   const [submitting, setSubmitting] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<"idle" | "correct" | "retry">("idle");
-  const [streakStars, setStreakStars] = useState(0);
-  const [burstKey, setBurstKey] = useState(0);
+  const starState = useChildStars(child.id, starSummary);
   const [speaking, setSpeaking] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [finishedReport, setFinishedReport] = useState<ParentReport | null>(null);
@@ -88,15 +94,15 @@ export function SisterExplorerView({
     setSession(null);
     setLoadError("");
     setFinishedReport(null);
-    setStreakStars(0);
     setStepIdx(0);
     setSubmitting(false);
     setFeedbackStatus("idle");
     apiClient
-      .startSession(child.id, track)
+      .startSession(child.id, track, reloadReq.resume)
       .then((sess) => {
         if (!cancelled) {
           setSession(sess);
+          setStepIdx(Math.min(sess.current_step_idx ?? 0, Math.max(0, sess.steps.length - 1)));
         }
       })
       .catch((err: unknown) => {
@@ -107,7 +113,7 @@ export function SisterExplorerView({
     return () => {
       cancelled = true;
     };
-  }, [child.id, track, reloadSeq]);
+  }, [child.id, track, reloadReq]);
 
   const currentStep = session?.steps[stepIdx] ?? null;
   const activeStepKey = session && currentStep ? `${session.session_id}:${currentStep.step_id}` : "";
@@ -148,8 +154,7 @@ export function SisterExplorerView({
       setCoachMsg(res.coach_feedback_zh);
       setFeedbackStatus(res.correct ? "correct" : "retry");
       if (res.correct) {
-        setStreakStars((s) => s + 1);
-        setBurstKey((k) => k + 1);
+        starState.applyServerEarned(res.stars_earned ?? 0);
         if (res.session_completed) {
           playFanfare();
         } else {
@@ -202,7 +207,7 @@ export function SisterExplorerView({
   if (finishedReport) {
     return (
       <div className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-        <CelebrationBurst burstKey={burstKey} />
+        <CelebrationBurst burstKey={starState.burstKey} />
         <div className="animate-float-slow">
           <TokenIllustration iconKey="trophy_crown" size={124} />
         </div>
@@ -216,7 +221,7 @@ export function SisterExplorerView({
         <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
           <button
             type="button"
-            onClick={() => setReloadSeq((n) => n + 1)}
+            onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
             className="tactile-btn rounded-full border-[#225C3E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
           >
             再练一组{TRACK_LABELS[track]}
@@ -242,7 +247,7 @@ export function SisterExplorerView({
 
   return (
     <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8">
-      <CelebrationBurst burstKey={burstKey} />
+      <CelebrationBurst burstKey={starState.burstKey} />
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#2B241E]/15 bg-[#FFFDF8] px-5 py-3.5">
         <button
           type="button"
@@ -273,11 +278,10 @@ export function SisterExplorerView({
         )}
 
         <div className="flex items-center gap-2">
-          {streakStars > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#D89216]">
-              <Star className="h-3.5 w-3.5 fill-[#D89216]" /> ×{streakStars}
-            </span>
-          )}
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
+            <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" /> 星罐 {starState.availableStars}
+            {starState.sessionStars > 0 ? ` (+${starState.sessionStars})` : ""}
+          </span>
         </div>
       </header>
 
@@ -310,7 +314,7 @@ export function SisterExplorerView({
         {loadError ? (
           <InlineRetryCard
             message={loadError}
-            onRetry={() => setReloadSeq((n) => n + 1)}
+            onRetry={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: true }))}
             retryLabel="重新加载今日关卡"
           />
         ) : !currentStep ? (

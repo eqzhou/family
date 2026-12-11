@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
-import type { ChildProfile, HeartbeatSource } from "../types/api";
+import type { ChildProfile, ChildStarSummary, HeartbeatSource, ResumeCursor } from "../types/api";
 import {
   BedtimeNestView,
   BrotherDirectorView,
@@ -18,6 +18,8 @@ import {
 
 export interface StudioRenderContext {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
   onSelectStudio: (studio: StudioChoice) => void;
 }
@@ -30,33 +32,76 @@ interface StudioRegistration {
 const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   math_lab: {
     heartbeatSource: "math_lab",
-    render: ({ child, onBack }) => <NumberSenseLabView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <NumberSenseLabView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   spatial_time: {
     heartbeatSource: "general",
-    render: ({ child, onBack }) => <SpatialTimeLabView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <SpatialTimeLabView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   toddler_play: {
     heartbeatSource: "general",
-    render: ({ child, onBack }) => <ToddlerPlaygroundView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <ToddlerPlaygroundView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   toddler_english: {
     heartbeatSource: "general",
-    render: ({ child, onBack }) => <ToddlerEnglishView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <ToddlerEnglishView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   phonics_lab: {
     heartbeatSource: "general",
-    render: ({ child, onBack }) => <PhonicsLabView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <PhonicsLabView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   forest_theater: {
     heartbeatSource: "roleplay",
-    render: ({ child, onBack }) => <ForestTheaterView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <ForestTheaterView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
   },
   vocab_wall: {
     heartbeatSource: "vocab",
-    render: ({ child, onBack, onSelectStudio }) => (
+    render: ({ child, initialCursor, onBack, onSelectStudio }) => (
       <VocabWallView
         child={child}
+        initialCursor={initialCursor}
         onBack={onBack}
         onStartEnglishQuiz={() => onSelectStudio("english")}
       />
@@ -64,13 +109,25 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   storybook: {
     heartbeatSource: "storybook",
-    render: ({ child, onBack }) => (
-      <StorybookStudioView key={child.id} child={child} onBack={onBack} />
+    render: ({ child, initialCursor, onBack }) => (
+      <StorybookStudioView
+        key={child.id}
+        child={child}
+        initialCursor={initialCursor}
+        onBack={onBack}
+      />
     ),
   },
   bedtime_nest: {
     heartbeatSource: "storybook",
-    render: ({ child, onBack }) => <BedtimeNestView key={child.id} child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, onBack }) => (
+      <BedtimeNestView
+        key={child.id}
+        child={child}
+        initialCursor={initialCursor}
+        onBack={onBack}
+      />
+    ),
   },
   drawing_book: {
     heartbeatSource: "canvas",
@@ -78,13 +135,14 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   math: {
     heartbeatSource: "general",
-    render: ({ child, onBack, onSelectStudio }) =>
+    render: ({ child, starSummary, onBack, onSelectStudio }) =>
       child.mode === "director" ? (
         <BrotherDirectorView child={child} track="math" onExit={onBack} />
       ) : (
         <SisterExplorerView
           child={child}
           track="math"
+          starSummary={starSummary}
           onExit={onBack}
           onOpenDrawingBook={() => onSelectStudio("drawing_book")}
         />
@@ -92,13 +150,14 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   english: {
     heartbeatSource: "general",
-    render: ({ child, onBack, onSelectStudio }) =>
+    render: ({ child, starSummary, onBack, onSelectStudio }) =>
       child.mode === "director" ? (
         <BrotherDirectorView child={child} track="english" onExit={onBack} />
       ) : (
         <SisterExplorerView
           child={child}
           track="english"
+          starSummary={starSummary}
           onExit={onBack}
           onOpenDrawingBook={() => onSelectStudio("drawing_book")}
         />

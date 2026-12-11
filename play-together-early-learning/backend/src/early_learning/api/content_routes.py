@@ -26,6 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import IllustratedStorybook, LearningAttempt
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 
 
@@ -64,6 +65,7 @@ def build_content_router(
     book_store: StorybookRepository,
     gateway_for_user: Callable[[str], QuotaGateway],
     drawings_dir: Path,
+    stars_store: StarsRepository | None = None,
 ) -> APIRouter:
     """Create APIRouter for the Visual Word Bank and Illustrated Storybooks."""
     # Single-worker guard for the short read-and-mark illustrating claim; image rendering runs outside.
@@ -120,7 +122,7 @@ def build_content_router(
         try:
             child = repo.get_child(principal.user_id, req.child_id)
             gateway_for_user(principal.user_id).preflight_image()
-            return generate_illustrated_storybook(
+            book = generate_illustrated_storybook(
                 user_id=principal.user_id,
                 repo=repo,
                 book_store=book_store,
@@ -133,6 +135,16 @@ def build_content_router(
                 drawings_dir=drawings_dir,
                 background_render=not req.wait_for_images,
             )
+            if stars_store is not None:
+                stars_store.award_stars(
+                    principal.user_id,
+                    child.id,
+                    delta=2,
+                    source="storybook_create",
+                    source_key=f"storybook:create:{book.id}",
+                    reason_zh=f"创作绘本《{book.title_zh}》",
+                )
+            return book
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except DrawingCreationError as exc:

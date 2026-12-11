@@ -1,5 +1,8 @@
-import { type ReactElement, useState } from "react";
-import type { ChildProfile } from "../types/api";
+import { type ReactElement, useEffect, useState } from "react";
+import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
+import { useChildStars } from "../services/useChildStars";
+import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { ToddlerFeedDinoLab } from "../visualizers/toddler/ToddlerFeedDinoLab";
 import { ToddlerShapeHomeLab } from "../visualizers/toddler/ToddlerShapeHomeLab";
@@ -10,6 +13,8 @@ type ToddlerTab = "feed" | "sort" | "size" | "shape";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
@@ -20,22 +25,42 @@ const TABS: Array<WorkshopTabDef<ToddlerTab>> = [
   { id: "shape", title: "找图形", desc: "圆方三角与方位", artIcon: "star" },
 ];
 
-export function ToddlerPlaygroundView({ child, onBack }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<ToddlerTab>("feed");
-  const [stars, setStars] = useState(0);
-  const [burstKey, setBurstKey] = useState(0);
+function resolveInitialTab(cursor?: ResumeCursor): ToddlerTab {
+  const raw = readCursorString(cursor, "tab");
+  return TABS.some((t) => t.id === raw) ? (raw as ToddlerTab) : "feed";
+}
+
+export function ToddlerPlaygroundView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
+  const [activeTab, setActiveTab] = useState<ToddlerTab>(() => resolveInitialTab(initialCursor));
+  const starState = useChildStars(child.id, starSummary);
+
+  useEffect(() => {
+    const tabMeta = TABS.find((t) => t.id === activeTab);
+    apiClient.upsertChildResumeSafe(child.id, "toddler_play", {
+      titleZh: "宝宝数学角",
+      subtitleZh: tabMeta ? `正在玩：${tabMeta.title}` : "",
+      cursor: { tab: activeTab },
+    });
+  }, [child.id, activeTab]);
 
   const earnStar = () => {
-    setStars((s) => s + 1);
-    setBurstKey((k) => k + 1);
+    const tabMeta = TABS.find((t) => t.id === activeTab);
+    starState.recordClientStar("toddler_play", `宝宝数学角·${tabMeta?.title ?? "启蒙"}`);
   };
 
   return (
     <WorkshopShell
       workshopTitle={`${child.display_name} · 宝宝数学启蒙角`}
       starLabel="宝宝星星"
-      stars={stars}
-      burstKey={burstKey}
+      stars={starState.sessionStars}
+      totalStars={starState.availableStars}
+      cappedNote={starState.cappedNote}
+      burstKey={starState.burstKey}
       tabs={TABS}
       activeTab={activeTab}
       onSelectTab={setActiveTab}

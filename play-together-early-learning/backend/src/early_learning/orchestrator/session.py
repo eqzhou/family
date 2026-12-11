@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
-import threading
 import uuid
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from pathlib import Path
 
-from early_learning.agents.tutor_agents import (
-    EnglishBuddyAgent,
-    ParentCopilotAgent,
-    PlannerAgent,
-)
+from early_learning.agents.tutor_agents import EnglishBuddyAgent, PlannerAgent
 from early_learning.artwork import remove_owned_drawing_file
-from early_learning.orchestrator.insights import build_child_review_queue
+from early_learning.orchestrator.dashboard_builder import (
+    attach_completed_mission_report,
+    build_bootstrap_dto,
+    build_parent_dashboard_dto,
+)
+from early_learning.orchestrator.mission_persistence import (
+    ActiveMissionCache,
+    award_mission_stars,
+    persist_mission_snapshot,
+    try_restore_active_mission,
+)
 from early_learning.orchestrator.models import (
     BootstrapDTO,
     MissionSession,
@@ -38,18 +42,10 @@ from qinzi_hub.domain.models import (
     TimeGateState,
 )
 from qinzi_hub.gateway.llm_gateway import LLMGateway
+from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.safety.guardrails import evaluate_time_gate
-
-
-@dataclass
-class _ActiveMission:
-    user_id: str
-    session: MissionSession
-    words: list[str]
-    struggles: list[str] = field(default_factory=list)
-    attempts: dict[str, dict[tuple[int, str], StepSubmissionResult]] = field(default_factory=dict)
-    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class LearningSessionOrchestrator:
@@ -61,35 +57,22 @@ class LearningSessionOrchestrator:
         gateway: LLMGateway,
         drawings_dir: Path | None = None,
         gateway_for_user: Callable[[str], LLMGateway] | None = None,
+        stars_store: StarsRepository | None = None,
+        progress_store: ProgressRepository | None = None,
     ) -> None:
         self._gateway_for_user = gateway_for_user or (lambda user_id: gateway)
         self._repo = repo
         self._gateway = gateway
         self._drawings_dir = drawings_dir
+        self._stars = stars_store
+        self._progress = progress_store
         self._planner = PlannerAgent()
-        self._sessions: dict[str, _ActiveMission] = {}
-        self._session_lock = threading.Lock()
-
-    def _evict_stale_sessions(
-        self, user_id: str, *, max_per_user: int = 8, max_total: int = 256
-    ) -> None:
-        user_sids = [sid for sid, act in self._sessions.items() if act.user_id == user_id]
-        while len(user_sids) >= max_per_user:
-            self._sessions.pop(user_sids.pop(0), None)
-        while len(self._sessions) >= max_total:
-            self._sessions.pop(next(iter(self._sessions)), None)
+        self._cache = ActiveMissionCache(progress_store)
+        self._sessions = self._cache._sessions
 
     def clear_user_sessions(self, user_id: str, *, child_id: str | None = None) -> int:
         """Evict active sessions owned by ``user_id`` (optionally scoped to one child)."""
-        with self._session_lock:
-            to_remove = [
-                sid
-                for sid, act in self._sessions.items()
-                if act.user_id == user_id and (child_id is None or act.session.child_id == child_id)
-            ]
-            for sid in to_remove:
-                self._sessions.pop(sid, None)
-            return len(to_remove)
+        return self._cache.clear(user_id, child_id=child_id)
 
     def _gate_for(self, user_id: str, child: ChildProfile) -> TimeGateState:
         stats = self._repo.get_session_stats(user_id, child.id)
@@ -100,26 +83,38 @@ class LearningSessionOrchestrator:
         )
 
     def get_bootstrap(self, user_id: str) -> BootstrapDTO:
-        children = self._repo.list_children(user_id)
-        gates = {c.id: self._gate_for(user_id, c) for c in children}
-        queues = {
-            c.id: build_child_review_queue(c.id, self._repo.list_mastery(user_id, c.id))
-            for c in children
-        }
-        return BootstrapDTO(
-            children=children,
-            time_gates=gates,
-            review_queues=queues,
-            budget=self._gateway.get_budget_summary(),
+        return build_bootstrap_dto(
+            repo=self._repo,
+            gateway=self._gateway,
+            stars_store=self._stars,
+            progress_store=self._progress,
+            gate_for=self._gate_for,
+            user_id=user_id,
         )
 
     def start_mission(
-        self, child_id: str, track: TrainingTrack = "mixed", *, user_id: str
+        self,
+        child_id: str,
+        track: TrainingTrack = "mixed",
+        *,
+        user_id: str,
+        resume: bool = True,
     ) -> MissionSession:
         child = self._repo.get_child(user_id, child_id)
         gate = self._gate_for(user_id, child)
         if gate.locked:
             raise TimeGateLockedError(gate)
+
+        if resume:
+            restored = try_restore_active_mission(
+                self._progress, user_id=user_id, child=child, track=track, gate=gate
+            )
+            if restored is not None:
+                sess, words, struggles = restored
+                self._cache.put(user_id, sess, words, struggles)
+                return sess
+        elif self._progress is not None:
+            self._progress.clear_active_missions(user_id, child_id, track=track)
 
         mastery = self._repo.list_mastery(user_id, child_id)
         new_math, new_eng = self._planner.compute_stage_upgrades(child, mastery)
@@ -147,9 +142,10 @@ class LearningSessionOrchestrator:
             steps=steps,
             time_gate=gate,
         )
-        with self._session_lock:
-            self._evict_stale_sessions(user_id=user_id)
-            self._sessions[session_id] = _ActiveMission(user_id, session, practiced_words)
+        self._cache.put(user_id, session, practiced_words)
+        persist_mission_snapshot(
+            self._progress, user_id=user_id, session=session, words=practiced_words, struggles=[]
+        )
         return session
 
     def submit_step(
@@ -161,9 +157,8 @@ class LearningSessionOrchestrator:
         *,
         user_id: str,
     ) -> StepSubmissionResult:
-        with self._session_lock:
-            active = self._sessions.get(session_id)
-        if active is None or active.user_id != user_id:
+        active = self._cache.get_or_restore(user_id, session_id)
+        if active is None:
             raise KeyError("未找到学习会话")
         with active.lock:
             session = active.session
@@ -175,7 +170,16 @@ class LearningSessionOrchestrator:
             result = attempts.get(key)
             if result is None:
                 if step.completed:
-                    result = next(reversed(attempts.values()))
+                    result = (
+                        next(reversed(attempts.values()))
+                        if attempts
+                        else StepSubmissionResult(
+                            correct=True,
+                            step_completed=True,
+                            session_completed=all(s.completed for s in session.steps),
+                            coach_feedback_zh="这一关已经完成啦，继续下一关吧！",
+                        )
+                    )
                 else:
                     result = grade_step(
                         self._repo,
@@ -188,31 +192,34 @@ class LearningSessionOrchestrator:
                         len(attempts) + 1,
                     )
                     attempts[key] = result
-            if result.session_completed and result.parent_report is None:
-                practiced_math = [
-                    s.math_problem.skill_id for s in session.steps if s.math_problem is not None
-                ] + [
-                    s.director_card.skill_id
-                    for s in session.steps
-                    if s.director_card is not None and s.director_card.domain == "math"
-                ]
-                report = ParentCopilotAgent(self._gateway_for_user(user_id)).generate_report(
-                    child=self._repo.get_child(user_id, session.child_id),
-                    practiced_skills=practiced_math,
-                    struggled_skills=active.struggles,
-                    english_words=active.words,
-                )
-                self._repo.save_report(user_id, report, complete_mission=True)
-                result.parent_report = report
+            attach_completed_mission_report(
+                repo=self._repo,
+                gateway=self._gateway_for_user(user_id),
+                user_id=user_id,
+                session=session,
+                struggles=active.struggles,
+                words=active.words,
+                result=result,
+            )
+            result.stars_earned = award_mission_stars(
+                self._stars, user_id=user_id, session=session, step=step, result=result
+            )
+            persist_mission_snapshot(
+                self._progress,
+                user_id=user_id,
+                session=session,
+                words=active.words,
+                struggles=active.struggles,
+                completed=result.session_completed,
+            )
             return result
 
     def record_heartbeat(
         self, session_id: str, child_id: str, delta_seconds: int, *, user_id: str
     ) -> TimeGateState:
-        with self._session_lock:
-            active = self._sessions.get(session_id)
-            if active is None or active.user_id != user_id or active.session.child_id != child_id:
-                raise KeyError("未找到该孩子的学习会话")
+        active = self._cache.get_or_restore(user_id, session_id)
+        if active is None or active.session.child_id != child_id:
+            raise KeyError("未找到该孩子的学习会话")
         child = self._repo.get_child(user_id, child_id)
         stats = self._repo.add_elapsed_seconds(user_id, child_id, delta_seconds)
         return evaluate_time_gate(
@@ -265,7 +272,7 @@ class LearningSessionOrchestrator:
         custom_idea: str = "",
         sketch_data_url: str = "",
     ) -> EarnedSticker:
-        return mint_magic_sticker(
+        sticker = mint_magic_sticker(
             self._repo,
             self._gateway_for_user(user_id),
             user_id=user_id,
@@ -278,6 +285,16 @@ class LearningSessionOrchestrator:
             sketch_data_url=sketch_data_url,
             drawings_dir=self._drawings_dir,
         )
+        if self._stars is not None:
+            self._stars.award_stars(
+                user_id,
+                child_id,
+                delta=2,
+                source="drawing_create",
+                source_key=f"drawing:{sticker.id}",
+                reason_zh="完成一幅魔法水彩画",
+            )
+        return sticker
 
     def delete_child_sticker(
         self,
@@ -299,18 +316,12 @@ class LearningSessionOrchestrator:
         return self._repo.list_stickers(user_id, child_id)
 
     def get_parent_dashboard(self, user_id: str) -> ParentDashboardDTO:
-        children = self._repo.list_children(user_id)
-        mastery_by_child = {c.id: self._repo.list_mastery(user_id, c.id) for c in children}
-        return ParentDashboardDTO(
-            children=children,
-            time_gates={c.id: self._gate_for(user_id, c) for c in children},
-            mastery_by_child=mastery_by_child,
-            review_queues={
-                c.id: build_child_review_queue(c.id, mastery_by_child[c.id]) for c in children
-            },
-            reports={c.id: self._repo.get_latest_report(user_id, c.id) for c in children},
-            stickers_by_child={c.id: self._repo.list_stickers(user_id, c.id) for c in children},
-            budget=self._gateway.get_budget_summary(),
+        return build_parent_dashboard_dto(
+            repo=self._repo,
+            gateway=self._gateway,
+            stars_store=self._stars,
+            gate_for=self._gate_for,
+            user_id=user_id,
         )
 
     def get_printable_worksheet(

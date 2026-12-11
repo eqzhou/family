@@ -138,6 +138,8 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                 child={child}
                 masteryList={dash.mastery_by_child[child.id] ?? []}
                 reviewQueue={dash.review_queues?.[child.id] ?? null}
+                starSummary={dash.star_summaries?.[child.id] ?? null}
+                wishes={dash.wishes_by_child?.[child.id] ?? []}
                 report={dash.reports[child.id] ?? null}
                 stickers={dash.stickers_by_child[child.id] ?? []}
                 saving={savingId === child.id}
@@ -146,6 +148,7 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
                 }
                 onDelete={() => handleDeleteChild(child.id)}
                 onOpenPrintable={() => onOpenPrintable(child.id)}
+                onRefresh={() => void reload()}
               />
             ))}
           </div>

@@ -1,6 +1,8 @@
-import { BookOpenCheck, Compass, LogOut, Sparkles, SunMedium, Volume2 } from "lucide-react";
+import { BookOpenCheck, Clock3, Compass, LogOut, Play, Sparkles, Star, SunMedium, Volume2 } from "lucide-react";
 import { type ReactElement } from "react";
-import type { BootstrapDTO, ChildProfile, PublicUser } from "../types/api";
+import type { StudioChoice } from "../data/studioCatalog";
+import { formatRelativeResumeTime } from "../services/resumeUi";
+import type { BootstrapDTO, ChildProfile, PublicUser, ResumeCursor } from "../types/api";
 import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
@@ -11,6 +13,7 @@ interface Props {
   onRetry: () => void;
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
+  onResumeChildStudio: (child: ChildProfile, studio: StudioChoice, cursor: ResumeCursor) => void;
   user: PublicUser | null;
   logoutPending?: boolean;
   onLogout: () => void;
@@ -23,6 +26,7 @@ export function HomeLandingView({
   onRetry,
   onOpenParent,
   onSelectChild,
+  onResumeChildStudio,
   user,
   logoutPending = false,
   onLogout,
@@ -112,46 +116,87 @@ export function HomeLandingView({
         {(boot?.children ?? []).map((child) => {
           const isToddler = child.age_years <= 4.5;
           const sceneIcon = isToddler ? "hero_brother_scene" : "hero_sister_scene";
+          const starSummary = boot?.star_summaries?.[child.id] ?? null;
+          const resumeState = boot?.resume_states?.[child.id] ?? null;
           return (
-            <button
+            <div
               key={child.id}
-              type="button"
-              onClick={() => onSelectChild(child)}
-              className={`paper-card group flex flex-col items-start justify-between gap-5 rounded-3xl p-6 text-left transition duration-200 hover:-translate-y-1.5 sm:p-7 ${
+              className={`paper-card group flex flex-col items-start justify-between gap-4 rounded-3xl p-6 text-left transition duration-200 hover:-translate-y-1 sm:p-7 ${
                 isToddler
                   ? "bg-gradient-to-br from-[#F4FBF6] to-[#FFFDF8] hover:border-[#388660]/45"
                   : "bg-gradient-to-br from-[#FFFBF1] to-[#FFFDF8] hover:border-[#D96B43]/45"
               }`}
             >
-              <div className="flex w-full items-center justify-between gap-3">
-                <div className="transition duration-300 group-hover:scale-105">
-                  <TokenIllustration iconKey={sceneIcon} size={118} />
+              <button
+                type="button"
+                onClick={() => onSelectChild(child)}
+                className="flex w-full flex-col items-start gap-4 text-left"
+              >
+                <div className="flex w-full items-start justify-between gap-3">
+                  <div className="transition duration-300 group-hover:scale-105">
+                    <TokenIllustration iconKey={sceneIcon} size={112} />
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5">
+                    <span
+                      className={`rounded-full px-3.5 py-1 text-xs font-extrabold ${
+                        isToddler
+                          ? "bg-[#DDF2E5] text-[#225C3E]"
+                          : "bg-[#FCE8B2] text-[#7D520A]"
+                      }`}
+                    >
+                      {child.mode === "director" ? "家长实景陪玩" : "自主探索"}
+                    </span>
+                    {starSummary && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#D89216]/35 bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
+                        <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" />
+                        {starSummary.available_stars} 颗星
+                        {starSummary.today_earned > 0 && (
+                          <span className="text-[#388660]">· 今日 +{starSummary.today_earned}</span>
+                        )}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <span
-                  className={`self-start rounded-full px-3.5 py-1 text-xs font-extrabold ${
-                    isToddler
-                      ? "bg-[#DDF2E5] text-[#225C3E]"
-                      : "bg-[#FCE8B2] text-[#7D520A]"
-                  }`}
-                >
-                  {child.mode === "director" ? "家长实景陪玩" : "自主探索"}
-                </span>
-              </div>
 
-              <div>
-                <h2 className="text-2xl font-extrabold text-[#2B241E]">
-                  {child.display_name}（{child.age_years} 岁）
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#68594B]">
-                  {isToddler
-                    ? `宝宝数学角 · 零字母英语磨耳朵 · 数学/英语各 18 张客厅实景卡（${child.math_stage} / ${child.english_stage}）`
-                    : `数感空间 ${child.math_stage} · 26 字母自然拼读 · 高频词造句 · AI 森林对话（${child.english_stage}）`}
-                </p>
-              </div>
+                <div>
+                  <h2 className="text-2xl font-extrabold text-[#2B241E]">
+                    {child.display_name}（{child.age_years} 岁）
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-[#68594B]">
+                    {isToddler
+                      ? `宝宝数学角 · 零字母英语磨耳朵 · 数学/英语各 18 张客厅实景卡（${child.math_stage} / ${child.english_stage}）`
+                      : `数感空间 ${child.math_stage} · 26 字母自然拼读 · 高频词造句 · AI 森林对话（${child.english_stage}）`}
+                  </p>
+                </div>
+              </button>
+
+              {resumeState && (
+                <button
+                  type="button"
+                  onClick={() => onResumeChildStudio(child, resumeState.studio, resumeState.cursor)}
+                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#388660]/30 bg-[#EDF9F2]/90 px-3.5 py-2.5 text-left transition hover:bg-[#DDF2E5]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#225C3E]">
+                      <Clock3 className="h-3.5 w-3.5 shrink-0" />
+                      <span>继续上次学习 · {formatRelativeResumeTime(resumeState.updated_at)}</span>
+                    </div>
+                    <p className="mt-0.5 truncate text-xs font-bold text-[#2B241E]">
+                      {resumeState.title_zh}
+                      {resumeState.subtitle_zh ? ` · ${resumeState.subtitle_zh}` : ""}
+                    </p>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#388660] px-3 py-1 text-xs font-extrabold text-white">
+                    <Play className="h-3 w-3 fill-white" /> 继续
+                  </span>
+                </button>
+              )}
 
               <div className="flex w-full items-center justify-between border-t border-[#2B241E]/8 pt-4">
-                <span
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-extrabold text-white shadow-xs transition group-hover:scale-103 ${
+                <button
+                  type="button"
+                  onClick={() => onSelectChild(child)}
+                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-extrabold text-white shadow-xs transition hover:scale-103 ${
                     isToddler ? "bg-[#388660]" : "bg-[#D96B43]"
                   }`}
                 >
@@ -166,10 +211,10 @@ export function HomeLandingView({
                       进入{child.display_name}工坊 →
                     </>
                   )}
-                </span>
+                </button>
                 <Sparkles className="h-5 w-5 text-[#D89216] transition group-hover:rotate-12" />
               </div>
-            </button>
+            </div>
           );
         })}
           </main>

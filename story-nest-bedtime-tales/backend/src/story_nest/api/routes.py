@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from qinzi_hub.domain.auth import Principal
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 
 from story_nest.domain import (
@@ -27,6 +28,7 @@ def build_bedtime_router(
     gateway_for_user: Callable[[str], LLMGateway],
     require_principal_dep: Callable[..., Principal],
     verify_csrf_dep: Callable[..., None],
+    stars_store: StarsRepository | None = None,
 ) -> APIRouter:
     """Create tenant-isolated /api/bedtime/* router backed purely by qinzi-hub ports."""
     router = APIRouter(
@@ -74,6 +76,15 @@ def build_bedtime_router(
             child_day_memory=req.child_day_memory,
             mood=req.mood,
         )
+        if stars_store is not None:
+            stars_store.award_stars(
+                principal.user_id,
+                child.id,
+                delta=2,
+                source="bedtime_create",
+                source_key=f"bedtime:create:{book.id}",
+                reason_zh=f"创作晚安故事《{book.title_zh}》",
+            )
         return {"book": book}
 
     return router

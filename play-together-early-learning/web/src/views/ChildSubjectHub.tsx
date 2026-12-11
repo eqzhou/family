@@ -1,9 +1,18 @@
-import { ArrowLeft, RefreshCw, Volume2 } from "lucide-react";
-import type { ReactElement } from "react";
+import { ArrowLeft, RefreshCw, Star, Volume2 } from "lucide-react";
+import { type ReactElement, useState } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
 import { speakText } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
-import type { AgeInteractionMode, ChildProfile, ReviewQueueSummary } from "../types/api";
+import type {
+  AgeInteractionMode,
+  ChildProfile,
+  ChildStarSummary,
+  ResumeCursor,
+  ResumeState,
+  ReviewQueueSummary,
+} from "../types/api";
+import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
+import { StarJarModal } from "../visualizers/StarJarModal";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 import { TodayReviewBanner } from "../visualizers/TodayReviewBanner";
 
@@ -12,22 +21,29 @@ export type { StudioChoice };
 interface Props {
   child: ChildProfile;
   reviewQueue?: ReviewQueueSummary | null;
+  starSummary?: ChildStarSummary | null;
+  resumeState?: ResumeState | null;
   switchingMode?: boolean;
   errorMsg?: string;
   onToggleMode: (nextMode: AgeInteractionMode) => void;
   onSelectStudio: (choice: StudioChoice) => void;
+  onResumeStudio?: (choice: StudioChoice, cursor: ResumeCursor) => void;
   onBackHome: () => void;
 }
 
 export function ChildSubjectHub({
   child,
   reviewQueue = null,
+  starSummary = null,
+  resumeState = null,
   switchingMode = false,
   errorMsg = "",
   onToggleMode,
   onSelectStudio,
+  onResumeStudio,
   onBackHome,
 }: Props): ReactElement {
+  const [starJarOpen, setStarJarOpen] = useState(false);
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
@@ -70,18 +86,35 @@ export function ChildSubjectHub({
           <ArrowLeft className="h-4 w-4" /> 返回门厅
         </button>
 
-        <button
-          type="button"
-          disabled={switchingMode}
-          onClick={() => {
-            playTapPop();
-            onToggleMode(isDirector ? "explorer" : "director");
-          }}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
-          {isDirector ? "实景卡模式 · 切换直接点玩" : "直接点玩 · 切换实景卡"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playTapPop();
+              setStarJarOpen(true);
+            }}
+            className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#D89216]/50 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] hover:bg-[#FCE8B2]"
+          >
+            <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
+            星星罐 {starSummary?.available_stars ?? 0}
+            {(starSummary?.today_earned ?? 0) > 0 && (
+              <span className="text-[#388660]">· 今日 +{starSummary?.today_earned}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            disabled={switchingMode}
+            onClick={() => {
+              playTapPop();
+              onToggleMode(isDirector ? "explorer" : "director");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
+            {isDirector ? "实景卡模式 · 切换直接点玩" : "直接点玩 · 切换实景卡"}
+          </button>
+        </div>
       </header>
 
       {errorMsg && (
@@ -120,6 +153,18 @@ export function ChildSubjectHub({
           <Volume2 className="h-6 w-6" />
         </button>
       </section>
+
+      {resumeState && allCards[resumeState.studio] && (
+        <ContinueLearningBanner
+          childName={child.display_name}
+          resume={resumeState}
+          studioCard={allCards[resumeState.studio]}
+          onResume={(studio, cursor) => {
+            if (onResumeStudio) onResumeStudio(studio, cursor);
+            else onSelectStudio(studio);
+          }}
+        />
+      )}
 
       {reviewQueue && reviewQueue.due_total > 0 && (
         <TodayReviewBanner
@@ -244,6 +289,13 @@ export function ChildSubjectHub({
           </section>
         ))}
       </div>
+      {starJarOpen && (
+        <StarJarModal
+          child={child}
+          initialSummary={starSummary}
+          onClose={() => setStarJarOpen(false)}
+        />
+      )}
     </div>
   );
 }

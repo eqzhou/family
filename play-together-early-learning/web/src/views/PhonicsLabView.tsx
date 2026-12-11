@@ -1,5 +1,8 @@
-import { type ReactElement, useState } from "react";
-import type { ChildProfile } from "../types/api";
+import { type ReactElement, useEffect, useState } from "react";
+import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
+import { useChildStars } from "../services/useChildStars";
+import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { LetterSoundsLab } from "../visualizers/english/LetterSoundsLab";
 import { PhonemicEarLab } from "../visualizers/english/PhonemicEarLab";
@@ -10,6 +13,8 @@ type PhonicsTab = "ear" | "letters" | "family" | "sight";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
@@ -20,22 +25,42 @@ const TABS: Array<WorkshopTabDef<PhonicsTab>> = [
   { id: "sight", title: "高频词造句", desc: "24 词自主拼句", artIcon: "duck" },
 ];
 
-export function PhonicsLabView({ child, onBack }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<PhonicsTab>("ear");
-  const [stars, setStars] = useState<number>(0);
-  const [burstKey, setBurstKey] = useState<number>(0);
+function resolveInitialTab(cursor?: ResumeCursor): PhonicsTab {
+  const raw = readCursorString(cursor, "tab");
+  return TABS.some((t) => t.id === raw) ? (raw as PhonicsTab) : "ear";
+}
+
+export function PhonicsLabView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
+  const [activeTab, setActiveTab] = useState<PhonicsTab>(() => resolveInitialTab(initialCursor));
+  const starState = useChildStars(child.id, starSummary);
+
+  useEffect(() => {
+    const tabMeta = TABS.find((t) => t.id === activeTab);
+    apiClient.upsertChildResumeSafe(child.id, "phonics_lab", {
+      titleZh: "自然拼读屋",
+      subtitleZh: tabMeta ? `正在练：${tabMeta.title}` : "",
+      cursor: { tab: activeTab },
+    });
+  }, [child.id, activeTab]);
 
   const handleStarEarned = () => {
-    setStars((s) => s + 1);
-    setBurstKey((k) => k + 1);
+    const tabMeta = TABS.find((t) => t.id === activeTab);
+    starState.recordClientStar("phonics_lab", `自然拼读屋·${tabMeta?.title ?? "拼读"}`);
   };
 
   return (
     <WorkshopShell
       workshopTitle={`${child.display_name} · 自然拼读屋`}
       starLabel="拼读星星"
-      stars={stars}
-      burstKey={burstKey}
+      stars={starState.sessionStars}
+      totalStars={starState.availableStars}
+      cappedNote={starState.cappedNote}
+      burstKey={starState.burstKey}
       tabs={TABS}
       activeTab={activeTab}
       onSelectTab={setActiveTab}

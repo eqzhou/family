@@ -16,6 +16,8 @@ interface Props<T extends string> {
   workshopTitle: string;
   starLabel: string;
   stars: number;
+  totalStars?: number;
+  cappedNote?: string;
   burstKey: number;
   tabs: Array<WorkshopTabDef<T>>;
   activeTab: T;
@@ -28,6 +30,8 @@ export function WorkshopShell<T extends string>({
   workshopTitle,
   starLabel,
   stars,
+  totalStars,
+  cappedNote = "",
   burstKey,
   tabs,
   activeTab,
@@ -67,10 +71,18 @@ export function WorkshopShell<T extends string>({
         >
           <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
           <span>
-            {starLabel} × {stars}
+            {totalStars !== undefined
+              ? `星罐 ${totalStars}${stars > 0 ? `（本次 +${stars}）` : ""}`
+              : `${starLabel} × ${stars}`}
           </span>
         </div>
       </header>
+
+      {cappedNote && (
+        <div className="rounded-2xl border border-[#D89216]/35 bg-[#FEF6E0] px-4 py-2 text-center text-xs font-extrabold text-[#7D520A]">
+          {cappedNote}
+        </div>
+      )}
 
       <nav className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {tabs.map((tab) => {

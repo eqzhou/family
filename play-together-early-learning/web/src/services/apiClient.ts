@@ -22,6 +22,7 @@ import { authApi } from "./authApi.ts";
 import { bedtimeApi } from "./bedtimeApi.ts";
 import { growthApi } from "./growthApi.ts";
 import { requestJson } from "./httpCore.ts";
+import { progressApi } from "./progressApi.ts";
 
 export {
   AuthRequiredError,
@@ -39,15 +40,20 @@ export const apiClient = {
   ...adminApi,
   ...bedtimeApi,
   ...growthApi,
+  ...progressApi,
 
   getBootstrap(): Promise<BootstrapDTO> {
     return requestJson<BootstrapDTO>("/api/bootstrap");
   },
 
-  startSession(childId: string, track: TrainingTrack = "math"): Promise<MissionSession> {
+  startSession(
+    childId: string,
+    track: TrainingTrack = "math",
+    resume = true,
+  ): Promise<MissionSession> {
     return requestJson<MissionSession>("/api/sessions/start", {
       method: "POST",
-      body: JSON.stringify({ child_id: childId, track }),
+      body: JSON.stringify({ child_id: childId, track, resume }),
     });
   },
 
@@ -290,8 +296,8 @@ export const apiClient = {
       actNumber?: number;
       history?: Array<{ role: "host" | "child"; text: string }>;
     },
-  ): Promise<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }> {
-    return requestJson<{ reply: RoleplayTurnResponse; mastery: MasteryRecord }>(
+  ): Promise<{ reply: RoleplayTurnResponse; mastery: MasteryRecord; stars_earned?: number }> {
+    return requestJson<{ reply: RoleplayTurnResponse; mastery: MasteryRecord; stars_earned?: number }>(
       `/api/english/${encodeURIComponent(childId)}/roleplay/reply`,
       {
         method: "POST",

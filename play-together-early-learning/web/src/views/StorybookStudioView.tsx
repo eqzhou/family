@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, PlusCircle } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { readCursorNumber, readCursorString } from "../services/resumeUi";
 import {
   clearSubmittedDraft,
   getStorybookDraft,
@@ -9,7 +10,7 @@ import {
 } from "../services/storybookDraft";
 import { useStorybookShelf } from "../services/useStorybookShelf";
 import { useStorybookNarration } from "../services/useStorybookNarration";
-import type { ChildProfile } from "../types/api";
+import type { ChildProfile, ResumeCursor } from "../types/api";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { StorybookCreatorPanel } from "../visualizers/StorybookCreatorPanel";
 import { StorybookReaderPanel } from "../visualizers/StorybookReaderPanel";
@@ -17,16 +18,24 @@ import { StorybookShelfGrid } from "../visualizers/StorybookShelfGrid";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
   onBack: () => void;
 }
 
-export function StorybookStudioView({ child, onBack }: Props): ReactElement {
+export function StorybookStudioView({ child, initialCursor, onBack }: Props): ReactElement {
   const { shelf, loading, loadError, syncDelayed, retry, addBook, updateBook, removeBook } = useStorybookShelf(child.id);
   const [resumeDraft] = useState(() => hasStorybookDraft(getStorybookDraft(child.id)));
-  const [chosenTab, setTab] = useState<"read" | "create" | null>(null);
+  const [chosenTab, setTab] = useState<"read" | "create" | null>(() =>
+    readCursorString(initialCursor, "book_id") ? "read" : null,
+  );
   const emptyShelf = !loading && !loadError && shelf.length === 0;
   const tab = chosenTab ?? (resumeDraft || emptyShelf ? "create" : "read");
-  const [cursor, setCursor] = useState<{ id: string; page: number } | null>(null);
+  const [cursor, setCursor] = useState<{ id: string; page: number } | null>(() => {
+    const bookId = readCursorString(initialCursor, "book_id");
+    if (!bookId) return null;
+    return { id: bookId, page: Math.max(0, readCursorNumber(initialCursor, "page_idx") ?? 0) };
+  });
+  const resumeHydratedRef = useRef(Boolean(readCursorString(initialCursor, "book_id")));
   const activeBook = shelf.find((book) => book.id === cursor?.id) ?? shelf[0];
   const pageIdx = activeBook && cursor?.id === activeBook.id ? Math.min(cursor.page, activeBook.pages.length - 1) : 0;
   const setPageIdx = (page: number) => {
@@ -45,10 +54,53 @@ export function StorybookStudioView({ child, onBack }: Props): ReactElement {
   const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
+    if (resumeHydratedRef.current || shelf.length === 0) return;
+    resumeHydratedRef.current = true;
+    void apiClient
+      .getChildResume(child.id)
+      .then((bundle) => {
+        if (!mountedRef.current) return;
+        const saved = bundle.by_studio.storybook?.cursor;
+        const savedBookId = readCursorString(saved, "book_id");
+        if (savedBookId && shelf.some((b) => b.id === savedBookId)) {
+          setCursor({
+            id: savedBookId,
+            page: Math.max(0, readCursorNumber(saved, "page_idx") ?? 0),
+          });
+        }
+      })
+      .catch(() => undefined);
+  }, [child.id, shelf]);
+
+  useEffect(() => {
     if (activeBook && cursor?.id !== activeBook.id) {
       setCursor({ id: activeBook.id, page: 0 });
     }
   }, [activeBook, cursor?.id]);
+
+  useEffect(() => {
+    if (tab !== "read" || !activeBook || activeBook.pages.length === 0) return;
+    const total = activeBook.pages.length;
+    apiClient.upsertChildResumeSafe(child.id, "storybook", {
+      titleZh: "短篇绘本屋",
+      subtitleZh: `《${activeBook.title_zh}》第 ${pageIdx + 1}/${total} 页`,
+      cursor: {
+        book_id: activeBook.id,
+        book_title: activeBook.title_zh,
+        page_idx: pageIdx,
+        total_pages: total,
+      },
+    });
+    if (total > 1 && pageIdx === total - 1) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      void apiClient.awardChildStarSafe(child.id, {
+        source: "storybook_read",
+        delta: 2,
+        reasonZh: `读完绘本《${activeBook.title_zh}》`,
+        sourceKey: `storybook:read:${activeBook.id}:${todayKey}`,
+      });
+    }
+  }, [child.id, tab, activeBook, pageIdx]);
 
   useEffect(() => {
     mountedRef.current = true;

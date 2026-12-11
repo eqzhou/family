@@ -1,14 +1,16 @@
 import { ArrowLeft, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
-import type { ChildProfile, VocabWallItem } from "../types/api";
+import type { ChildProfile, ResumeCursor, VocabWallItem } from "../types/api";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
   onBack: () => void;
   onStartEnglishQuiz: () => void;
 }
@@ -29,13 +31,29 @@ type StageFilter = (typeof STAGES)[number];
 
 export function VocabWallView({
   child,
+  initialCursor,
   onBack,
   onStartEnglishQuiz,
 }: Props): ReactElement {
   const [words, setWords] = useState<VocabWallItem[]>([]);
-  const [activeCat, setActiveCat] = useState<string>("all");
-  const [activeStage, setActiveStage] = useState<StageFilter>("ALL");
+  const [activeCat, setActiveCat] = useState<string>(() => {
+    const raw = readCursorString(initialCursor, "category");
+    return CATEGORIES.some((c) => c.id === raw) ? raw : "all";
+  });
+  const [activeStage, setActiveStage] = useState<StageFilter>(() => {
+    const raw = readCursorString(initialCursor, "sub_mode");
+    return STAGES.includes(raw as StageFilter) ? (raw as StageFilter) : "ALL";
+  });
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
+
+  useEffect(() => {
+    const catLabel = CATEGORIES.find((c) => c.id === activeCat)?.label ?? "全部";
+    apiClient.upsertChildResumeSafe(child.id, "vocab_wall", {
+      titleZh: "有声单词墙",
+      subtitleZh: `分类：${catLabel}${activeStage !== "ALL" ? ` · ${activeStage}` : ""}`,
+      cursor: { category: activeCat, sub_mode: activeStage },
+    });
+  }, [child.id, activeCat, activeStage]);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);

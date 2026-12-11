@@ -27,7 +27,10 @@ function renderBoldSegments(text: string): Array<string | ReactElement> {
 
 export function BrotherDirectorView({ child, track, onExit }: Props): ReactElement {
   const [session, setSession] = useState<MissionSession | null>(null);
-  const [reloadSeq, setReloadSeq] = useState(0);
+  const [reloadReq, setReloadReq] = useState<{ seq: number; resume: boolean }>({
+    seq: 0,
+    resume: true,
+  });
   const [idx, setIdx] = useState(0);
   const [doneAll, setDoneAll] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -59,11 +62,12 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
     setFeedback("");
     setIdx(0);
     apiClient
-      .startSession(child.id, track)
+      .startSession(child.id, track, reloadReq.resume)
       .then((sess) => {
         if (!cancelled) {
           activeSessionIdRef.current = sess.session_id;
           setSession(sess);
+          setIdx(Math.min(sess.current_step_idx ?? 0, Math.max(0, sess.steps.length - 1)));
         }
       })
       .catch((err: unknown) => {
@@ -80,7 +84,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
       }
       stopSpeaking();
     };
-  }, [child.id, track, reloadSeq]);
+  }, [child.id, track, reloadReq]);
 
   const step = session?.steps[idx] ?? null;
   const card = step?.director_card ?? null;
@@ -128,7 +132,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
             type="button"
             onClick={() => {
               playTapPop();
-              setReloadSeq((n) => n + 1);
+              setReloadReq((r) => ({ seq: r.seq + 1, resume: false }));
             }}
             className="tactile-btn rounded-full border-[#2B241E] bg-[#F6D58E] px-7 py-3 text-base font-extrabold text-[#2B241E]"
           >
@@ -158,7 +162,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
         </button>
         <button
           type="button"
-          onClick={() => setReloadSeq((n) => n + 1)}
+          onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
           className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/25 bg-[#EBF3FA] px-3.5 py-1 text-xs font-extrabold text-[#2F72B0] hover:bg-[#DCEAF7] sm:text-sm"
         >
           <RefreshCw className="h-3.5 w-3.5" /> 换 3 张新实景卡
@@ -168,7 +172,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
       {loadError ? (
         <InlineRetryCard
           message={loadError}
-          onRetry={() => setReloadSeq((n) => n + 1)}
+          onRetry={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: true }))}
           retryLabel="重新抽取游戏卡"
         />
       ) : !card ? (

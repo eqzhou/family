@@ -8,12 +8,14 @@ import {
   createBedtimeLullabyPlayer,
   formatSleepCountdown,
 } from "../services/bedtimeAudio";
+import { useBedtimeResume } from "../services/useBedtimeResume";
 import { speakSequence, stopSpeaking } from "../speech/speechBridge";
 import type {
   BedtimeLanguageMode,
   BedtimeMood,
   BedtimePlaylistResponse,
   ChildProfile,
+  ResumeCursor,
 } from "../types/api";
 import { BedtimeComposerCard } from "../visualizers/BedtimeComposerCard";
 import { BedtimePlayerStage } from "../visualizers/BedtimePlayerStage";
@@ -21,10 +23,11 @@ import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
   onBack: () => void;
 }
 
-export function BedtimeNestView({ child, onBack }: Props): ReactElement {
+export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactElement {
   const [playlist, setPlaylist] = useState<BedtimePlaylistResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -44,6 +47,22 @@ export function BedtimeNestView({ child, onBack }: Props): ReactElement {
   const lullabyRef = useRef(createBedtimeLullabyPlayer());
   const latestRef = useRef({ playlist, languageMode, itemIdx, pageIdx });
   latestRef.current = { playlist, languageMode, itemIdx, pageIdx };
+
+  useBedtimeResume({
+    childId: child.id,
+    initialCursor,
+    playlist,
+    itemIdx,
+    pageIdx,
+    languageMode,
+    sleepMinutes,
+    onRestore: (patch) => {
+      setItemIdx(patch.itemIdx);
+      setPageIdx(patch.pageIdx);
+      if (patch.languageMode) setLanguageMode(patch.languageMode);
+      if (patch.sleepMinutes !== undefined) setSleepMinutes(patch.sleepMinutes);
+    },
+  });
 
   const stopPlayback = useCallback((fadeAmbience = false) => {
     runTokenRef.current += 1;
@@ -302,32 +321,19 @@ export function BedtimeNestView({ child, onBack }: Props): ReactElement {
                         <button
                           key={item.book.id}
                           type="button"
-                          onClick={() => {
-                            stopPlayback(false);
-                            setItemIdx(idx);
-                            setPageIdx(0);
-                          }}
+                          onClick={() => { stopPlayback(false); setItemIdx(idx); setPageIdx(0); }}
                           className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
-                            active
-                              ? "border-[#F4C97A] bg-[#242942]"
-                              : "border-white/10 bg-[#1B1F31] hover:border-[#F4C97A]/40"
+                            active ? "border-[#F4C97A] bg-[#242942]" : "border-white/10 bg-[#1B1F31] hover:border-[#F4C97A]/40"
                           }`}
                         >
                           <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-bold text-[#F4C97A]">
-                              {item.series_badge_zh}
-                            </span>
-                            <p className="truncate text-sm font-extrabold text-[#F9EEDB]">
-                              《{item.book.title_zh}》
-                            </p>
+                            <span className="text-[10px] font-bold text-[#F4C97A]">{item.series_badge_zh}</span>
+                            <p className="truncate text-sm font-extrabold text-[#F9EEDB]">《{item.book.title_zh}》</p>
                             <p className="mt-0.5 text-[11px] font-medium text-[#9F9BB2]">
-                              {item.page_count} 页 · 约{" "}
-                              {Math.max(1, Math.round(item.estimated_seconds / 60))} 分钟
+                              {item.page_count} 页 · 约 {Math.max(1, Math.round(item.estimated_seconds / 60))} 分钟
                             </p>
                           </div>
-                          <Volume2
-                            className={`h-4 w-4 shrink-0 ${active ? "text-[#F4C97A]" : "text-[#7D7B91]"}`}
-                          />
+                          <Volume2 className={`h-4 w-4 shrink-0 ${active ? "text-[#F4C97A]" : "text-[#7D7B91]"}`} />
                         </button>
                       );
                     })}

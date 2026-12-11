@@ -177,10 +177,15 @@ function AppShell(): ReactElement {
             <ChildSubjectHub
               child={activeChild}
               reviewQueue={boot.review_queues?.[activeChild.id] ?? null}
+              starSummary={boot.star_summaries?.[activeChild.id] ?? null}
+              resumeState={boot.resume_states?.[activeChild.id] ?? null}
               switchingMode={switchingMode}
               errorMsg={errorMsg}
               onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
               onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
+              onResumeStudio={(studio, initialCursor) =>
+                navigateTo({ kind: "studio", child: activeChild, studio, initialCursor })
+              }
               onBackHome={() => {
                 void loadBootstrap();
                 navigateTo({ kind: "home" }, true);
@@ -213,6 +218,8 @@ function AppShell(): ReactElement {
             >
               {renderStudioView(studio, {
                 child,
+                initialCursor: route.initialCursor,
+                starSummary: boot.star_summaries?.[child.id] ?? null,
                 onBack: backToHub,
                 onSelectStudio: (nextStudio) =>
                   navigateTo({ kind: "studio", child, studio: nextStudio }),
@@ -265,6 +272,9 @@ function AppShell(): ReactElement {
         onRetry={() => void loadBootstrap()}
         onOpenParent={() => navigateTo({ kind: "parent" })}
         onSelectChild={(child) => navigateTo({ kind: "hub", child })}
+        onResumeChildStudio={(child, studio, initialCursor) =>
+          navigateTo({ kind: "studio", child, studio, initialCursor })
+        }
         user={user}
         logoutPending={logoutPending}
         onLogout={() => void logout()}

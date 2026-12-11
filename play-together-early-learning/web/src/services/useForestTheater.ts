@@ -5,6 +5,14 @@ import {
   readCompletedShows,
   writeCompletedShows,
 } from "./theaterStorage.ts";
+import {
+  buildTheaterReplayLines,
+  buildTheaterSpokenTurns,
+  extractResumedTheaterTarget,
+  persistTheaterProgress,
+  syncTheaterCompletedShows,
+} from "./theaterResumeSync.ts";
+import { useChildStars } from "./useChildStars";
 import { getCurrentUserId, subscribeCurrentUserId } from "./userScope.ts";
 import {
   recordAndTranscribe,
@@ -19,13 +27,17 @@ import {
   playSuccessChime,
   playTapPop,
 } from "../speech/soundEffects";
-import type { ChildProfile, RoleplayScenario } from "../types/api";
+import type { ChildProfile, ChildStarSummary, ResumeCursor, RoleplayScenario } from "../types/api";
 import type { TheaterReplayLine } from "../visualizers/theater/TheaterCurtainCall";
 import type { TheaterExchangeEntry } from "../visualizers/theater/TheaterReplyDock";
 
 export { clearForestTheaterCompleted };
 
-export function useForestTheater(child: ChildProfile) {
+export function useForestTheater(
+  child: ChildProfile,
+  initialCursor?: ResumeCursor,
+  starSummary?: ChildStarSummary | null,
+) {
   const [scenarios, setScenarios] = useState<RoleplayScenario[]>([]);
   const [phase, setPhase] = useState<"lobby" | "stage" | "finale">("lobby");
   const [activeScene, setActiveScene] = useState<RoleplayScenario | null>(null);
@@ -47,10 +59,10 @@ export function useForestTheater(child: ChildProfile) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [actionError, setActionError] = useState("");
   const [history, setHistory] = useState<TheaterExchangeEntry[]>([]);
-  const [stars, setStars] = useState(0);
-  const [burstKey, setBurstKey] = useState(0);
+  const starState = useChildStars(child.id, starSummary);
   const mountedRef = useRef(true);
   const sceneEpochRef = useRef(0);
+  const resumedOnceRef = useRef(false);
   const recordAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -68,7 +80,11 @@ export function useForestTheater(child: ChildProfile) {
   }, []);
 
   useEffect(() => {
-    setCompletedShowIds(readCompletedShows(userId, child.id));
+    const localShows = readCompletedShows(userId, child.id);
+    setCompletedShowIds(localShows);
+    syncTheaterCompletedShows(userId, child.id, localShows, (merged) => {
+      if (mountedRef.current) setCompletedShowIds(merged);
+    });
   }, [child.id, userId]);
 
   useEffect(() => {
@@ -81,7 +97,19 @@ export function useForestTheater(child: ChildProfile) {
     apiClient
       .listRoleplayScenarios()
       .then((res) => {
-        if (!cancelled) setScenarios(res.scenarios);
+        if (cancelled) return;
+        setScenarios(res.scenarios);
+        if (!resumedOnceRef.current && initialCursor) {
+          resumedOnceRef.current = true;
+          const target = extractResumedTheaterTarget(res.scenarios, initialCursor);
+          if (target) {
+            setActiveScene(target.scenario);
+            setActNumber(target.actNumber);
+            setCollectedProps(target.collectedProps);
+            setCurtainKey((k) => k + 1);
+            setPhase("stage");
+          }
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -111,6 +139,13 @@ export function useForestTheater(child: ChildProfile) {
     setShowParentHint(false);
     setCurtainKey((k) => k + 1);
     setPhase("stage");
+    persistTheaterProgress(child.id, {
+      scenario,
+      actNumber: 1,
+      phase: "stage",
+      collectedProps: [],
+      completedShowIds,
+    });
     const firstPrompt = scenario.acts[0]?.prompt_en || scenario.opening_line_en;
     void speakText(firstPrompt, "en-US", {
       voice: scenario.host_voice,
@@ -171,58 +206,48 @@ export function useForestTheater(child: ChildProfile) {
       if (!mountedRef.current || sceneEpochRef.current !== myEpoch) return;
       const reply = res.reply;
       const propIcon = reply.stage_prop_icon || pickedPropIcon || "";
-      if (propIcon) setCollectedProps((prev) => [...prev.slice(-5), propIcon]);
-      setStars((s) => s + 1);
-      setBurstKey((k) => k + 1);
+      const nextProps = propIcon ? [...collectedProps.slice(-5), propIcon] : collectedProps;
+      if (propIcon) setCollectedProps(nextProps);
+      starState.applyServerEarned(res.stars_earned ?? 0);
       setPromptOverride("");
       setHistory((prev) => [...prev, { actNumber: currentAct, childText: trimmed, aiReply: reply }]);
       setThinking(false);
 
-      const stageStyle = targetScene.tts_style || "theater_lively";
-      const spokenTurns: Array<{ text: string; lang: "en-US"; voice?: string; style?: string }> = [
-        { text: reply.reply_en, lang: "en-US", voice: targetScene.host_voice, style: stageStyle },
-      ];
-      if (reply.co_star_line_en) {
-        spokenTurns.push({
-          text: reply.co_star_line_en,
-          lang: "en-US",
-          voice: targetScene.co_star_voice || "marin",
-          style: stageStyle,
-        });
-      }
+      const isFinale = !encoreMode && Boolean(reply.show_completed);
+      const spokenTurns = buildTheaterSpokenTurns(targetScene, reply, isFinale);
 
-      if (!encoreMode && reply.show_completed) {
+      if (isFinale) {
         playApplauseChime();
-        setCompletedShowIds((prev) => {
-          const next = prev.includes(targetScene.id) ? prev : [...prev, targetScene.id];
-          writeCompletedShows(userId, child.id, next);
-          return next;
+        const nextCompleted = completedShowIds.includes(targetScene.id)
+          ? completedShowIds
+          : [...completedShowIds, targetScene.id];
+        setCompletedShowIds(nextCompleted);
+        writeCompletedShows(userId, child.id, nextCompleted);
+        persistTheaterProgress(child.id, {
+          scenario: targetScene,
+          actNumber: targetScene.acts.length,
+          phase: "finale",
+          collectedProps: nextProps,
+          completedShowIds: nextCompleted,
         });
         setPhase("finale");
-        if (targetScene.finale_line_en) {
-          spokenTurns.push({
-            text: targetScene.finale_line_en,
-            lang: "en-US",
-            voice: targetScene.host_voice,
-            style: stageStyle,
-          });
-        }
         void speakSequence(spokenTurns);
         return;
       }
 
       playSuccessChime();
-      if (!encoreMode && reply.next_act_number && reply.next_act_number <= targetScene.acts.length) {
-        setActNumber(reply.next_act_number);
-      }
-      if (reply.next_prompt_en) {
-        spokenTurns.push({
-          text: reply.next_prompt_en,
-          lang: "en-US",
-          voice: targetScene.host_voice,
-          style: stageStyle,
-        });
-      }
+      const nextAct =
+        !encoreMode && reply.next_act_number && reply.next_act_number <= targetScene.acts.length
+          ? reply.next_act_number
+          : actNumber;
+      if (nextAct !== actNumber) setActNumber(nextAct);
+      persistTheaterProgress(child.id, {
+        scenario: targetScene,
+        actNumber: nextAct,
+        phase: "stage",
+        collectedProps: nextProps,
+        completedShowIds,
+      });
       void speakSequence(spokenTurns);
     } catch (err: unknown) {
       if (!mountedRef.current || sceneEpochRef.current !== myEpoch) return;
@@ -256,41 +281,11 @@ export function useForestTheater(child: ChildProfile) {
     await sendUtterance(heard, targetScene);
   };
 
-  const replayLines: TheaterReplayLine[] = activeScene
-    ? [
-        {
-          speakerZh: activeScene.host_name_zh,
-          textEn: activeScene.acts[0]?.prompt_en || activeScene.opening_line_en,
-          voice: activeScene.host_voice,
-          style: activeScene.tts_style,
-        },
-        ...history.flatMap((h) => {
-          const items: TheaterReplayLine[] = [
-            {
-              speakerZh: child.display_name,
-              textEn: h.aiReply.recast_sentence_en,
-              voice: "coral",
-              style: "kid_cheerful",
-            },
-            {
-              speakerZh: activeScene.host_name_zh,
-              textEn: h.aiReply.reply_en,
-              voice: activeScene.host_voice,
-              style: activeScene.tts_style,
-            },
-          ];
-          if (h.aiReply.co_star_line_en && activeScene.co_star_name_zh) {
-            items.push({
-              speakerZh: activeScene.co_star_name_zh,
-              textEn: h.aiReply.co_star_line_en,
-              voice: activeScene.co_star_voice || "marin",
-              style: activeScene.tts_style,
-            });
-          }
-          return items;
-        }),
-      ]
-    : [];
+  const replayLines: TheaterReplayLine[] = buildTheaterReplayLines(
+    activeScene,
+    history,
+    child.display_name,
+  );
 
   const handleReplayWholePlay = async () => {
     if (replaying || replayLines.length === 0) return;
@@ -328,8 +323,9 @@ export function useForestTheater(child: ChildProfile) {
     isSpeaking,
     actionError,
     history,
-    stars,
-    burstKey,
+    stars: starState.sessionStars,
+    totalStars: starState.availableStars,
+    burstKey: starState.burstKey,
     replayLines,
     retryLoad: () => setReloadSeq((n) => n + 1),
     toggleParentHint: () => setShowParentHint((v) => !v),

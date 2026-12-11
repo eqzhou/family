@@ -3,15 +3,18 @@ import { type ReactElement, useState } from "react";
 import type {
   AgeInteractionMode,
   ChildProfile,
+  ChildStarSummary,
   EarnedSticker,
   EnglishStageCode,
   MasteryRecord,
   MathStageCode,
   ParentReport,
   ReviewQueueSummary,
+  StarWish,
   UpdateChildReq,
 } from "../types/api";
 import { ParentMasteryPanel } from "./ParentMasteryPanel";
+import { ParentStarsWishPanel } from "./ParentStarsWishPanel";
 import { TokenIllustration } from "./SvgIcons";
 import { ChildProfileEditor } from "./ChildProfileEditor";
 import { ChildGrowthTrendPanel } from "./ChildGrowthTrendPanel";
@@ -21,24 +24,30 @@ interface Props {
   child: ChildProfile;
   masteryList: MasteryRecord[];
   reviewQueue?: ReviewQueueSummary | null;
+  starSummary?: ChildStarSummary | null;
+  wishes?: StarWish[];
   report: ParentReport | null;
   stickers: EarnedSticker[];
   saving: boolean;
   onUpdateProfile: (patch: UpdateChildReq, fallbackError: string) => void;
   onDelete: () => void;
   onOpenPrintable: () => void;
+  onRefresh?: () => void;
 }
 
 export function ParentChildCard({
   child,
   masteryList,
   reviewQueue = null,
+  starSummary = null,
+  wishes = [],
   report,
   stickers,
   saving,
   onUpdateProfile,
   onDelete,
   onOpenPrintable,
+  onRefresh,
 }: Props): ReactElement {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newInterest, setNewInterest] = useState("");
@@ -249,6 +258,13 @@ export function ParentChildCard({
           今日尚未完成一整轮微任务，完成后将在此自动生成 30 秒学情战报与餐桌延伸话术。
         </p>
       )}
+
+      <ParentStarsWishPanel
+        child={child}
+        starSummary={starSummary}
+        wishes={wishes}
+        onRefresh={() => onRefresh?.()}
+      />
 
       {stickers.length > 0 && (
         <div>

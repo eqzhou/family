@@ -1,5 +1,10 @@
 import type { AgeInteractionMode, PublicUser, UserDailyQuota } from "./auth";
 import type {
+  ChildStarSummary,
+  ResumeState,
+  StarWish,
+} from "./progress";
+import type {
   EnglishStageCode,
   MasteryRecord,
   MathStageCode,
@@ -145,6 +150,8 @@ export interface BootstrapDTO {
   children: ChildProfile[];
   time_gates: Record<string, TimeGateState>;
   review_queues?: Record<string, ReviewQueueSummary>;
+  star_summaries?: Record<string, ChildStarSummary>;
+  resume_states?: Record<string, ResumeState | null>;
   budget: BudgetSummary;
   user: PublicUser;
   quota: UserDailyQuota;
@@ -155,6 +162,8 @@ export interface ParentDashboardDTO {
   time_gates: Record<string, TimeGateState>;
   mastery_by_child: Record<string, MasteryRecord[]>;
   review_queues?: Record<string, ReviewQueueSummary>;
+  star_summaries?: Record<string, ChildStarSummary>;
+  wishes_by_child?: Record<string, StarWish[]>;
   reports: Record<string, ParentReport | null>;
   stickers_by_child: Record<string, EarnedSticker[]>;
   budget: BudgetSummary;
@@ -170,6 +179,19 @@ export type {
   BedtimeSeries,
   CreateBedtimeTaleReq,
 } from "./bedtime";
+
+export type {
+  ChildResumeBundle,
+  ChildStarSummary,
+  ChildStarsResponse,
+  ClientAwardSource,
+  ResumeCursor,
+  ResumeState,
+  StarAwardResult,
+  StarEvent,
+  StarJarStage,
+  StarWish,
+} from "./progress";
 
 export type {
   HostEmotion,

@@ -1,10 +1,10 @@
 import type { StudioChoice } from "../data/studioCatalog";
-import type { ChildProfile } from "../types/api";
+import type { ChildProfile, ResumeCursor } from "../types/api";
 
 export type ActiveRoute =
   | { kind: "home" }
   | { kind: "hub"; child: ChildProfile }
-  | { kind: "studio"; child: ChildProfile; studio: StudioChoice }
+  | { kind: "studio"; child: ChildProfile; studio: StudioChoice; initialCursor?: ResumeCursor }
   | { kind: "parent" }
   | { kind: "printable"; childId: string };
 

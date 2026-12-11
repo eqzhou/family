@@ -90,7 +90,7 @@ def build_learning_router(
     def start_session(principal: PrincipalDep, req: StartSessionReq) -> MissionSession:
         try:
             return orchestrator.start_mission(
-                req.child_id, user_id=principal.user_id, track=req.track
+                req.child_id, user_id=principal.user_id, track=req.track, resume=req.resume
             )
         except TimeGateLockedError as exc:
             raise HTTPException(status_code=423, detail=exc.gate.model_dump()) from exc

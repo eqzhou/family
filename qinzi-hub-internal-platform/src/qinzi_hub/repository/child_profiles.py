@@ -10,7 +10,7 @@ from typing import Literal
 
 from qinzi_hub.domain.auth import generate_child_id
 from qinzi_hub.domain.models import AgeInteractionMode, ChildProfile, IllustratedStorybook
-from qinzi_hub.repository.schema import TENANT_TABLES
+from qinzi_hub.repository.schema import CHILD_OWNED_TABLES
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
 
@@ -168,7 +168,7 @@ class ChildProfiles:
             ):
                 book = IllustratedStorybook.model_validate_json(row[0])
                 urls.extend(page.image_url for page in book.pages if page.image_url)
-            for table in TENANT_TABLES:
+            for table in CHILD_OWNED_TABLES:
                 key = "id" if table == "children" else "child_id"
                 conn.execute(
                     f"DELETE FROM {table} WHERE user_id = ? AND {key} = ?", (user_id, child_id)

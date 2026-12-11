@@ -150,11 +150,81 @@ TENANT_TABLES = {
     "storybooks": "user_id, child_id, created_at DESC",
 }
 
+PROGRESS_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS star_events (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    delta INTEGER NOT NULL CHECK (delta != 0),
+    source TEXT NOT NULL,
+    source_key TEXT,
+    reason_zh TEXT NOT NULL,
+    event_date TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_star_events_idempotent
+    ON star_events(user_id, child_id, source_key)
+    WHERE source_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_star_events_child_date
+    ON star_events(user_id, child_id, event_date, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS star_wishes (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    title_zh TEXT NOT NULL,
+    icon_key TEXT NOT NULL DEFAULT 'star',
+    cost_stars INTEGER NOT NULL CHECK (cost_stars >= 1),
+    redeemed_count INTEGER NOT NULL DEFAULT 0 CHECK (redeemed_count >= 0),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_star_wishes_child
+    ON star_wishes(user_id, child_id, is_active, cost_stars);
+
+CREATE TABLE IF NOT EXISTS learning_resume_state (
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    studio TEXT NOT NULL,
+    title_zh TEXT NOT NULL,
+    subtitle_zh TEXT NOT NULL,
+    cursor_json TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, child_id, studio)
+);
+CREATE INDEX IF NOT EXISTS idx_resume_state_latest
+    ON learning_resume_state(user_id, child_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS active_missions (
+    session_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    track TEXT NOT NULL,
+    session_date TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    current_step_idx INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_active_missions_lookup
+    ON active_missions(user_id, child_id, track, completed, updated_at DESC);
+"""
+
+CHILD_OWNED_TABLES = (
+    *TENANT_TABLES,
+    "star_events",
+    "star_wishes",
+    "learning_resume_state",
+    "active_missions",
+)
+
 
 def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> None:
     """Create tables and preserve existing data under the legacy tenant."""
     conn.executescript(SCHEMA_SQL)
     conn.executescript(AUTH_SCHEMA_SQL)
+    conn.executescript(PROGRESS_SCHEMA_SQL)
     conn.execute("BEGIN IMMEDIATE")
     for table, index_columns in TENANT_TABLES.items():
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}

@@ -38,11 +38,16 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
 
   useEffect(() => {
     mountedRef.current = true;
+    apiClient.upsertChildResumeSafe(child.id, "drawing_book", {
+      titleZh: "神笔涂色板",
+      subtitleZh: studioMode === "sketch" ? "手指涂鸦变水彩画" : "英文词块魔法作画",
+      cursor: { tab: studioMode },
+    });
     return () => {
       mountedRef.current = false;
       recordAbortRef.current?.abort();
     };
-  }, []);
+  }, [child.id, studioMode]);
 
   useEffect(() => {
     let cancelled = false;

@@ -161,6 +161,8 @@ export interface MissionSession {
   english_stage: string;
   steps: MissionStep[];
   time_gate: TimeGateState;
+  current_step_idx?: number;
+  resumed?: boolean;
 }
 
 export interface MasteryRecord {
@@ -193,6 +195,7 @@ export interface StepSubmissionResult {
   spoken_english_replay: string;
   updated_mastery: MasteryRecord | null;
   parent_report: ParentReport | null;
+  stars_earned?: number;
 }
 
 export interface SessionStats {
