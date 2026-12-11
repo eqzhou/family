@@ -8,8 +8,9 @@ import {
   type RhythmChant,
 } from "../data/toddlerEnglishData";
 import { apiClient } from "../services/apiClient";
-import { readCursorString } from "../services/resumeUi";
+import { formatLocalDateKey } from "../services/resumeUi";
 import { useChildStars } from "../services/useChildStars";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../speech/soundEffects";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
@@ -29,9 +30,15 @@ export function ToddlerEnglishView({
   starSummary,
   onBack,
 }: Props): ReactElement {
-  const [tab, setTab] = useState<"listen" | "chants">(() =>
-    readCursorString(initialCursor, "tab") === "chants" ? "chants" : "listen",
-  );
+  const [tab, setTab] = useStudioResumeTab<"listen" | "chants">({
+    childId: child.id,
+    studio: "toddler_english",
+    titleZh: "宝宝磨耳朵",
+    validTabs: ["listen", "chants"] as const,
+    defaultTab: "listen",
+    initialCursor,
+    formatSubtitle: (next) => (next === "chants" ? "正在听：6 首拍手英语歌谣" : "正在玩：纯图听音寻宝"),
+  });
   const [round, setRound] = useState<ListenRound>(() => buildListenRound());
   const [solved, setSolved] = useState(false);
   const [attempts, setAttempts] = useState(0);
@@ -41,14 +48,6 @@ export function ToddlerEnglishView({
   const starState = useChildStars(child.id, starSummary);
   const mountedRef = useRef(true);
   const scoredChantsRef = useRef<Set<string>>(new Set());
-
-  useEffect(() => {
-    apiClient.upsertChildResumeSafe(child.id, "toddler_english", {
-      titleZh: "宝宝磨耳朵",
-      subtitleZh: tab === "chants" ? "正在听：6 首拍手英语歌谣" : "正在玩：纯图听音寻宝",
-      cursor: { tab },
-    });
-  }, [child.id, tab]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -108,7 +107,7 @@ export function ToddlerEnglishView({
     setActiveChantId(ch.id);
     if (!scoredChantsRef.current.has(ch.id)) {
       scoredChantsRef.current.add(ch.id);
-      const todayKey = new Date().toISOString().slice(0, 10);
+      const todayKey = formatLocalDateKey();
       starState.recordClientStar(
         "toddler_english",
         `宝宝磨耳朵·听歌谣 ${ch.titleZh}`,

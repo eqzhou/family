@@ -1,7 +1,8 @@
 import { ArrowLeft, BookOpen, PlusCircle } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
-import { readCursorNumber, readCursorString } from "../services/resumeUi";
+import { formatLocalDateKey, readCursorNumber, readCursorString } from "../services/resumeUi";
+import { playSuccessChime } from "../speech/soundEffects";
 import {
   clearSubmittedDraft,
   getStorybookDraft,
@@ -30,14 +31,23 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
   );
   const emptyShelf = !loading && !loadError && shelf.length === 0;
   const tab = chosenTab ?? (resumeDraft || emptyShelf ? "create" : "read");
-  const [cursor, setCursor] = useState<{ id: string; page: number } | null>(() => {
+  const hasInitialBook = Boolean(readCursorString(initialCursor, "book_id"));
+  const [cursor, setCursorState] = useState<{ id: string; page: number } | null>(() => {
     const bookId = readCursorString(initialCursor, "book_id");
     if (!bookId) return null;
     return { id: bookId, page: Math.max(0, readCursorNumber(initialCursor, "page_idx") ?? 0) };
   });
-  const resumeHydratedRef = useRef(Boolean(readCursorString(initialCursor, "book_id")));
+  const [resumeHydrated, setResumeHydrated] = useState<boolean>(hasInitialBook);
+  const [starToast, setStarToast] = useState("");
+  const userNavigatedRef = useRef<boolean>(hasInitialBook);
+  const hydrationStartedRef = useRef<boolean>(hasInitialBook);
   const activeBook = shelf.find((book) => book.id === cursor?.id) ?? shelf[0];
   const pageIdx = activeBook && cursor?.id === activeBook.id ? Math.min(cursor.page, activeBook.pages.length - 1) : 0;
+  const setCursor = (next: { id: string; page: number } | null) => {
+    userNavigatedRef.current = true;
+    setResumeHydrated(true);
+    setCursorState(next);
+  };
   const setPageIdx = (page: number) => {
     if (activeBook) setCursor({ id: activeBook.id, page });
   };
@@ -54,32 +64,39 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
   const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
-    if (resumeHydratedRef.current || shelf.length === 0) return;
-    resumeHydratedRef.current = true;
+    if (hydrationStartedRef.current || shelf.length === 0) return;
+    hydrationStartedRef.current = true;
+    let cancelled = false;
     void apiClient
       .getChildResume(child.id)
       .then((bundle) => {
-        if (!mountedRef.current) return;
+        if (cancelled || !mountedRef.current || userNavigatedRef.current) return;
         const saved = bundle.by_studio.storybook?.cursor;
         const savedBookId = readCursorString(saved, "book_id");
         if (savedBookId && shelf.some((b) => b.id === savedBookId)) {
-          setCursor({
+          setCursorState({
             id: savedBookId,
             page: Math.max(0, readCursorNumber(saved, "page_idx") ?? 0),
           });
         }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled && mountedRef.current) setResumeHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [child.id, shelf]);
 
   useEffect(() => {
-    if (activeBook && cursor?.id !== activeBook.id) {
-      setCursor({ id: activeBook.id, page: 0 });
+    if (resumeHydrated && activeBook && cursor?.id !== activeBook.id) {
+      setCursorState({ id: activeBook.id, page: 0 });
     }
-  }, [activeBook, cursor?.id]);
+  }, [resumeHydrated, activeBook, cursor?.id]);
 
   useEffect(() => {
-    if (tab !== "read" || !activeBook || activeBook.pages.length === 0) return;
+    if (!resumeHydrated || tab !== "read" || !activeBook || activeBook.pages.length === 0) return;
     const total = activeBook.pages.length;
     apiClient.upsertChildResumeSafe(child.id, "storybook", {
       titleZh: "短篇绘本屋",
@@ -92,15 +109,30 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
       },
     });
     if (total > 1 && pageIdx === total - 1) {
-      const todayKey = new Date().toISOString().slice(0, 10);
-      void apiClient.awardChildStarSafe(child.id, {
-        source: "storybook_read",
-        delta: 2,
-        reasonZh: `读完绘本《${activeBook.title_zh}》`,
-        sourceKey: `storybook:read:${activeBook.id}:${todayKey}`,
-      });
+      let cancelled = false;
+      let timerId: number | null = null;
+      const todayKey = formatLocalDateKey();
+      void apiClient
+        .awardChildStarSafe(child.id, {
+          source: "storybook_read",
+          delta: 2,
+          reasonZh: `读完绘本《${activeBook.title_zh}》`,
+          sourceKey: `storybook:read:${activeBook.id}:${todayKey}`,
+        })
+        .then((res) => {
+          if (cancelled || !mountedRef.current || !res?.awarded) return;
+          playSuccessChime();
+          setStarToast(`读完《${activeBook.title_zh}》啦！星星罐 +${res.delta_applied} ⭐`);
+          timerId = window.setTimeout(() => {
+            if (mountedRef.current) setStarToast("");
+          }, 4200);
+        });
+      return () => {
+        cancelled = true;
+        if (timerId !== null) window.clearTimeout(timerId);
+      };
     }
-  }, [child.id, tab, activeBook, pageIdx]);
+  }, [resumeHydrated, child.id, tab, activeBook, pageIdx]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -223,6 +255,12 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
           </button>
         </div>
       </header>
+
+      {starToast && (
+        <div className="animate-pop rounded-2xl border-2 border-[#D89216]/50 bg-[#FEF6E0] px-4 py-2.5 text-center text-sm font-extrabold text-[#7D520A]">
+          ✨ {starToast}
+        </div>
+      )}
 
       {syncDelayed && <p role="status" className="text-sm font-bold text-[#68594B]">暂时连不上书架，正在重试更新插画进度。</p>}
       {tab === "create" ? (

@@ -52,6 +52,10 @@ export function useChildStars(childId: string, initialSummary?: ChildStarSummary
         .awardChildStarSafe(childId, { source, delta, reasonZh, sourceKey })
         .then((res) => {
           if (!res || !mountedRef.current) return;
+          const shortfall = delta - res.delta_applied;
+          if (shortfall > 0) {
+            setSessionStars((s) => Math.max(0, s - shortfall));
+          }
           setAvailableStars(res.summary.available_stars);
           setTotalEarned(res.summary.total_earned);
           setTodayEarned(res.summary.today_earned);

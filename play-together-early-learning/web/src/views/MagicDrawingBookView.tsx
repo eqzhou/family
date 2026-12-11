@@ -1,14 +1,16 @@
 import { ArrowLeft, Brush, Mic, Sparkles, Volume2, Wand2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import { canUseMicrophone, recordAndTranscribe, speakText } from "../speech/speechBridge";
-import type { ChildProfile, EarnedSticker } from "../types/api";
+import type { ChildProfile, EarnedSticker, ResumeCursor } from "../types/api";
 import { DrawingCanvas, type DrawingCanvasHandle } from "../visualizers/DrawingCanvas";
 import { DrawingGalleryGrid } from "../visualizers/DrawingGalleryGrid";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 
 interface Props {
   child: ChildProfile;
+  initialCursor?: ResumeCursor;
   onBack: () => void;
 }
 
@@ -17,9 +19,17 @@ const COLORS = ["yellow", "red", "blue", "green", "pink", "purple"] as const;
 const NOUNS = ["duck", "rabbit", "cat", "bear", "dog", "frog", "star"] as const;
 const SCENES = ["by a sunny pond", "in a flower garden", "under a rainbow", "on a soft cloud"] as const;
 
-export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
+export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): ReactElement {
   const canvasRef = useRef<DrawingCanvasHandle | null>(null);
-  const [studioMode, setStudioMode] = useState<"sketch" | "prompt">("sketch");
+  const [studioMode, setStudioMode] = useStudioResumeTab<"sketch" | "prompt">({
+    childId: child.id,
+    studio: "drawing_book",
+    titleZh: "神笔涂色板",
+    validTabs: ["sketch", "prompt"] as const,
+    defaultTab: "sketch",
+    initialCursor,
+    formatSubtitle: (mode) => (mode === "sketch" ? "手指涂鸦变水彩画" : "英文词块魔法作画"),
+  });
   const [numWord, setNumWord] = useState<string>("two");
   const [colorWord, setColorWord] = useState<string>("yellow");
   const [nounWord, setNounWord] = useState<string>("duck");
@@ -38,16 +48,11 @@ export function MagicDrawingBookView({ child, onBack }: Props): ReactElement {
 
   useEffect(() => {
     mountedRef.current = true;
-    apiClient.upsertChildResumeSafe(child.id, "drawing_book", {
-      titleZh: "神笔涂色板",
-      subtitleZh: studioMode === "sketch" ? "手指涂鸦变水彩画" : "英文词块魔法作画",
-      cursor: { tab: studioMode },
-    });
     return () => {
       mountedRef.current = false;
       recordAbortRef.current?.abort();
     };
-  }, [child.id, studioMode]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

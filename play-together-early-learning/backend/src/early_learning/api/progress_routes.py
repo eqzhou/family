@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from early_learning.api.auth_deps import require_principal, verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from qinzi_hub.domain.progress import ALLOWED_STUDIO_IDS, ChildResumeBundle, ResumeState
 from qinzi_hub.domain.stars import (
     CLIENT_AWARD_SOURCES,
@@ -15,6 +17,9 @@ from qinzi_hub.domain.stars import (
 )
 from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.stars_store import InsufficientStarsError, StarsRepository
+
+NonEmptyReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+NonEmptyWishTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
 class ClientAwardStarReq(BaseModel):
@@ -26,17 +31,17 @@ class ClientAwardStarReq(BaseModel):
 
 class ParentBonusStarReq(BaseModel):
     delta: int = Field(default=1, ge=1, le=20)
-    reason_zh: str = Field(min_length=1, max_length=100)
+    reason_zh: NonEmptyReason
 
 
 class CreateWishReq(BaseModel):
-    title_zh: str = Field(min_length=1, max_length=60)
+    title_zh: NonEmptyWishTitle
     cost_stars: int = Field(ge=1, le=500)
     icon_key: str = Field(default="star", max_length=32)
 
 
 class UpdateWishReq(BaseModel):
-    title_zh: str | None = Field(default=None, min_length=1, max_length=60)
+    title_zh: NonEmptyWishTitle | None = None
     cost_stars: int | None = Field(default=None, ge=1, le=500)
     icon_key: str | None = Field(default=None, max_length=32)
 

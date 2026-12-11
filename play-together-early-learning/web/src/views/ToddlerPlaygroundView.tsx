@@ -1,7 +1,6 @@
-import { type ReactElement, useEffect, useState } from "react";
-import { apiClient } from "../services/apiClient";
-import { readCursorString } from "../services/resumeUi";
+import type { ReactElement } from "react";
 import { useChildStars } from "../services/useChildStars";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { ToddlerFeedDinoLab } from "../visualizers/toddler/ToddlerFeedDinoLab";
@@ -10,6 +9,7 @@ import { ToddlerSizeOrderLab } from "../visualizers/toddler/ToddlerSizeOrderLab"
 import { ToddlerSortLab } from "../visualizers/toddler/ToddlerSortLab";
 
 type ToddlerTab = "feed" | "sort" | "size" | "shape";
+const VALID_TABS: readonly ToddlerTab[] = ["feed", "sort", "size", "shape"];
 
 interface Props {
   child: ChildProfile;
@@ -25,28 +25,25 @@ const TABS: Array<WorkshopTabDef<ToddlerTab>> = [
   { id: "shape", title: "找图形", desc: "圆方三角与方位", artIcon: "star" },
 ];
 
-function resolveInitialTab(cursor?: ResumeCursor): ToddlerTab {
-  const raw = readCursorString(cursor, "tab");
-  return TABS.some((t) => t.id === raw) ? (raw as ToddlerTab) : "feed";
-}
-
 export function ToddlerPlaygroundView({
   child,
   initialCursor,
   starSummary,
   onBack,
 }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<ToddlerTab>(() => resolveInitialTab(initialCursor));
+  const [activeTab, setActiveTab] = useStudioResumeTab<ToddlerTab>({
+    childId: child.id,
+    studio: "toddler_play",
+    titleZh: "宝宝数学角",
+    validTabs: VALID_TABS,
+    defaultTab: "feed",
+    initialCursor,
+    formatSubtitle: (tab) => {
+      const meta = TABS.find((t) => t.id === tab);
+      return meta ? `正在玩：${meta.title}` : "";
+    },
+  });
   const starState = useChildStars(child.id, starSummary);
-
-  useEffect(() => {
-    const tabMeta = TABS.find((t) => t.id === activeTab);
-    apiClient.upsertChildResumeSafe(child.id, "toddler_play", {
-      titleZh: "宝宝数学角",
-      subtitleZh: tabMeta ? `正在玩：${tabMeta.title}` : "",
-      cursor: { tab: activeTab },
-    });
-  }, [child.id, activeTab]);
 
   const earnStar = () => {
     const tabMeta = TABS.find((t) => t.id === activeTab);

@@ -124,7 +124,21 @@ def test_stars_wishes_resume_api_and_tenant_isolation(tmp_path: Path) -> None:
     )
     assert bad.status_code == 422
 
-    # Parent manual bonus & wish CRUD + redemption
+    # Parent manual bonus & whitespace rejection
+    assert (
+        alice.post(
+            "/api/parent/children/sister/stars/bonus",
+            json={"delta": 2, "reason_zh": "   "},
+        ).status_code
+        == 422
+    )
+    assert (
+        alice.post(
+            "/api/parent/children/sister/wishes",
+            json={"title_zh": "   ", "cost_stars": 5},
+        ).status_code
+        == 422
+    )
     bonus = alice.post(
         "/api/parent/children/sister/stars/bonus",
         json={"delta": 10, "reason_zh": "主动收拾积木"},
@@ -142,6 +156,16 @@ def test_stars_wishes_resume_api_and_tenant_isolation(tmp_path: Path) -> None:
     assert redeem.status_code == 200
     assert redeem.json()["summary"]["available_stars"] == 2
     assert redeem.json()["wish"]["redeemed_count"] == 1
+
+    # Inline edit preserves redeemed_count
+    edited = alice.patch(
+        f"/api/parent/children/sister/wishes/{wish_id}",
+        json={"title_zh": "周末去海洋馆看企鹅", "cost_stars": 12},
+    )
+    assert edited.status_code == 200
+    assert edited.json()["title_zh"] == "周末去海洋馆看企鹅"
+    assert edited.json()["cost_stars"] == 12
+    assert edited.json()["redeemed_count"] == 1
 
     # Second redeem fails with 409 Insufficient Stars
     redeem_again = alice.post(f"/api/parent/children/sister/wishes/{wish_id}/redeem")

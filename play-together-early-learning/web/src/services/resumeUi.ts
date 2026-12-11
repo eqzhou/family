@@ -1,5 +1,12 @@
 import type { ResumeCursor } from "../types/api";
 
+export function formatLocalDateKey(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function formatRelativeResumeTime(updatedAtIso: string, now: Date = new Date()): string {
   const parsed = new Date(updatedAtIso);
   if (Number.isNaN(parsed.getTime())) return "刚刚";

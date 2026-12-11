@@ -48,14 +48,8 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
   const latestRef = useRef({ playlist, languageMode, itemIdx, pageIdx });
   latestRef.current = { playlist, languageMode, itemIdx, pageIdx };
 
-  useBedtimeResume({
-    childId: child.id,
-    initialCursor,
-    playlist,
-    itemIdx,
-    pageIdx,
-    languageMode,
-    sleepMinutes,
+  const starToast = useBedtimeResume({
+    childId: child.id, initialCursor, playlist, itemIdx, pageIdx, languageMode, sleepMinutes,
     onRestore: (patch) => {
       setItemIdx(patch.itemIdx);
       setPageIdx(patch.pageIdx);
@@ -233,6 +227,11 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
             </button>
           </div>
         </header>
+        {starToast && (
+          <div className="rounded-2xl border border-[#F4C97A]/40 bg-[#242942] px-4 py-2 text-center text-xs font-extrabold text-[#F4C97A]">
+            ✨ {starToast}
+          </div>
+        )}
 
         <section className="rounded-3xl border border-[#F4C97A]/20 bg-gradient-to-br from-[#1E2238] via-[#191C2E] to-[#141724] p-5">
           <div className="flex items-center gap-3">

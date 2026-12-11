@@ -78,7 +78,8 @@ class StarsRepository:
             """SELECT
                    COALESCE(SUM(CASE WHEN delta > 0 THEN delta ELSE 0 END), 0) AS total_earned,
                    COALESCE(SUM(CASE WHEN delta < 0 THEN -delta ELSE 0 END), 0) AS total_spent,
-                   COALESCE(SUM(CASE WHEN delta > 0 AND event_date = ? THEN delta ELSE 0 END), 0)
+                   COALESCE(SUM(CASE WHEN delta > 0 AND source != 'starter_backfill'
+                                          AND event_date = ? THEN delta ELSE 0 END), 0)
                        AS today_earned
                FROM star_events
                WHERE user_id = ? AND child_id = ?""",

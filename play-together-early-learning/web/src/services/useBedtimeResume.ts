@@ -1,11 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   BedtimeLanguageMode,
   BedtimePlaylistResponse,
   ResumeCursor,
 } from "../types/api";
 import { apiClient } from "./apiClient";
-import { readCursorNumber, readCursorString } from "./resumeUi";
+import { formatLocalDateKey, readCursorNumber, readCursorString } from "./resumeUi";
 
 interface UseBedtimeResumeArgs {
   childId: string;
@@ -32,20 +32,25 @@ export function useBedtimeResume({
   languageMode,
   sleepMinutes,
   onRestore,
-}: UseBedtimeResumeArgs): void {
-  const restoredRef = useRef(false);
+}: UseBedtimeResumeArgs): string {
+  const [hydrated, setHydrated] = useState(false);
+  const [starToast, setStarToast] = useState("");
+  const startedHydrationRef = useRef(false);
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
 
   useEffect(() => {
-    restoredRef.current = false;
+    startedHydrationRef.current = false;
+    setHydrated(false);
+    setStarToast("");
   }, [childId]);
 
   useEffect(() => {
-    if (!playlist || playlist.items.length === 0 || restoredRef.current) return;
-    restoredRef.current = true;
+    if (!playlist || playlist.items.length === 0 || startedHydrationRef.current) return;
+    startedHydrationRef.current = true;
+    let cancelled = false;
     const applyCursor = (cursor: ResumeCursor | undefined) => {
-      if (!cursor) return;
+      if (!cursor || cancelled) return;
       const bookId = readCursorString(cursor, "book_id");
       const foundIdx = bookId ? playlist.items.findIndex((it) => it.book.id === bookId) : -1;
       const rawPage = readCursorNumber(cursor, "page_idx") ?? 0;
@@ -64,15 +69,23 @@ export function useBedtimeResume({
 
     if (initialCursor && Object.keys(initialCursor).length > 0) {
       applyCursor(initialCursor);
+      setHydrated(true);
       return;
     }
     void apiClient
       .getChildResume(childId)
       .then((bundle) => applyCursor(bundle.by_studio.bedtime_nest?.cursor))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [childId, playlist, initialCursor]);
 
   useEffect(() => {
+    if (!hydrated) return;
     const activeItem = playlist?.items[itemIdx];
     if (!activeItem) return;
     const total = Math.max(1, activeItem.book.pages.length);
@@ -90,13 +103,27 @@ export function useBedtimeResume({
       },
     });
     if (total > 1 && safePage === total - 1) {
-      const todayKey = new Date().toISOString().slice(0, 10);
-      void apiClient.awardChildStarSafe(childId, {
-        source: "bedtime_read",
-        delta: 2,
-        reasonZh: `听完晚安故事《${activeItem.book.title_zh}》`,
-        sourceKey: `bedtime:read:${activeItem.book.id}:${todayKey}`,
-      });
+      let timerId: number | null = null;
+      let cancelled = false;
+      const todayKey = formatLocalDateKey();
+      void apiClient
+        .awardChildStarSafe(childId, {
+          source: "bedtime_read",
+          delta: 2,
+          reasonZh: `听完晚安故事《${activeItem.book.title_zh}》`,
+          sourceKey: `bedtime:read:${activeItem.book.id}:${todayKey}`,
+        })
+        .then((res) => {
+          if (cancelled || !res?.awarded) return;
+          setStarToast(`晚安故事听完啦！星星罐 +${res.delta_applied} ⭐`);
+          timerId = window.setTimeout(() => setStarToast(""), 4500);
+        });
+      return () => {
+        cancelled = true;
+        if (timerId !== null) window.clearTimeout(timerId);
+      };
     }
-  }, [childId, playlist, itemIdx, pageIdx, languageMode, sleepMinutes]);
+  }, [hydrated, childId, playlist, itemIdx, pageIdx, languageMode, sleepMinutes]);
+
+  return starToast;
 }

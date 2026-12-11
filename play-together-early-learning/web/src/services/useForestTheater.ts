@@ -50,6 +50,11 @@ export function useForestTheater(
   const [completedShowIds, setCompletedShowIds] = useState<string[]>(() =>
     readCompletedShows(userId, child.id),
   );
+  const [savedStageCursor, setSavedStageCursor] = useState<ResumeCursor | undefined>(undefined);
+  const completedRef = useRef<string[]>(completedShowIds);
+  completedRef.current = completedShowIds;
+  const propsRef = useRef<string[]>(collectedProps);
+  propsRef.current = collectedProps;
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
   const [showParentHint, setShowParentHint] = useState(false);
@@ -82,8 +87,10 @@ export function useForestTheater(
   useEffect(() => {
     const localShows = readCompletedShows(userId, child.id);
     setCompletedShowIds(localShows);
-    syncTheaterCompletedShows(userId, child.id, localShows, (merged) => {
-      if (mountedRef.current) setCompletedShowIds(merged);
+    syncTheaterCompletedShows(userId, child.id, localShows, (merged, savedCursor) => {
+      if (!mountedRef.current) return;
+      setCompletedShowIds(merged);
+      setSavedStageCursor(savedCursor);
     });
   }, [child.id, userId]);
 
@@ -121,16 +128,21 @@ export function useForestTheater(
     };
   }, [reloadSeq]);
 
-  const openShow = (scenario: RoleplayScenario) => {
+  const enterStage = (
+    scenario: RoleplayScenario,
+    startAct: number,
+    initialProps: string[],
+    persistFresh: boolean,
+  ) => {
     sceneEpochRef.current += 1;
     recordAbortRef.current?.abort();
     stopSpeaking();
     playCurtainOpen();
     setActiveScene(scenario);
-    setActNumber(1);
+    setActNumber(startAct);
     setEncoreMode(false);
     setPromptOverride("");
-    setCollectedProps([]);
+    setCollectedProps(initialProps);
     setHistory([]);
     setActionError("");
     setRecording(false);
@@ -139,18 +151,24 @@ export function useForestTheater(
     setShowParentHint(false);
     setCurtainKey((k) => k + 1);
     setPhase("stage");
-    persistTheaterProgress(child.id, {
-      scenario,
-      actNumber: 1,
-      phase: "stage",
-      collectedProps: [],
-      completedShowIds,
-    });
-    const firstPrompt = scenario.acts[0]?.prompt_en || scenario.opening_line_en;
-    void speakText(firstPrompt, "en-US", {
-      voice: scenario.host_voice,
-      style: scenario.tts_style,
-    });
+    if (persistFresh) {
+      persistTheaterProgress(child.id, {
+        scenario,
+        actNumber: startAct,
+        phase: "stage",
+        collectedProps: initialProps,
+        completedShowIds: completedRef.current,
+      });
+    }
+    const prompt = scenario.acts[startAct - 1]?.prompt_en || scenario.opening_line_en;
+    void speakText(prompt, "en-US", { voice: scenario.host_voice, style: scenario.tts_style });
+  };
+
+  const openShow = (scenario: RoleplayScenario) => enterStage(scenario, 1, [], true);
+
+  const resumeSavedShow = () => {
+    const target = extractResumedTheaterTarget(scenarios, savedStageCursor);
+    if (target) enterStage(target.scenario, target.actNumber, target.collectedProps, false);
   };
 
   const backToLobby = () => {
@@ -206,7 +224,7 @@ export function useForestTheater(
       if (!mountedRef.current || sceneEpochRef.current !== myEpoch) return;
       const reply = res.reply;
       const propIcon = reply.stage_prop_icon || pickedPropIcon || "";
-      const nextProps = propIcon ? [...collectedProps.slice(-5), propIcon] : collectedProps;
+      const nextProps = propIcon ? [...propsRef.current.slice(-5), propIcon] : propsRef.current;
       if (propIcon) setCollectedProps(nextProps);
       starState.applyServerEarned(res.stars_earned ?? 0);
       setPromptOverride("");
@@ -218,11 +236,13 @@ export function useForestTheater(
 
       if (isFinale) {
         playApplauseChime();
-        const nextCompleted = completedShowIds.includes(targetScene.id)
-          ? completedShowIds
-          : [...completedShowIds, targetScene.id];
+        const prevDone = completedRef.current;
+        const nextCompleted = prevDone.includes(targetScene.id)
+          ? prevDone
+          : [...prevDone, targetScene.id];
         setCompletedShowIds(nextCompleted);
         writeCompletedShows(userId, child.id, nextCompleted);
+        setSavedStageCursor(undefined);
         persistTheaterProgress(child.id, {
           scenario: targetScene,
           actNumber: targetScene.acts.length,
@@ -246,7 +266,7 @@ export function useForestTheater(
         actNumber: nextAct,
         phase: "stage",
         collectedProps: nextProps,
-        completedShowIds,
+        completedShowIds: completedRef.current,
       });
       void speakSequence(spokenTurns);
     } catch (err: unknown) {
@@ -306,34 +326,16 @@ export function useForestTheater(
   };
 
   return {
-    scenarios,
-    phase,
-    activeScene,
-    actNumber,
-    encoreMode,
-    promptOverride,
-    curtainKey,
-    collectedProps,
-    completedShowIds,
-    loadError,
-    showParentHint,
-    recording,
-    thinking,
-    replaying,
-    isSpeaking,
-    actionError,
-    history,
+    scenarios, phase, activeScene, actNumber, encoreMode, promptOverride, curtainKey,
+    collectedProps, completedShowIds, loadError, showParentHint, recording, thinking,
+    replaying, isSpeaking, actionError, history, replayLines,
     stars: starState.sessionStars,
     totalStars: starState.availableStars,
     burstKey: starState.burstKey,
-    replayLines,
+    resumableShow: extractResumedTheaterTarget(scenarios, savedStageCursor),
+    resumeSavedShow,
     retryLoad: () => setReloadSeq((n) => n + 1),
     toggleParentHint: () => setShowParentHint((v) => !v),
-    openShow,
-    backToLobby,
-    startEncore,
-    sendUtterance,
-    handleVoiceSpeak,
-    handleReplayWholePlay,
+    openShow, backToLobby, startEncore, sendUtterance, handleVoiceSpeak, handleReplayWholePlay,
   };
 }

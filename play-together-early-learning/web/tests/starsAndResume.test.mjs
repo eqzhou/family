@@ -4,6 +4,7 @@ import test from "node:test";
 import { progressApi } from "../src/services/progressApi.ts";
 import {
   computeWishProgress,
+  formatLocalDateKey,
   formatRelativeResumeTime,
   mergeUniqueShowIds,
   readCursorNumber,
@@ -11,7 +12,9 @@ import {
   readCursorStringArray,
 } from "../src/services/resumeUi.ts";
 
-test("resumeUi formats relative timestamps, reads typed cursors, merges shows, and computes wish progress", () => {
+test("resumeUi formats local date keys, relative timestamps, typed cursors, merges shows, and computes wish progress", () => {
+  const earlyMorningLocal = new Date(2026, 11, 11, 0, 30, 0);
+  assert.equal(formatLocalDateKey(earlyMorningLocal), "2026-12-11");
   const now = new Date("2026-12-11T17:00:00+08:00");
   assert.equal(formatRelativeResumeTime("2026-12-11T16:59:30+08:00", now), "刚刚");
   assert.equal(formatRelativeResumeTime("2026-12-11T16:45:00+08:00", now), "15 分钟前");

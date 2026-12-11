@@ -131,7 +131,9 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   drawing_book: {
     heartbeatSource: "canvas",
-    render: ({ child, onBack }) => <MagicDrawingBookView child={child} onBack={onBack} />,
+    render: ({ child, initialCursor, onBack }) => (
+      <MagicDrawingBookView child={child} initialCursor={initialCursor} onBack={onBack} />
+    ),
   },
   math: {
     heartbeatSource: "general",

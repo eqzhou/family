@@ -1,7 +1,6 @@
-import { type ReactElement, useEffect, useState } from "react";
-import { apiClient } from "../services/apiClient";
-import { readCursorString } from "../services/resumeUi";
+import type { ReactElement } from "react";
 import { useChildStars } from "../services/useChildStars";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { LetterSoundsLab } from "../visualizers/english/LetterSoundsLab";
@@ -10,6 +9,7 @@ import { SightWordsBuilderLab } from "../visualizers/english/SightWordsBuilderLa
 import { WordFamilyLab } from "../visualizers/english/WordFamilyLab";
 
 type PhonicsTab = "ear" | "letters" | "family" | "sight";
+const VALID_TABS: readonly PhonicsTab[] = ["ear", "letters", "family", "sight"];
 
 interface Props {
   child: ChildProfile;
@@ -25,28 +25,25 @@ const TABS: Array<WorkshopTabDef<PhonicsTab>> = [
   { id: "sight", title: "高频词造句", desc: "24 词自主拼句", artIcon: "duck" },
 ];
 
-function resolveInitialTab(cursor?: ResumeCursor): PhonicsTab {
-  const raw = readCursorString(cursor, "tab");
-  return TABS.some((t) => t.id === raw) ? (raw as PhonicsTab) : "ear";
-}
-
 export function PhonicsLabView({
   child,
   initialCursor,
   starSummary,
   onBack,
 }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<PhonicsTab>(() => resolveInitialTab(initialCursor));
+  const [activeTab, setActiveTab] = useStudioResumeTab<PhonicsTab>({
+    childId: child.id,
+    studio: "phonics_lab",
+    titleZh: "自然拼读屋",
+    validTabs: VALID_TABS,
+    defaultTab: "ear",
+    initialCursor,
+    formatSubtitle: (tab) => {
+      const meta = TABS.find((t) => t.id === tab);
+      return meta ? `正在练：${meta.title}` : "";
+    },
+  });
   const starState = useChildStars(child.id, starSummary);
-
-  useEffect(() => {
-    const tabMeta = TABS.find((t) => t.id === activeTab);
-    apiClient.upsertChildResumeSafe(child.id, "phonics_lab", {
-      titleZh: "自然拼读屋",
-      subtitleZh: tabMeta ? `正在练：${tabMeta.title}` : "",
-      cursor: { tab: activeTab },
-    });
-  }, [child.id, activeTab]);
 
   const handleStarEarned = () => {
     const tabMeta = TABS.find((t) => t.id === activeTab);

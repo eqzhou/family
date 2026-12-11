@@ -37,16 +37,16 @@ export function syncTheaterCompletedShows(
   userId: string,
   childId: string,
   localCompleted: string[],
-  onMerged: (merged: string[]) => void,
+  onMerged: (merged: string[], savedCursor?: ResumeCursor) => void,
 ): void {
   void apiClient
     .getChildResume(childId)
     .then((bundle) => {
       const merged = mergeUniqueShowIds(localCompleted, bundle.theater_completed_shows);
       writeCompletedShows(userId, childId, merged);
-      onMerged(merged);
+      const existing = bundle.by_studio.forest_theater;
+      onMerged(merged, existing?.cursor);
       if (merged.length > bundle.theater_completed_shows.length) {
-        const existing = bundle.by_studio.forest_theater;
         apiClient.upsertChildResumeSafe(childId, "forest_theater", {
           titleZh: existing?.title_zh || "森林小剧场",
           subtitleZh: existing?.subtitle_zh || `已谢幕 ${merged.length} 部舞台剧`,

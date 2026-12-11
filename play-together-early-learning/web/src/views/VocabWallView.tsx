@@ -35,25 +35,64 @@ export function VocabWallView({
   onBack,
   onStartEnglishQuiz,
 }: Props): ReactElement {
+  const hasInitialFilter = Boolean(
+    readCursorString(initialCursor, "category") || readCursorString(initialCursor, "sub_mode"),
+  );
   const [words, setWords] = useState<VocabWallItem[]>([]);
-  const [activeCat, setActiveCat] = useState<string>(() => {
+  const [activeCat, setActiveCatState] = useState<string>(() => {
     const raw = readCursorString(initialCursor, "category");
     return CATEGORIES.some((c) => c.id === raw) ? raw : "all";
   });
-  const [activeStage, setActiveStage] = useState<StageFilter>(() => {
+  const [activeStage, setActiveStageState] = useState<StageFilter>(() => {
     const raw = readCursorString(initialCursor, "sub_mode");
     return STAGES.includes(raw as StageFilter) ? (raw as StageFilter) : "ALL";
   });
+  const [resumeHydrated, setResumeHydrated] = useState(hasInitialFilter);
+  const userFilteredRef = useRef(hasInitialFilter);
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
 
+  const setActiveCat = (cat: string) => {
+    userFilteredRef.current = true;
+    setResumeHydrated(true);
+    setActiveCatState(cat);
+  };
+  const setActiveStage = (stage: StageFilter) => {
+    userFilteredRef.current = true;
+    setResumeHydrated(true);
+    setActiveStageState(stage);
+  };
+
   useEffect(() => {
+    if (hasInitialFilter) return;
+    let cancelled = false;
+    void apiClient
+      .getChildResume(child.id)
+      .then((bundle) => {
+        if (cancelled || userFilteredRef.current) return;
+        const saved = bundle.by_studio.vocab_wall?.cursor;
+        const cat = readCursorString(saved, "category");
+        const stage = readCursorString(saved, "sub_mode");
+        if (CATEGORIES.some((c) => c.id === cat)) setActiveCatState(cat);
+        if (STAGES.includes(stage as StageFilter)) setActiveStageState(stage as StageFilter);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setResumeHydrated(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [child.id, hasInitialFilter]);
+
+  useEffect(() => {
+    if (!resumeHydrated) return;
     const catLabel = CATEGORIES.find((c) => c.id === activeCat)?.label ?? "全部";
     apiClient.upsertChildResumeSafe(child.id, "vocab_wall", {
       titleZh: "有声单词墙",
       subtitleZh: `分类：${catLabel}${activeStage !== "ALL" ? ` · ${activeStage}` : ""}`,
       cursor: { category: activeCat, sub_mode: activeStage },
     });
-  }, [child.id, activeCat, activeStage]);
+  }, [child.id, activeCat, activeStage, resumeHydrated]);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);

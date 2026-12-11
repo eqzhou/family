@@ -108,6 +108,9 @@ def test_stars_repo_idempotency_caps_wishes_backfill_isolation_and_cascade(tmp_p
     # 1 mastered skill (+2) + 1 book (+3) + 1 sticker (+3) = 8 starter stars
     assert stars.backfill_child_starter_stars("alice", alice_child.id) == 8
     assert stars.backfill_child_starter_stars("alice", alice_child.id) == 0  # idempotent
+    # Historical backfill must NOT inflate today_earned
+    after_backfill = stars.get_summary("alice", alice_child.id)
+    assert after_backfill.total_earned == 8 and after_backfill.today_earned == 0
 
     # Idempotent live award
     r1 = stars.award_stars(
@@ -120,6 +123,7 @@ def test_stars_repo_idempotency_caps_wishes_backfill_isolation_and_cascade(tmp_p
         apply_daily_cap=True,
     )
     assert r1.awarded and r1.delta_applied == 2 and r1.summary.available_stars == 10
+    assert r1.summary.today_earned == 2
     r2 = stars.award_stars(
         "alice",
         alice_child.id,
@@ -182,12 +186,23 @@ def test_stars_repo_idempotency_caps_wishes_backfill_isolation_and_cascade(tmp_p
     progress.save_active_mission(
         "alice",
         alice_child.id,
+        session_id="sess-ancient",
+        track="math",
+        session_date="2020-01-01",
+        payload_json='{"old":true}',
+        current_step_idx=0,
+    )
+    progress.save_active_mission(
+        "alice",
+        alice_child.id,
         session_id="sess-test1",
         track="math",
         session_date="2026-12-11",
         payload_json='{"ok":true}',
         current_step_idx=2,
     )
+    assert progress.load_mission_by_id("alice", "sess-ancient") is None
+    assert progress.load_mission_by_id("alice", "sess-test1") is not None
     with pytest.raises(KeyError):
         progress.get_child_resume_bundle("bob", alice_child.id)
 

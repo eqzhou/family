@@ -1,7 +1,6 @@
-import { type ReactElement, useEffect, useState } from "react";
-import { apiClient } from "../services/apiClient";
-import { readCursorString } from "../services/resumeUi";
+import type { ReactElement } from "react";
 import { useChildStars } from "../services/useChildStars";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { CompareAndShopLab } from "../visualizers/labs/CompareAndShopLab";
@@ -10,6 +9,7 @@ import { NumberLineLab } from "../visualizers/labs/NumberLineLab";
 import { PlateSplitLab } from "../visualizers/labs/PlateSplitLab";
 
 type LabTab = "flash" | "number_line" | "plate_split" | "compare_shop";
+const VALID_TABS: readonly LabTab[] = ["flash", "number_line", "plate_split", "compare_shop"];
 
 interface Props {
   child: ChildProfile;
@@ -25,28 +25,25 @@ const LAB_TABS: Array<WorkshopTabDef<LabTab>> = [
   { id: "compare_shop", title: "比多少&商店", desc: "配对差值与买东西", artIcon: "duck" },
 ];
 
-function resolveInitialTab(cursor?: ResumeCursor): LabTab {
-  const raw = readCursorString(cursor, "tab");
-  return LAB_TABS.some((t) => t.id === raw) ? (raw as LabTab) : "flash";
-}
-
 export function NumberSenseLabView({
   child,
   initialCursor,
   starSummary,
   onBack,
 }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<LabTab>(() => resolveInitialTab(initialCursor));
+  const [activeTab, setActiveTab] = useStudioResumeTab<LabTab>({
+    childId: child.id,
+    studio: "math_lab",
+    titleZh: "数感实验室",
+    validTabs: VALID_TABS,
+    defaultTab: "flash",
+    initialCursor,
+    formatSubtitle: (tab) => {
+      const meta = LAB_TABS.find((t) => t.id === tab);
+      return meta ? `正在玩：${meta.title}` : "";
+    },
+  });
   const starState = useChildStars(child.id, starSummary);
-
-  useEffect(() => {
-    const tabMeta = LAB_TABS.find((t) => t.id === activeTab);
-    apiClient.upsertChildResumeSafe(child.id, "math_lab", {
-      titleZh: "数感实验室",
-      subtitleZh: tabMeta ? `正在玩：${tabMeta.title}` : "",
-      cursor: { tab: activeTab },
-    });
-  }, [child.id, activeTab]);
 
   const earnStar = () => {
     const tabMeta = LAB_TABS.find((t) => t.id === activeTab);

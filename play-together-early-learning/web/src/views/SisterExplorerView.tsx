@@ -1,4 +1,4 @@
-import { ArrowLeft, Sparkles, Star, Volume2 } from "lucide-react";
+import { ArrowLeft, RefreshCw, Sparkles, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import {
@@ -106,13 +106,9 @@ export function SisterExplorerView({
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "关卡加载失败，请检查网络后重试");
-        }
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : "关卡加载失败，请检查网络后重试");
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [child.id, track, reloadReq]);
 
   const currentStep = session?.steps[stepIdx] ?? null;
@@ -219,25 +215,13 @@ export function SisterExplorerView({
         </h1>
 
         <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-          <button
-            type="button"
-            onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
-            className="tactile-btn rounded-full border-[#225C3E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
-          >
+          <button type="button" onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))} className="tactile-btn rounded-full border-[#225C3E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white">
             再练一组{TRACK_LABELS[track]}
           </button>
-          <button
-            type="button"
-            onClick={onOpenDrawingBook}
-            className="tactile-btn rounded-full border-[#2B241E] bg-[#F6D58E] px-7 py-3 text-base font-extrabold text-[#2B241E]"
-          >
+          <button type="button" onClick={onOpenDrawingBook} className="tactile-btn rounded-full border-[#2B241E] bg-[#F6D58E] px-7 py-3 text-base font-extrabold text-[#2B241E]">
             去玩神笔魔法绘画本 →
           </button>
-          <button
-            type="button"
-            onClick={onExit}
-            className="tactile-btn rounded-full border-[#2B241E]/25 bg-[#FFFDF8] px-7 py-3 text-base font-bold text-[#2B241E]"
-          >
+          <button type="button" onClick={onExit} className="tactile-btn rounded-full border-[#2B241E]/25 bg-[#FFFDF8] px-7 py-3 text-base font-bold text-[#2B241E]">
             返回分科工坊
           </button>
         </div>
@@ -278,9 +262,13 @@ export function SisterExplorerView({
         )}
 
         <div className="flex items-center gap-2">
+          {session?.resumed && (
+            <button type="button" onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))} className="inline-flex items-center gap-1 rounded-full border border-[#388660]/35 bg-[#EDF9F2] px-2.5 py-1 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5]">
+              <RefreshCw className="h-3 w-3" /> 已续学 · 换新题
+            </button>
+          )}
           <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
-            <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" /> 星罐 {starState.availableStars}
-            {starState.sessionStars > 0 ? ` (+${starState.sessionStars})` : ""}
+            <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" /> 星罐 {starState.availableStars}{starState.sessionStars > 0 ? ` (+${starState.sessionStars})` : ""}
           </span>
         </div>
       </header>

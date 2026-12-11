@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import AbstractContextManager
+from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
@@ -20,7 +21,7 @@ from qinzi_hub.domain.progress import (
 )
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
-from qinzi_hub.time_utils import app_now
+from qinzi_hub.time_utils import app_now, app_today
 
 
 class ProgressRepository:
@@ -177,6 +178,12 @@ class ProgressRepository:
                     int(completed),
                     now_iso,
                 ),
+            )
+            cutoff = (app_today() - timedelta(days=30)).isoformat()
+            conn.execute(
+                """DELETE FROM active_missions
+                   WHERE user_id = ? AND child_id = ? AND session_date < ?""",
+                (user_id, child_id, cutoff),
             )
 
     def load_active_mission(

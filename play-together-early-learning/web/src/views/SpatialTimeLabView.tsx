@@ -1,7 +1,6 @@
-import { type ReactElement, useEffect, useState } from "react";
-import { apiClient } from "../services/apiClient";
-import { readCursorString } from "../services/resumeUi";
+import type { ReactElement } from "react";
 import { useChildStars } from "../services/useChildStars";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { WorkshopShell, type WorkshopTabDef } from "../visualizers/WorkshopShell";
 import { ClockLab } from "../visualizers/spatial/ClockLab";
@@ -10,6 +9,7 @@ import { OrdinalQueueLab } from "../visualizers/spatial/OrdinalQueueLab";
 import { SymmetryLab } from "../visualizers/spatial/SymmetryLab";
 
 type SpatialTab = "ordinal" | "symmetry" | "clock" | "hundred";
+const VALID_TABS: readonly SpatialTab[] = ["ordinal", "symmetry", "clock", "hundred"];
 
 interface Props {
   child: ChildProfile;
@@ -25,28 +25,25 @@ const TABS: Array<WorkshopTabDef<SpatialTab>> = [
   { id: "hundred", title: "百数表规律", desc: "2/5/10 跳数与邻居", artIcon: "num_10" },
 ];
 
-function resolveInitialTab(cursor?: ResumeCursor): SpatialTab {
-  const raw = readCursorString(cursor, "tab");
-  return TABS.some((t) => t.id === raw) ? (raw as SpatialTab) : "ordinal";
-}
-
 export function SpatialTimeLabView({
   child,
   initialCursor,
   starSummary,
   onBack,
 }: Props): ReactElement {
-  const [activeTab, setActiveTab] = useState<SpatialTab>(() => resolveInitialTab(initialCursor));
+  const [activeTab, setActiveTab] = useStudioResumeTab<SpatialTab>({
+    childId: child.id,
+    studio: "spatial_time",
+    titleZh: "空间与时间",
+    validTabs: VALID_TABS,
+    defaultTab: "ordinal",
+    initialCursor,
+    formatSubtitle: (tab) => {
+      const meta = TABS.find((t) => t.id === tab);
+      return meta ? `正在玩：${meta.title}` : "";
+    },
+  });
   const starState = useChildStars(child.id, starSummary);
-
-  useEffect(() => {
-    const tabMeta = TABS.find((t) => t.id === activeTab);
-    apiClient.upsertChildResumeSafe(child.id, "spatial_time", {
-      titleZh: "空间与时间",
-      subtitleZh: tabMeta ? `正在玩：${tabMeta.title}` : "",
-      cursor: { tab: activeTab },
-    });
-  }, [child.id, activeTab]);
 
   const earnStar = () => {
     const tabMeta = TABS.find((t) => t.id === activeTab);

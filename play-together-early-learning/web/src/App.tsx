@@ -39,6 +39,7 @@ function AppShell(): ReactElement {
   const [switchingMode, setSwitchingMode] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const bootSeqRef = useRef(0);
+  const prevRouteKindRef = useRef(route.kind);
 
   // Single-RTT bootstrap with monotonic sequence guard so stale loads never overwrite newer profile saves
   const loadBootstrap = useCallback(async () => {
@@ -85,6 +86,16 @@ function AppShell(): ReactElement {
       // Storage may be disabled in a private browsing session.
     }
   }, []);
+
+  // Refresh bootstrap whenever returning from a studio or parent console (including browser Back)
+  useEffect(() => {
+    const prev = prevRouteKindRef.current;
+    prevRouteKindRef.current = route.kind;
+    if (!activeUserId) return;
+    if ((prev === "studio" || prev === "parent") && (route.kind === "hub" || route.kind === "home")) {
+      void loadBootstrap();
+    }
+  }, [route.kind, activeUserId, loadBootstrap]);
 
   // Quietly warm up frequently used chunks during browser idle time after first paint
   useEffect(() => {
@@ -186,10 +197,7 @@ function AppShell(): ReactElement {
               onResumeStudio={(studio, initialCursor) =>
                 navigateTo({ kind: "studio", child: activeChild, studio, initialCursor })
               }
-              onBackHome={() => {
-                void loadBootstrap();
-                navigateTo({ kind: "home" }, true);
-              }}
+              onBackHome={() => navigateTo({ kind: "home" }, true)}
             />
           </Suspense>
         </ChunkErrorBoundary>
@@ -200,10 +208,7 @@ function AppShell(): ReactElement {
   if (route.kind === "studio") {
     const child = resolveLatestChild(route.child);
     const { studio } = route;
-    const backToHub = () => {
-      void loadBootstrap();
-      navigateTo({ kind: "hub", child }, true);
-    };
+    const backToHub = () => navigateTo({ kind: "hub", child }, true);
 
     return (
       <>
@@ -238,10 +243,7 @@ function AppShell(): ReactElement {
         <ChunkErrorBoundary>
           <Suspense fallback={chunkFallback}>
             <ParentConsoleView
-              onExit={() => {
-                void loadBootstrap();
-                navigateTo({ kind: "home" }, true);
-              }}
+              onExit={() => navigateTo({ kind: "home" }, true)}
               onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
             />
           </Suspense>

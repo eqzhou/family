@@ -1,9 +1,8 @@
-import { Check, Gift, Plus, Sparkles, Star, Trash2 } from "lucide-react";
+import { Gift, Plus, Sparkles, Star } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { apiClient } from "../services/apiClient";
-import { computeWishProgress } from "../services/resumeUi";
 import type { ChildProfile, ChildStarSummary, StarWish } from "../types/api";
-import { TokenIllustration } from "./SvgIcons";
+import { ParentWishRow } from "./ParentWishRow";
 
 interface Props {
   child: ChildProfile;
@@ -38,7 +37,6 @@ export function ParentStarsWishPanel({
   const [newWishTitle, setNewWishTitle] = useState("");
   const [newWishCost, setNewWishCost] = useState(15);
   const [newWishIcon, setNewWishIcon] = useState("star");
-  const [confirmRedeemId, setConfirmRedeemId] = useState<string | null>(null);
   const [showLedger, setShowLedger] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -89,8 +87,13 @@ export function ParentStarsWishPanel({
   const handleRedeemWish = (wish: StarWish) => {
     void runAction(async () => {
       await apiClient.redeemChildWish(child.id, wish.id);
-      setConfirmRedeemId(null);
     }, `已兑现「${wish.title_zh}」（消耗 ${wish.cost_stars} ⭐）`);
+  };
+
+  const handleUpdateWish = (wish: StarWish, patch: { titleZh: string; costStars: number }) => {
+    void runAction(async () => {
+      await apiClient.updateChildWish(child.id, wish.id, patch);
+    }, `已更新心愿「${patch.titleZh}」`);
   };
 
   const handleDeleteWish = (wish: StarWish) => {
@@ -185,69 +188,17 @@ export function ParentStarsWishPanel({
         <p className="inline-flex items-center gap-1 text-xs font-extrabold text-[#68594B]">
           <Gift className="h-3.5 w-3.5 text-[#D96B43]" /> 家庭心愿兑换台（仅家长端可点击兑现）：
         </p>
-        {wishes.map((wish) => {
-          const prog = computeWishProgress(avail, wish.cost_stars);
-          const confirming = confirmRedeemId === wish.id;
-          return (
-            <div
-              key={wish.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2B241E]/12 bg-white px-3 py-2"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <TokenIllustration iconKey={wish.icon_key} size={32} />
-                <div className="min-w-0">
-                  <div className="truncate text-xs font-extrabold text-[#2B241E]">
-                    {wish.title_zh}
-                  </div>
-                  <div className="text-[11px] font-semibold text-[#68594B]">
-                    {wish.cost_stars} ⭐
-                    {wish.redeemed_count > 0 ? ` · 已兑现 ${wish.redeemed_count} 次` : ""}
-                    {!prog.ready ? ` · 还差 ${prog.remaining} ⭐` : " · 可兑现"}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {confirming ? (
-                  <>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => handleRedeemWish(wish)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#388660] px-2.5 py-1 text-xs font-extrabold text-white"
-                    >
-                      <Check className="h-3.5 w-3.5" /> 确认兑现
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmRedeemId(null)}
-                      className="rounded-lg border border-[#2B241E]/20 px-2 py-1 text-xs font-bold text-[#68594B]"
-                    >
-                      取消
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy || !prog.ready}
-                    onClick={() => setConfirmRedeemId(wish.id)}
-                    className="rounded-lg border border-[#388660]/40 bg-[#EDF9F2] px-2.5 py-1 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5] disabled:opacity-45"
-                  >
-                    兑现心愿
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label={`删除心愿${wish.title_zh}`}
-                  disabled={busy}
-                  onClick={() => handleDeleteWish(wish)}
-                  className="rounded-lg p-1 text-[#68594B] hover:bg-[#FFF5EE] hover:text-[#D96B43]"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          );
-        })}
+        {wishes.map((wish) => (
+          <ParentWishRow
+            key={wish.id}
+            wish={wish}
+            availableStars={avail}
+            busy={busy}
+            onRedeem={handleRedeemWish}
+            onUpdate={handleUpdateWish}
+            onDelete={handleDeleteWish}
+          />
+        ))}
 
         {/* Add new wish */}
         <div className="flex flex-wrap items-center gap-2 pt-1">

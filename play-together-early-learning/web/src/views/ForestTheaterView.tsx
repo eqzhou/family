@@ -110,11 +110,30 @@ export function ForestTheaterView({
       ) : t.scenarios.length === 0 ? (
         <p className="py-12 text-center font-bold text-[#68594B]">正在点亮森林剧场小串灯...</p>
       ) : t.phase === "lobby" || !activeScene || !activeAct ? (
-        <TheaterPlaybillLobby
-          scenarios={t.scenarios}
-          completedShowIds={t.completedShowIds}
-          onSelectShow={t.openShow}
-        />
+        <>
+          {t.resumableShow && (
+            <button
+              type="button"
+              onClick={t.resumeSavedShow}
+              className="paper-card flex w-full items-center justify-between gap-3 rounded-2xl border-2 border-[#388660]/40 bg-[#EDF9F2] px-4 py-3 text-left transition hover:bg-[#DDF2E5]"
+            >
+              <div>
+                <p className="text-xs font-extrabold text-[#225C3E]">上次舞台剧还没谢幕</p>
+                <p className="text-sm font-extrabold text-[#2B241E]">
+                  继续演《{t.resumableShow.scenario.title_zh}》· 第 {t.resumableShow.actNumber} 幕
+                </p>
+              </div>
+              <span className="shrink-0 rounded-full bg-[#388660] px-4 py-1.5 text-xs font-extrabold text-white">
+                马上登台 →
+              </span>
+            </button>
+          )}
+          <TheaterPlaybillLobby
+            scenarios={t.scenarios}
+            completedShowIds={t.completedShowIds}
+            onSelectShow={t.openShow}
+          />
+        </>
       ) : t.phase === "finale" ? (
         <TheaterCurtainCall
           scenario={activeScene}

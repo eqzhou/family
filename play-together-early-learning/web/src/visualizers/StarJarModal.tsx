@@ -2,7 +2,7 @@ import { Gift, Sparkles, Star, Volume2, X } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { computeWishProgress } from "../services/resumeUi";
-import { speakText } from "../speech/speechBridge";
+import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
 import type { ChildProfile, ChildStarSummary, StarEvent, StarWish } from "../types/api";
 import { TokenIllustration } from "./SvgIcons";
@@ -21,6 +21,20 @@ export function StarJarModal({ child, initialSummary, onClose }: Props): ReactEl
   const [events, setEvents] = useState<StarEvent[]>(initialSummary?.recent_events ?? []);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        stopSpeaking();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      stopSpeaking();
+    };
+  }, [onClose]);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +90,10 @@ export function StarJarModal({ child, initialSummary, onClose }: Props): ReactEl
       aria-modal="true"
       aria-label={`${child.display_name}的星星罐`}
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#2B241E]/45 p-4 backdrop-blur-xs"
-      onClick={onClose}
+      onClick={() => {
+        stopSpeaking();
+        onClose();
+      }}
     >
       <div
         className="paper-card max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6"
@@ -110,6 +127,7 @@ export function StarJarModal({ child, initialSummary, onClose }: Props): ReactEl
               aria-label="关闭星星罐"
               onClick={() => {
                 playTapPop();
+                stopSpeaking();
                 onClose();
               }}
               className="flex h-10 w-10 items-center justify-center rounded-full border border-[#2B241E]/20 bg-[#FAF6EE] text-[#2B241E] hover:bg-[#F3EAD8]"
