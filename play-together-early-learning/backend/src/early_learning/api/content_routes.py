@@ -30,7 +30,7 @@ from qinzi_hub.repository.storybook_store import StorybookRepository
 
 
 class CreateStorybookReq(BaseModel):
-    child_id: str
+    child_id: str = Field(min_length=1, max_length=64)
     protagonist: str = Field(default="", max_length=160)
     setting: str = Field(default="", max_length=160)
     theme: str = Field(default="", max_length=120)
@@ -39,14 +39,14 @@ class CreateStorybookReq(BaseModel):
 
 
 class PracticeWordReq(BaseModel):
-    word_id: str
+    word_id: str = Field(min_length=1, max_length=64)
 
 
 class RecordMathLabReq(BaseModel):
-    skill_id: str
+    skill_id: str = Field(min_length=1, max_length=64)
     correct: bool = True
-    attempt_number: int = Field(default=1, ge=1)
-    detail_note: str = ""
+    attempt_number: int = Field(default=1, ge=1, le=100)
+    detail_note: str = Field(default="", max_length=300)
 
 
 _LAB_SKILL_MAP: dict[str, str] = {
@@ -66,6 +66,7 @@ def build_content_router(
     drawings_dir: Path,
 ) -> APIRouter:
     """Create APIRouter for the Visual Word Bank and Illustrated Storybooks."""
+    # Single-worker guard for the short read-and-mark illustrating claim; image rendering runs outside.
     fill_lock = Lock()
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
 

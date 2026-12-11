@@ -3,19 +3,19 @@
 from early_learning.api.auth_deps import verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from qinzi_hub.repository.auth_repo import AuthRepository
 from qinzi_hub.safety.password import hash_password, validate_password, verify_password
 from qinzi_hub.safety.session_auth import clear_session_cookie, is_secure_request
 
 
 class DisplayNameReq(BaseModel):
-    display_name: str
+    display_name: str = Field(max_length=64)
 
 
 class ChangePasswordReq(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(max_length=128)
+    new_password: str = Field(max_length=128)
 
 
 def clear_request_cookie(request: Request, response: Response) -> None:

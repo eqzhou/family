@@ -12,6 +12,7 @@ from early_learning.api.account_routes import build_account_router
 from early_learning.api.admin_routes import build_admin_router
 from early_learning.api.auth_deps import AuthContext, install_auth_context
 from early_learning.api.auth_routes import build_auth_router
+from early_learning.api.body_limit import MaxBodySizeMiddleware
 from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
 from early_learning.api.learning_routes import build_learning_router
@@ -64,10 +65,15 @@ def create_app(
     drawings_dir = resolved_db.parent / "drawings"
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
+    default_quota_policy = config.to_quota_policy()
+
     def gateway_for_user(user_id: str) -> QuotaGateway:
-        policy = usage.resolve_user_quota_policy(user_id, default_policy=config.to_quota_policy())
         return QuotaGateway(
-            resolved_gateway, usage, policy, user_id, default_policy=config.to_quota_policy()
+            resolved_gateway,
+            usage,
+            default_quota_policy,
+            user_id,
+            default_policy=default_quota_policy,
         )
 
     orchestrator = LearningSessionOrchestrator(
@@ -156,6 +162,9 @@ def create_app(
                 response.headers["Pragma"] = "no-cache"
                 response.headers["Expires"] = "0"
         return response
+
+    # Registered after BaseHTTPMiddleware so oversized payloads are rejected with 413 before buffering.
+    app.add_middleware(MaxBodySizeMiddleware)
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
     def robots_txt() -> str:

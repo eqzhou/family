@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import threading
 import time
-from datetime import date
 from pathlib import Path
 
 from openai import (
@@ -30,6 +29,7 @@ from qinzi_hub.gateway.protocol import (
 )
 from qinzi_hub.gateway.structured_response import invoke_structured
 from qinzi_hub.gateway.tts_styles import resolve_tts_instructions
+from qinzi_hub.time_utils import app_today
 
 __all__ = ["LLMGateway", "OpenAIAdapter", "StructuredRunner"]
 
@@ -60,7 +60,7 @@ class OpenAIAdapter(MeteredGateway):
             else parse_daily_budget(env_map.get("DAILY_BUDGET_USD"))
         )
         self._budget_limit_usd = budget
-        self._tracker_date = date.today()
+        self._tracker_date = app_today()
         self._tracker = CostTracker(budget_limit_usd=budget)
         self._fast_model = env_map.get("OPENAI_FAST_MODEL") or "gpt-5.4-mini"
         self._reasoning_model = env_map.get("OPENAI_REASONING_MODEL") or "gpt-5.4"
@@ -78,7 +78,7 @@ class OpenAIAdapter(MeteredGateway):
         self._clients: dict[tuple[str, str], OpenAI] = {}
 
     def _current_tracker_locked(self) -> CostTracker:
-        today = date.today()
+        today = app_today()
         if today != self._tracker_date:
             self._tracker_date = today
             self._tracker = CostTracker(budget_limit_usd=self._budget_limit_usd)

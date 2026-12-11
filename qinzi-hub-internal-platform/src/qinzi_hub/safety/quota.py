@@ -15,6 +15,7 @@ from qinzi_hub.domain.auth import (
     UserQuotaPolicy,
 )
 from qinzi_hub.domain.models import BudgetSummary
+from qinzi_hub.time_utils import app_now
 
 QUOTA_OVERRIDE_SETTING_KEY = "quota_override_json"
 _LOGGER = logging.getLogger(__name__)
@@ -55,7 +56,7 @@ class QuotaExceededError(Exception):
 
 def seconds_until_next_day(now: datetime | None = None) -> int:
     """Return positive seconds remaining until the next midnight boundary."""
-    ref = now if now is not None else datetime.now()
+    ref = now if now is not None else app_now()
     next_midnight = (ref + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     delta = (next_midnight - ref).total_seconds()
     return max(1, math.ceil(delta))

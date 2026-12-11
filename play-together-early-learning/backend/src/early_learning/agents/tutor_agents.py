@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 from early_learning.curriculum.catalog import (
     CORE_VOCAB,
     MATH_SKILL_TITLES_ZH,
@@ -22,6 +20,14 @@ from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import ChildProfile, MasteryRecord, ParentReport
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.safety.guardrails import sanitize_tutor_hint
+from qinzi_hub.time_utils import app_today
+
+_NEXT_MATH_STAGE: dict[str, str] = dict(
+    zip(STAGE_UNLOCK_ORDER_MATH, STAGE_UNLOCK_ORDER_MATH[1:], strict=False)
+)
+_NEXT_ENGLISH_STAGE: dict[str, str] = dict(
+    zip(STAGE_UNLOCK_ORDER_ENGLISH, STAGE_UNLOCK_ORDER_ENGLISH[1:], strict=False)
+)
 
 
 class _HintSchema(BaseModel):
@@ -63,16 +69,12 @@ class PlannerAgent:
             1 for sid in stage_skills if sid in math_map and math_map[sid].level >= 1
         )
         if stage_skills and mastered_in_stage >= max(2, len(stage_skills) - 1):
-            idx = STAGE_UNLOCK_ORDER_MATH.index(cur_math)  # type: ignore[arg-type]
-            if idx + 1 < len(STAGE_UNLOCK_ORDER_MATH):
-                cur_math = STAGE_UNLOCK_ORDER_MATH[idx + 1]
+            cur_math = _NEXT_MATH_STAGE.get(cur_math, cur_math)
 
         cur_eng = child.english_stage
         thresholds = {"E0": 6, "E1": 14, "E2": 24}
         if cur_eng in thresholds and len(mastered_words) >= thresholds[cur_eng]:
-            idx_e = STAGE_UNLOCK_ORDER_ENGLISH.index(cur_eng)  # type: ignore[arg-type]
-            if idx_e + 1 < len(STAGE_UNLOCK_ORDER_ENGLISH):
-                cur_eng = STAGE_UNLOCK_ORDER_ENGLISH[idx_e + 1]
+            cur_eng = _NEXT_ENGLISH_STAGE.get(cur_eng, cur_eng)
 
         return cur_math, cur_eng
 
@@ -230,7 +232,7 @@ class ParentCopilotAgent:
         struggled_skills: list[str],
         english_words: list[str],
     ) -> ParentReport:
-        today_str = date.today().isoformat()
+        today_str = app_today().isoformat()
         skill_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in practiced_skills]
         struggle_names = [MATH_SKILL_TITLES_ZH.get(s, s) for s in struggled_skills]
         word_notes = [

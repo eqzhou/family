@@ -24,4 +24,5 @@ echo " 家里 iPad/手机: http://${LAN_IP}:${PORT}  (同一 Wi-Fi 下直接打�
 echo "============================================================"
 
 cd "$REPO_ROOT"
-exec uv run uvicorn early_learning.api.app:create_app --factory --host 0.0.0.0 --port "$PORT"
+# Single-worker invariant: rate limiter, active mission sessions, and global budget tracker are in-process.
+exec uv run uvicorn early_learning.api.app:create_app --factory --host 0.0.0.0 --port "$PORT" --workers 1

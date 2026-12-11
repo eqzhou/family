@@ -28,15 +28,18 @@ COPYFILE_DISABLE=1 tar --format=ustar --no-xattrs --no-acls \
   play-together-early-learning/backend/{pyproject.toml,src} \
   play-together-early-learning/web/dist \
   | ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
-    "sudo -n docker build --label org.opencontainers.image.revision='$revision' -t '$release' -"
+    "sudo -n docker build --build-arg APP_UID=\$(id -u) --build-arg APP_GID=\$(id -g) --label org.opencontainers.image.revision='$revision' -t '$release' -"
 
 ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" "
   set -e
   if ! test -d '$REMOTE_DIR'; then
     sudo -n install -d -o \"\$(id -u)\" -g \"\$(id -g)\" '$REMOTE_DIR'
   fi
-  mkdir -p '$REMOTE_DIR/data'
+  mkdir -p '$REMOTE_DIR/data' '$REMOTE_DIR/scripts'
 "
+ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
+  "cat > '$REMOTE_DIR/scripts/backup_family_db.py' && chmod 755 '$REMOTE_DIR/scripts/backup_family_db.py'" \
+  < scripts/backup_family_db.py
 env_present=$(ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" "if test -f '$REMOTE_DIR/.env'; then echo yes; else echo no; fi")
 if [[ "$env_present" == no ]]; then
   # Install once, atomically and with mode 600. Supply a random first-login code
@@ -59,6 +62,18 @@ fi
 
 ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
   "python3 - '$REMOTE_DIR/.env'" < scripts/check_public_bootstrap.py
+
+ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" "
+  set -e
+  if test -f '$REMOTE_DIR/data/family_learning.db'; then
+    sudo -n mkdir -p '$REMOTE_DIR/data/backups'
+    sudo -n chown -R \"\$(id -u):\$(id -g)\" '$REMOTE_DIR/data/backups'
+    python3 '$REMOTE_DIR/scripts/backup_family_db.py' \
+      '$REMOTE_DIR/data/family_learning.db' \
+      '$REMOTE_DIR/data/backups' \
+      --prefix pre-release --retain-days 30 --min-keep 10
+  fi
+"
 
 ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
   "flock -w 120 '$REMOTE_DIR/.deploy.lock' bash -s -- '$REMOTE_DIR' '$DOMAIN_NAME' '$release'" \

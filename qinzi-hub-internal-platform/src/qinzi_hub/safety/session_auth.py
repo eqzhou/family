@@ -13,6 +13,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
+from qinzi_hub.safety.client_ip import extract_client_ip as extract_client_ip
+
 SESSION_COOKIE_NAME = "family_session"
 LEGACY_COOKIE_NAME = "family_access_token"
 DEFAULT_SESSION_TTL_DAYS = 90
@@ -287,15 +289,6 @@ def is_secure_request(scheme: str, forwarded_proto: str | None = None) -> bool:
         if first_proto:
             return first_proto == "https"
     return scheme.strip().lower() == "https"
-
-
-def extract_client_ip(client_host: str | None, x_forwarded_for: str | None = None) -> str:
-    """Extract rightmost proxy hop from X-Forwarded-For (single reverse proxy) or client host."""
-    if x_forwarded_for:
-        hops = [hop.strip() for hop in x_forwarded_for.split(",") if hop.strip()]
-        if hops:
-            return hops[-1]
-    return (client_host or "").strip() or "unknown"
 
 
 def read_session_cookie(

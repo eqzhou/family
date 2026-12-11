@@ -29,6 +29,7 @@ class AuthRuntimeConfig:
     user_daily_ai_call_limit: int = DEFAULT_USER_DAILY_AI_CALL_LIMIT
     user_daily_image_limit: int = DEFAULT_USER_DAILY_IMAGE_LIMIT
     csrf_allowed_origins: tuple[str, ...] = ()
+    trusted_proxy_ips: tuple[str, ...] = ()
 
     def to_quota_policy(self) -> UserQuotaPolicy:
         return UserQuotaPolicy(
@@ -120,6 +121,8 @@ def load_env_map(
             "USER_DAILY_AI_CALL_LIMIT",
             "USER_DAILY_IMAGE_LIMIT",
             "CSRF_ALLOWED_ORIGINS",
+            "TRUSTED_PROXY_IPS",
+            "APP_TIMEZONE",
             "PARENT_DEFAULT_PIN",
         ):
             proc_val = os.environ.get(env_key)
@@ -243,6 +246,8 @@ def load_auth_runtime_config(
     )
     raw_origins = values.get("CSRF_ALLOWED_ORIGINS", "")
     origins = tuple(item.strip() for item in raw_origins.split(",") if item.strip())
+    raw_proxies = values.get("TRUSTED_PROXY_IPS", "")
+    trusted_proxies = tuple(item.strip() for item in raw_proxies.split(",") if item.strip())
     return AuthRuntimeConfig(
         registration_invite_code=invite_code,
         session_ttl_days=session_ttl_days,
@@ -250,4 +255,5 @@ def load_auth_runtime_config(
         user_daily_ai_call_limit=ai_call_limit,
         user_daily_image_limit=image_limit,
         csrf_allowed_origins=origins,
+        trusted_proxy_ips=trusted_proxies,
     )

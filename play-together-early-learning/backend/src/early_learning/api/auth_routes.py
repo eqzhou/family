@@ -66,7 +66,9 @@ def build_auth_router(
 
     def client_ip(request: Request) -> str:
         return extract_client_ip(
-            request.client.host if request.client else None, request.headers.get("x-forwarded-for")
+            request.client.host if request.client else None,
+            request.headers.get("x-forwarded-for"),
+            trusted_proxies=config.trusted_proxy_ips,
         )
 
     def check_rate(request: Request, username: str) -> None:
@@ -180,11 +182,9 @@ def build_auth_router(
             raise HTTPException(401, detail="请先登录账号")
         return {
             "user": user.to_public(),
-            "quota": usage.get_daily_usage(
+            "quota": usage.get_effective_daily_usage(
                 principal.user_id,
-                policy=usage.resolve_user_quota_policy(
-                    principal.user_id, default_policy=config.to_quota_policy()
-                ),
+                default_policy=config.to_quota_policy(),
             ),
         }
 

@@ -7,7 +7,14 @@ services:
       - "127.0.0.1:8010:8000"
     env_file:
       - .env
+    environment:
+      - TZ=Asia/Shanghai
+      - APP_TIMEZONE=Asia/Shanghai
     volumes:
       - ./data:/app/data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     extra_hosts:
       - "host.docker.internal:host-gateway"

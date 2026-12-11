@@ -36,9 +36,7 @@ class QuotaGateway:
 
         result = self._usage.check_quota(
             self._user_id,
-            policy=self._usage.resolve_user_quota_policy(
-                self._user_id, default_policy=self._default_policy
-            ),
+            default_policy=self._default_policy,
             kind="image",
             estimated_cost_usd=0.03,
         )
@@ -48,9 +46,7 @@ class QuotaGateway:
     def _reserve(self, kind: QuotaKind, cost: float = 0.0) -> date:
         return self._usage.reserve(
             self._user_id,
-            policy=self._usage.resolve_user_quota_policy(
-                self._user_id, default_policy=self._default_policy
-            ),
+            default_policy=self._default_policy,
             kind=kind,
             estimated_cost_usd=cost,
         )

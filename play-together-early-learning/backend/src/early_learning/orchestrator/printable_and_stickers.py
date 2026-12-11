@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import uuid
-from datetime import date, datetime
 from pathlib import Path
 
 from early_learning.agents.tutor_agents import PlannerAgent
@@ -26,6 +25,7 @@ from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.safety.guardrails import sanitize_magic_canvas_prompt
+from qinzi_hub.time_utils import app_now, app_today
 
 _IRREGULAR_PLURALS = {
     "fish": "fish",
@@ -35,6 +35,8 @@ _IRREGULAR_PLURALS = {
     "strawberry": "strawberries",
 }
 _MAX_SKETCH_BYTES = 5 * 1024 * 1024
+_PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+_ALLOWED_IMAGE_DATA_HEADERS = frozenset({"data:image/png;base64", "data:image/webp;base64"})
 
 
 def _pluralize_noun(noun: str, qty: int) -> str:
@@ -51,21 +53,37 @@ class _EnglishCaptionSchema(BaseModel):
     simple_english_sentence: str
 
 
-def _decode_png_data_url(data_url: str) -> bytes | None:
+def _decode_image_data_url(
+    data_url: str, *, require_png: bool = False
+) -> bytes | None:
     if not data_url or "," not in data_url:
         return None
     header, encoded = data_url.split(",", 1)
-    if "base64" not in header or len(encoded) > (_MAX_SKETCH_BYTES * 4) // 3 + 64:
+    norm_header = header.strip().lower()
+    if require_png:
+        if norm_header != "data:image/png;base64":
+            return None
+    elif norm_header not in _ALLOWED_IMAGE_DATA_HEADERS:
+        return None
+    if len(encoded) > (_MAX_SKETCH_BYTES * 4) // 3 + 64:
         return None
     try:
-        raw = base64.b64decode(encoded)
-        return raw if len(raw) <= _MAX_SKETCH_BYTES else None
+        raw = base64.b64decode(encoded, validate=True)
     except ValueError:
         return None
+    if not raw or len(raw) > _MAX_SKETCH_BYTES:
+        return None
+    if require_png and not raw.startswith(_PNG_SIGNATURE):
+        return None
+    return raw
+
+
+def _decode_png_data_url(data_url: str) -> bytes | None:
+    return _decode_image_data_url(data_url, require_png=True)
 
 
 def _translate_idea_to_kid_english(gateway: LLMGateway, raw_idea: str) -> str:
-    cleaned = raw_idea.strip()
+    cleaned = raw_idea.strip()[:120]
     if cleaned.isascii():
         return cleaned
     res = gateway.complete_structured(
@@ -74,7 +92,7 @@ def _translate_idea_to_kid_english(gateway: LLMGateway, raw_idea: str) -> str:
             "Translate the child's drawing idea into ONE short, vivid, joyful English sentence "
             "(5 to 12 simple words) suitable for a 6-year-old learning English. Output JSON only."
         ),
-        user_prompt=cleaned[:120],
+        user_prompt=cleaned,
         response_model=_EnglishCaptionSchema,
     )
     return res.simple_english_sentence.strip() if res else "a happy colorful storybook scene"
@@ -122,7 +140,7 @@ def mint_magic_sticker(
         render_res: ImageRenderResult = render_fn(safe_prompt, sketch_png_bytes=sketch_bytes)
     else:
         raw_url = gateway.generate_sticker_data_url(safe_prompt)
-        raw_bytes = _decode_png_data_url(raw_url or "")
+        raw_bytes = _decode_image_data_url(raw_url or "", require_png=False)
         render_res = ImageRenderResult(image_bytes=raw_bytes, ext="png", model_used="fallback")
 
     saved_url: str | None = None
@@ -157,7 +175,7 @@ def mint_magic_sticker(
         image_url=saved_url,
         sketch_url=sketch_url,
         model_used=render_res.model_used,
-        created_at=datetime.now().isoformat(timespec="seconds"),
+        created_at=app_now().isoformat(timespec="seconds"),
     )
     repo.save_sticker(user_id, sticker)
     repo.record_attempt(
@@ -193,7 +211,8 @@ def create_printable_worksheet(
         else []
     )
     math_items: list[PrintableMathItem] = []
-    day_seed = date.today().toordinal() if seed is None else seed
+    today = app_today()
+    day_seed = today.toordinal() if seed is None else seed
     child_seed = day_seed + int.from_bytes(hashlib.sha256(child_id.encode()).digest()[:4])
     answers: list[PrintableAnswerItem] = []
     for idx, sid in enumerate(skills):
@@ -253,7 +272,7 @@ def create_printable_worksheet(
     return PrintableWorksheetDTO(
         child_name=child.display_name,
         age_years=child.age_years,
-        generated_date=date.today().isoformat(),
+        generated_date=today.isoformat(),
         math_stage=child.math_stage,
         english_stage=child.english_stage,
         math_items=math_items,

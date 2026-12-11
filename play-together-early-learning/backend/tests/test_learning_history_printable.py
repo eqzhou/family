@@ -1,6 +1,6 @@
 """Eye-care gates, zero-filled growth history, printable answers and E3 vocabulary."""
 
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -10,6 +10,7 @@ from early_learning.english_engine.vocabulary import select_i_plus_one_words
 from qinzi_hub.domain.models import ParentReport
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
+from qinzi_hub.time_utils import app_today
 
 
 def test_default_unlimited_global_heartbeat_and_opt_in_gate(tmp_path: Path) -> None:
@@ -59,7 +60,7 @@ def test_growth_history_zero_fills_and_limits_reports_and_tenants(tmp_path: Path
     _, alice, bob, _, member, _ = accounts(tmp_path)
     child = add_child(bob)
     repo = SQLiteLearnerRepository(tmp_path / "api.db")
-    today = date.today()
+    today = app_today()
     repo.save_report(
         member["id"],
         ParentReport(
@@ -128,7 +129,7 @@ def test_printable_seed_subject_and_answer_key(
         data["math_items"],
         data["english_items"],
     )
-    assert bob.get(path).json()["seed"] == date.today().toordinal()
+    assert bob.get(path).json()["seed"] == app_today().toordinal()
     assert alice.get(path).status_code == 404
     for query in ("subject=bad", "seed=-1", "seed=2147483648"):
         assert bob.get(f"{path}?{query}").status_code == 422

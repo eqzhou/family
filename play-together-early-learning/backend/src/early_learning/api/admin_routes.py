@@ -1,7 +1,5 @@
 """Administrator user governance with safe public response models."""
 
-from datetime import date
-
 from early_learning.api.account_routes import clear_request_cookie
 from early_learning.api.auth_deps import require_admin, verify_csrf
 from early_learning.api.auth_routes import AdminDep
@@ -13,6 +11,7 @@ from qinzi_hub.gateway.env_slots import AuthRuntimeConfig
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
 from qinzi_hub.safety.password import hash_password, validate_password
+from qinzi_hub.time_utils import app_today
 
 
 class StatusReq(BaseModel):
@@ -20,7 +19,7 @@ class StatusReq(BaseModel):
 
 
 class ResetPasswordReq(BaseModel):
-    new_password: str
+    new_password: str = Field(max_length=128)
 
 
 class QuotaReq(BaseModel):
@@ -56,16 +55,18 @@ def build_admin_router(
         return user
 
     def summary_for(user: User) -> AdminUserSummary:
-        policy = usage.resolve_user_quota_policy(user.id, default_policy=default)
+        today_quota, quota_override = usage.get_effective_quota_snapshot(
+            user.id, default_policy=default
+        )
         return AdminUserSummary.from_user(
             user,
-            today_quota=usage.get_daily_usage(user.id, policy=policy),
-            quota_override=usage.get_user_quota_override(user.id),
+            today_quota=today_quota,
+            quota_override=quota_override,
         )
 
     @router.get("/users")
     def list_users(principal: AdminDep) -> dict[str, object]:
-        day = date.today()
+        day = app_today()
         registered = repo.list_users()
         today_usage = usage.list_daily_usage_all(default_policy=default, on_date=day)
         overrides = usage.list_user_quota_overrides()
@@ -129,11 +130,11 @@ def build_admin_router(
             ).to_policy()
         )
         usage.set_user_quota_override(user_id, override)
-        policy = usage.resolve_user_quota_policy(user_id, default_policy=default)
+        effective_quota, _ = usage.get_effective_quota_snapshot(user_id, default_policy=default)
         return {
             "user_id": user_id,
             "quota_override": override,
-            "effective_quota": usage.get_daily_usage(user_id, policy=policy),
+            "effective_quota": effective_quota,
         }
 
     return router

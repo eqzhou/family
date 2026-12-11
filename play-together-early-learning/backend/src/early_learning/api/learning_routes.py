@@ -64,11 +64,9 @@ def build_learning_router(
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
 
     def decorate(dto: BootstrapDTO | ParentDashboardDTO, principal: Principal) -> dict[str, object]:
-        quota = usage.get_daily_usage(
+        quota = usage.get_effective_daily_usage(
             principal.user_id,
-            policy=usage.resolve_user_quota_policy(
-                principal.user_id, default_policy=config.to_quota_policy()
-            ),
+            default_policy=config.to_quota_policy(),
         )
         user = auth_repo.get_user_by_id(principal.user_id)
         if user is None:

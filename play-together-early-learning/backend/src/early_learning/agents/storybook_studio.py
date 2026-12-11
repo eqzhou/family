@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import threading
 import uuid
-from datetime import datetime
 from pathlib import Path
 
 from early_learning.agents.nuwa_retelling import requests_nuwa_retelling
@@ -34,6 +33,7 @@ from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
+from qinzi_hub.time_utils import app_now
 
 
 def _render_and_persist_page(
@@ -204,7 +204,7 @@ def generate_illustrated_storybook(
         art_style_en=resolved_art_style,
         story_idea_zh=clean_idea,
         pages=initial_pages,
-        created_at=datetime.now().isoformat(timespec="seconds"),
+        created_at=app_now().isoformat(timespec="seconds"),
     )
     book_store.save_book(user_id, draft_book)
     repo.record_attempt(

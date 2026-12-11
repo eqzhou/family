@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 from qinzi_hub.domain.models import ParentReport, SessionStats
 from qinzi_hub.repository.child_profiles import ChildProfiles
+from qinzi_hub.time_utils import app_today
 
 ConnectionFactory = Callable[[], AbstractContextManager[sqlite3.Connection]]
 
@@ -29,7 +30,7 @@ class LearnerHistoryStore:
     ) -> list[SessionStats]:
         if days < 1 or days > 365:
             raise ValueError("查询天数须在 1～365 之间")
-        anchor = end_date or date.today()
+        anchor = end_date or app_today()
         start = anchor - timedelta(days=days - 1)
         with self._connect() as conn:
             ChildProfiles._require_child(conn, user_id, child_id)

@@ -19,6 +19,7 @@ from qinzi_hub.safety.quota import (
     validate_quota_policy,
 )
 from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
+from qinzi_hub.time_utils import app_today
 
 
 class AiUsageRepository:
@@ -39,28 +40,73 @@ class AiUsageRepository:
             else UserDailyQuota(user_id=user_id, usage_date=target)
         )
 
+    @staticmethod
+    def _read_override(conn: sqlite3.Connection, user_id: str) -> UserQuotaPolicy | None:
+        row = conn.execute(
+            "SELECT value FROM user_settings WHERE user_id = ? AND key = ?",
+            (user_id, QUOTA_OVERRIDE_SETTING_KEY),
+        ).fetchone()
+        return parse_quota_override_json(str(row["value"])) if row else None
+
     def get_daily_usage(
         self, user_id: str, *, policy: UserQuotaPolicy, on_date: date | None = None
     ) -> UserDailyQuota:
         with open_sqlite_connection(self._db_path) as conn:
             return build_user_quota_view(
-                self._read(conn, user_id, (on_date or date.today()).isoformat()), policy
+                self._read(conn, user_id, (on_date or app_today()).isoformat()), policy
             )
+
+    def get_effective_quota_snapshot(
+        self,
+        user_id: str,
+        *,
+        default_policy: UserQuotaPolicy,
+        on_date: date | None = None,
+    ) -> tuple[UserDailyQuota, UserQuotaPolicy | None]:
+        """Read daily usage and per-user override in a single SQLite connection."""
+        target = (on_date or app_today()).isoformat()
+        with open_sqlite_connection(self._db_path) as conn:
+            override = self._read_override(conn, user_id)
+            effective = override if override is not None else default_policy
+            return build_user_quota_view(self._read(conn, user_id, target), effective), override
+
+    def get_effective_daily_usage(
+        self,
+        user_id: str,
+        *,
+        default_policy: UserQuotaPolicy,
+        on_date: date | None = None,
+    ) -> UserDailyQuota:
+        snapshot, _ = self.get_effective_quota_snapshot(
+            user_id, default_policy=default_policy, on_date=on_date
+        )
+        return snapshot
 
     def check_quota(
         self,
         user_id: str,
         *,
-        policy: UserQuotaPolicy,
+        policy: UserQuotaPolicy | None = None,
+        default_policy: UserQuotaPolicy | None = None,
         kind: QuotaKind = "llm",
         increment_calls: int = 1,
         increment_images: int = 0,
         estimated_cost_usd: float = 0.0,
         on_date: date | None = None,
     ) -> QuotaCheckResult:
+        if policy is not None:
+            usage = self.get_daily_usage(user_id, policy=policy, on_date=on_date)
+            effective = policy
+        elif default_policy is not None:
+            usage, override = self.get_effective_quota_snapshot(
+                user_id, default_policy=default_policy, on_date=on_date
+            )
+            effective = override if override is not None else default_policy
+        else:
+            raise ValueError("必须提供 policy 或 default_policy")
         return evaluate_user_quota(
-            self.get_daily_usage(user_id, policy=policy, on_date=on_date),
-            policy,
+            usage,
+            effective,
             kind=kind,
             increment_calls=increment_calls,
             increment_images=increment_images,
@@ -110,7 +156,7 @@ class AiUsageRepository:
         estimated_cost_usd: float = 0.0,
         on_date: date | None = None,
     ) -> UserDailyQuota:
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with open_sqlite_connection(self._db_path) as conn:
             self._write(conn, user_id, target, kind, calls, images, estimated_cost_usd)
             return self._read(conn, user_id, target)
@@ -119,17 +165,25 @@ class AiUsageRepository:
         self,
         user_id: str,
         *,
-        policy: UserQuotaPolicy,
+        policy: UserQuotaPolicy | None = None,
+        default_policy: UserQuotaPolicy | None = None,
         kind: QuotaKind,
         estimated_cost_usd: float = 0.0,
     ) -> date:
-        """Reserve a remote invocation atomically so parallel image workers cannot overspend."""
-        target = date.today().isoformat()
+        """Reserve a remote invocation atomically (resolving quota override in the same txn)."""
+        if policy is None and default_policy is None:
+            raise ValueError("必须提供 policy 或 default_policy")
+        target = app_today().isoformat()
         with open_sqlite_connection(self._db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            effective = policy
+            if effective is None:
+                assert default_policy is not None
+                override = self._read_override(conn, user_id)
+                effective = override if override is not None else default_policy
             result = evaluate_user_quota(
                 self._read(conn, user_id, target),
-                policy,
+                effective,
                 kind=kind,
                 estimated_cost_usd=estimated_cost_usd,
             )
@@ -186,18 +240,14 @@ class AiUsageRepository:
                 (
                     estimated_cost_usd,
                     user_id,
-                    (on_date or date.today()).isoformat(),
+                    (on_date or app_today()).isoformat(),
                 ),
             )
 
     def get_user_quota_override(self, user_id: str) -> UserQuotaPolicy | None:
         """Read a user's per-account AI quota override from user_settings, if set."""
         with open_sqlite_connection(self._db_path) as conn:
-            row = conn.execute(
-                "SELECT value FROM user_settings WHERE user_id = ? AND key = ?",
-                (user_id, QUOTA_OVERRIDE_SETTING_KEY),
-            ).fetchone()
-        return parse_quota_override_json(str(row["value"])) if row else None
+            return self._read_override(conn, user_id)
 
     def set_user_quota_override(
         self, user_id: str, policy: UserQuotaPolicy | None
@@ -254,7 +304,7 @@ class AiUsageRepository:
         on_date: date | None = None,
     ) -> dict[str, UserDailyQuota]:
         """Return effective daily quota snapshots for every user (merging per-user overrides)."""
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with open_sqlite_connection(self._db_path) as conn:
             user_rows = conn.execute("SELECT id FROM users").fetchall()
             usage_rows = conn.execute(

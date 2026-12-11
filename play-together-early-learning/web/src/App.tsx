@@ -1,21 +1,11 @@
 import { type ReactElement, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
-  BrotherDirectorView,
   ChildSubjectHub,
-  ForestTheaterView,
-  MagicDrawingBookView,
-  NumberSenseLabView,
   ParentConsoleView,
-  PhonicsLabView,
   prefetchHubAndTopStudios,
   PrintableWorksheetView,
-  SisterExplorerView,
-  SpatialTimeLabView,
-  StorybookStudioView,
-  ToddlerEnglishView,
-  ToddlerPlaygroundView,
-  VocabWallView,
 } from "./routes/lazyViews";
+import { getStudioHeartbeatSource, renderStudioView } from "./routes/studioRegistry";
 import { apiClient, AuthRequiredError } from "./services/apiClient";
 import { AuthProvider, useAuth } from "./services/authContext";
 import { useAppNavigation } from "./services/useAppNavigation";
@@ -209,53 +199,24 @@ function AppShell(): ReactElement {
       navigateTo({ kind: "hub", child }, true);
     };
 
-    const renderStudio = (): ReactElement => {
-      if (studio === "math_lab") return <NumberSenseLabView child={child} onBack={backToHub} />;
-      if (studio === "spatial_time") return <SpatialTimeLabView child={child} onBack={backToHub} />;
-      if (studio === "toddler_play") {
-        return <ToddlerPlaygroundView child={child} onBack={backToHub} />;
-      }
-      if (studio === "toddler_english") {
-        return <ToddlerEnglishView child={child} onBack={backToHub} />;
-      }
-      if (studio === "phonics_lab") return <PhonicsLabView child={child} onBack={backToHub} />;
-      if (studio === "forest_theater") {
-        return <ForestTheaterView child={child} onBack={backToHub} />;
-      }
-      if (studio === "vocab_wall") {
-        return (
-          <VocabWallView
-            child={child}
-            onBack={backToHub}
-            onStartEnglishQuiz={() => navigateTo({ kind: "studio", child, studio: "english" })}
-          />
-        );
-      }
-      if (studio === "storybook") return <StorybookStudioView key={child.id} child={child} onBack={backToHub} />;
-      if (studio === "drawing_book") {
-        return <MagicDrawingBookView child={child} onBack={backToHub} />;
-      }
-      if (child.mode === "director" && (studio === "math" || studio === "english")) {
-        return <BrotherDirectorView child={child} track={studio} onExit={backToHub} />;
-      }
-      return (
-        <SisterExplorerView
-          child={child}
-          track={studio}
-          onExit={backToHub}
-          onOpenDrawingBook={() => navigateTo({ kind: "studio", child, studio: "drawing_book" })}
-        />
-      );
-    };
-
     return (
       <>
         {rateLimitBanner}
         <ChunkErrorBoundary>
           <Suspense fallback={chunkFallback}>
-            <LearningTimeGuard key={`${child.id}:${studio}`} childId={child.id}
-              source={studio === "storybook" ? "storybook" : studio === "drawing_book" ? "canvas" : studio === "vocab_wall" ? "vocab" : studio === "forest_theater" ? "roleplay" : studio === "math_lab" ? "math_lab" : "general"}
-              onBack={backToHub}>{renderStudio()}</LearningTimeGuard>
+            <LearningTimeGuard
+              key={`${child.id}:${studio}`}
+              childId={child.id}
+              source={getStudioHeartbeatSource(studio)}
+              onBack={backToHub}
+            >
+              {renderStudioView(studio, {
+                child,
+                onBack: backToHub,
+                onSelectStudio: (nextStudio) =>
+                  navigateTo({ kind: "studio", child, studio: nextStudio }),
+              })}
+            </LearningTimeGuard>
           </Suspense>
         </ChunkErrorBoundary>
       </>

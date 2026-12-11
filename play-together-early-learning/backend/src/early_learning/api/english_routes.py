@@ -23,17 +23,17 @@ class RoleplayHistoryTurn(BaseModel):
 
 
 class RoleplayReplyReq(BaseModel):
-    scenario_id: str
+    scenario_id: str = Field(min_length=1, max_length=64)
     child_utterance: str = Field(min_length=1, max_length=160)
     act_number: int = Field(default=1, ge=1, le=4)
     history: list[RoleplayHistoryTurn] = Field(default_factory=list, max_length=12)
 
 
 class RecordEnglishLabReq(BaseModel):
-    skill_id: str
+    skill_id: str = Field(min_length=1, max_length=64)
     correct: bool = True
-    attempt_number: int = Field(default=1, ge=1)
-    detail_note: str = ""
+    attempt_number: int = Field(default=1, ge=1, le=100)
+    detail_note: str = Field(default="", max_length=300)
 
 
 def build_english_router(

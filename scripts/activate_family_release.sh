@@ -51,7 +51,7 @@ if get("/api/health").get("ok") is not True or status.get("required") is not Tru
 }
 
 # Exercise the image and the actual deployment configuration in isolation.
-probe=$("${docker_cmd[@]}" run -d --network none --tmpfs /app/data --env-file "$app_dir/.env" "$image")
+probe=$("${docker_cmd[@]}" run -d --network none --tmpfs /app/data:rw,mode=1777 --cap-drop ALL --security-opt no-new-privileges:true --env-file "$app_dir/.env" "$image")
 ready "$probe"
 "${docker_cmd[@]}" rm -fv "$probe" >/dev/null
 probe=
@@ -66,9 +66,13 @@ if ! sudo -n grep -Fqx "$domain {" /etc/caddy/Caddyfile; then
   fi
 fi
 
+# Align persistent data ownership with the non-root container UID/GID before switching releases.
+sudo -n chown -R "$(id -u):$(id -g)" "$app_dir/data"
+
 previous=$("${docker_cmd[@]}" ps -aq --filter "name=^/${name}$")
 rollback=true
 candidate=$("${docker_cmd[@]}" create --restart unless-stopped -p 127.0.0.1:8010:8000 \
+  --cap-drop ALL --security-opt no-new-privileges:true \
   --env-file "$app_dir/.env" -v "$app_dir/data:/app/data" \
   --add-host=host.docker.internal:host-gateway "$image")
 if [[ -n "$previous" ]]; then

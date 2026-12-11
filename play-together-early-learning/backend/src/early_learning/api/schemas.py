@@ -59,24 +59,24 @@ class CreateChildReq(BaseModel):
 
 
 class StartSessionReq(BaseModel):
-    child_id: str
+    child_id: str = Field(min_length=1, max_length=64)
     track: TrainingTrack = "mixed"
 
 
 class SubmitStepReq(BaseModel):
-    step_id: str
-    answer: str
-    attempt_number: int = Field(default=1, ge=1)
+    step_id: str = Field(min_length=1, max_length=64)
+    answer: str = Field(max_length=200)
+    attempt_number: int = Field(default=1, ge=1, le=100)
 
 
 class HeartbeatReq(BaseModel):
-    child_id: str
+    child_id: str = Field(min_length=1, max_length=64)
     delta_seconds: int = Field(default=15, ge=1, le=1800)
 
 
 class UnlockReq(BaseModel):
-    child_id: str
-    pin: str
+    child_id: str = Field(min_length=1, max_length=64)
+    pin: str = Field(max_length=32)
     bonus_seconds: int = Field(default=300, ge=60, le=1800)
 
 
@@ -108,19 +108,29 @@ class UpdateProfileReq(BaseModel):
         return value
 
 
+MAX_SKETCH_DATA_URL_CHARS = 7_000_000
+
+
 class MagicCanvasReq(BaseModel):
-    child_id: str
-    number_word: str = "two"
-    color_word: str = "yellow"
-    noun_word: str = "duck"
-    prep_phrase: str = ""
-    custom_idea: str = ""
-    sketch_data_url: str = ""
+    child_id: str = Field(min_length=1, max_length=64)
+    number_word: str = Field(default="two", max_length=24)
+    color_word: str = Field(default="yellow", max_length=24)
+    noun_word: str = Field(default="duck", max_length=32)
+    prep_phrase: str = Field(default="", max_length=80)
+    custom_idea: str = Field(default="", max_length=200)
+    sketch_data_url: str = Field(default="", max_length=MAX_SKETCH_DATA_URL_CHARS)
+
+    @field_validator("sketch_data_url")
+    @classmethod
+    def validate_sketch_prefix(cls, value: str) -> str:
+        if value and not value.lower().startswith("data:image/png;base64,"):
+            raise ValueError("手绘底稿仅支持 PNG Base64 数据格式")
+        return value
 
 
 class TTSReq(BaseModel):
     text: str = Field(max_length=1200)
-    voice: str = "marin"
+    voice: str = Field(default="marin", max_length=32)
     speed: float = Field(default=1.0, ge=0.5, le=1.5)
     style: str = Field(default="auto", max_length=32)
 

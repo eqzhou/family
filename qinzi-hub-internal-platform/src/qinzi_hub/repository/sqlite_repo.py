@@ -5,7 +5,7 @@ from __future__ import annotations
 import hmac
 import sqlite3
 from contextlib import AbstractContextManager
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 
 from qinzi_hub.domain.models import (
@@ -20,6 +20,7 @@ from qinzi_hub.repository.learner_history import LearnerHistoryStore
 from qinzi_hub.repository.learner_port import LearnerRepository as LearnerRepository
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.time_utils import app_now, app_today
 
 
 class SQLiteLearnerRepository(ChildProfiles):
@@ -69,12 +70,12 @@ class SQLiteLearnerRepository(ChildProfiles):
                        listen_count = listen_count + 1, last_practiced = excluded.last_practiced
                    WHERE mastery.user_id = excluded.user_id
                    RETURNING *""",
-                (user_id, child_id, word_id, datetime.now().isoformat(timespec="seconds")),
+                (user_id, child_id, word_id, app_now().isoformat(timespec="seconds")),
             ).fetchone()
             return MasteryRecord(**dict(row))
 
     def record_attempt(self, user_id: str, attempt: LearningAttempt) -> MasteryRecord:
-        now_iso = datetime.now().isoformat(timespec="seconds")
+        now_iso = app_now().isoformat(timespec="seconds")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, attempt.child_id)
@@ -138,7 +139,7 @@ class SQLiteLearnerRepository(ChildProfiles):
         self, user_id: str, child_id: str, on_date: date | None = None
     ) -> SessionStats:
         self.get_child(user_id, child_id)
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM daily_sessions WHERE user_id = ? AND child_id = ? AND session_date = ?",
@@ -167,7 +168,7 @@ class SQLiteLearnerRepository(ChildProfiles):
     def add_elapsed_seconds(
         self, user_id: str, child_id: str, delta_seconds: int, on_date: date | None = None
     ) -> SessionStats:
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, child_id)
@@ -186,7 +187,7 @@ class SQLiteLearnerRepository(ChildProfiles):
     def increment_completed_missions(
         self, user_id: str, child_id: str, on_date: date | None = None
     ) -> SessionStats:
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, child_id)
@@ -210,7 +211,7 @@ class SQLiteLearnerRepository(ChildProfiles):
         bonus_seconds: int = 300,
         on_date: date | None = None,
     ) -> bool:
-        target = (on_date or date.today()).isoformat()
+        target = (on_date or app_today()).isoformat()
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, child_id)
