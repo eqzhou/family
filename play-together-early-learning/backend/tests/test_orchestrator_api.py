@@ -54,7 +54,14 @@ class SpoilerTryingGateway:
 
 
 def test_full_sister_explorer_and_brother_director_api_flows(tmp_path: Path) -> None:
-    app = create_app(db_path=tmp_path / "test_app.db", gateway=SpoilerTryingGateway())
+    dist_dir = tmp_path / "dist"
+    dist_dir.mkdir()
+    (dist_dir / "index.html").write_text("<!doctype html><title>一起玩</title>", encoding="utf-8")
+    app = create_app(
+        db_path=tmp_path / "test_app.db",
+        gateway=SpoilerTryingGateway(),
+        web_dist_dir=dist_dir,
+    )
     client = authenticated_client(app)
 
     boot = client.get("/api/bootstrap").json()

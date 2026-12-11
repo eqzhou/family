@@ -56,6 +56,7 @@ def backup_sqlite_database(
         dst = sqlite3.connect(tmp_path, timeout=30.0)
         try:
             src.backup(dst)
+            dst.execute("PRAGMA journal_mode=DELETE")
             dst.commit()
         finally:
             dst.close()
@@ -65,6 +66,9 @@ def backup_sqlite_database(
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
+    finally:
+        for sidecar in (f"{tmp_path}-wal", f"{tmp_path}-shm"):
+            Path(sidecar).unlink(missing_ok=True)
 
     pruned = prune_old_backups(
         backup_dir,

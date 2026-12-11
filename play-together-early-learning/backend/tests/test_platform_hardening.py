@@ -287,6 +287,7 @@ def test_sqlite_online_backup_integrity_and_retention(tmp_path: Path) -> None:
         db_path, backup_dir, prefix="daily", retain_days=14, min_keep=2, now=now
     )
     assert created.is_file()
+    assert not list(backup_dir.glob("*.tmp*"))
     assert len(pruned) == 3  # 5 total -> newest 2 preserved (1 fresh + 1 oldest floor), 3 pruned
     verify_conn = sqlite3.connect(created)
     try:
