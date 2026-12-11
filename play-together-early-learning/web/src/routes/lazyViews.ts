@@ -8,6 +8,7 @@ export const loadSisterChunk = () => import("../views/SisterExplorerView");
 export const loadBrotherChunk = () => import("../views/BrotherDirectorView");
 export const loadVocabChunk = () => import("../views/VocabWallView");
 export const loadStorybookChunk = () => import("../views/StorybookStudioView");
+export const loadBedtimeNestChunk = () => import("../views/BedtimeNestView");
 export const loadDrawingChunk = () => import("../views/MagicDrawingBookView");
 export const loadPhonicsChunk = () => import("../views/PhonicsLabView");
 export const loadTheaterChunk = () => import("../views/ForestTheaterView");
@@ -38,6 +39,9 @@ export const VocabWallView = lazy(() =>
 );
 export const StorybookStudioView = lazy(() =>
   loadStorybookChunk().then((m) => ({ default: m.StorybookStudioView })),
+);
+export const BedtimeNestView = lazy(() =>
+  loadBedtimeNestChunk().then((m) => ({ default: m.BedtimeNestView })),
 );
 export const MagicDrawingBookView = lazy(() =>
   loadDrawingChunk().then((m) => ({ default: m.MagicDrawingBookView })),

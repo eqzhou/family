@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
 import type { ChildProfile, HeartbeatSource } from "../types/api";
 import {
+  BedtimeNestView,
   BrotherDirectorView,
   ForestTheaterView,
   MagicDrawingBookView,
@@ -66,6 +67,10 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
     render: ({ child, onBack }) => (
       <StorybookStudioView key={child.id} child={child} onBack={onBack} />
     ),
+  },
+  bedtime_nest: {
+    heartbeatSource: "storybook",
+    render: ({ child, onBack }) => <BedtimeNestView key={child.id} child={child} onBack={onBack} />,
   },
   drawing_book: {
     heartbeatSource: "canvas",

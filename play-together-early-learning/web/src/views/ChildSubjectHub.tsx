@@ -51,7 +51,10 @@ export function ChildSubjectHub({
     groupRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
     if (isToddler) groupRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
   }
-  groupRows.push({ heading: "绘本共读与涂鸦创作", ids: ["storybook", "drawing_book", "vocab_wall"] });
+  groupRows.push({
+    heading: "绘本共读、故事窝与涂鸦创作",
+    ids: ["storybook", "bedtime_nest", "drawing_book", "vocab_wall"],
+  });
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
@@ -188,7 +191,7 @@ export function ChildSubjectHub({
             <h2 className="px-1 text-sm font-extrabold text-[#68594B]">{row.heading}</h2>
             <div
               className={`grid grid-cols-1 gap-3.5 ${
-                row.ids.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
+                row.ids.length === 4 ? "sm:grid-cols-2" : row.ids.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
               }`}
             >
               {row.ids.map((id) => {

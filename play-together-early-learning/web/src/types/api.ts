@@ -163,6 +163,15 @@ export interface ParentDashboardDTO {
 }
 
 export type {
+  BedtimeLanguageMode,
+  BedtimeMood,
+  BedtimePlaylistItem,
+  BedtimePlaylistResponse,
+  BedtimeSeries,
+  CreateBedtimeTaleReq,
+} from "./bedtime";
+
+export type {
   HostEmotion,
   RoleplayQuickReply,
   RoleplayScenario,

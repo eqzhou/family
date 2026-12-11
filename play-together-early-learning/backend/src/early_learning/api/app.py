@@ -10,7 +10,12 @@ from pathlib import Path
 from early_learning.agents.storybook_rendering import recover_storybooks
 from early_learning.api.account_routes import build_account_router
 from early_learning.api.admin_routes import build_admin_router
-from early_learning.api.auth_deps import AuthContext, install_auth_context
+from early_learning.api.auth_deps import (
+    AuthContext,
+    install_auth_context,
+    require_principal,
+    verify_csrf,
+)
 from early_learning.api.auth_routes import build_auth_router
 from early_learning.api.body_limit import MaxBodySizeMiddleware
 from early_learning.api.content_routes import build_content_router
@@ -36,6 +41,7 @@ from qinzi_hub.safety.quota import QuotaExceededError
 from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
+from story_nest.api.routes import build_bedtime_router
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -200,6 +206,15 @@ def create_app(
     )
     app.include_router(build_english_router(repo=repo, gateway_for_user=gateway_for_user))
     app.include_router(build_insights_router(repo=repo))
+    app.include_router(
+        build_bedtime_router(
+            repo=repo,
+            book_store=book_store,
+            gateway_for_user=gateway_for_user,
+            require_principal_dep=require_principal,
+            verify_csrf_dep=verify_csrf,
+        )
+    )
     dist = web_dist_dir or (repo_root / "play-together-early-learning" / "web" / "dist")
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=str(dist), html=True), name="web_spa")

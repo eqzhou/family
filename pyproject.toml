@@ -6,16 +6,19 @@ requires-python = ">=3.12"
 dependencies = [
     "qinzi-hub",
     "early-learning",
+    "story-nest",
 ]
 
 [tool.uv.sources]
 qinzi-hub = { workspace = true }
 early-learning = { workspace = true }
+story-nest = { workspace = true }
 
 [tool.uv.workspace]
 members = [
     "qinzi-hub-internal-platform",
     "play-together-early-learning/backend",
+    "story-nest-bedtime-tales/backend",
 ]
 
 [dependency-groups]
@@ -29,6 +32,7 @@ dev = [
 testpaths = [
     "qinzi-hub-internal-platform/tests",
     "play-together-early-learning/backend/tests",
+    "story-nest-bedtime-tales/backend/tests",
 ]
 
 [tool.ruff]

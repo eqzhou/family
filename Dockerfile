@@ -18,6 +18,8 @@ COPY qinzi-hub-internal-platform/pyproject.toml ./qinzi-hub-internal-platform/py
 COPY qinzi-hub-internal-platform/src ./qinzi-hub-internal-platform/src
 COPY play-together-early-learning/backend/pyproject.toml ./play-together-early-learning/backend/pyproject.toml
 COPY play-together-early-learning/backend/src ./play-together-early-learning/backend/src
+COPY story-nest-bedtime-tales/backend/pyproject.toml ./story-nest-bedtime-tales/backend/pyproject.toml
+COPY story-nest-bedtime-tales/backend/src ./story-nest-bedtime-tales/backend/src
 COPY play-together-early-learning/web/dist ./play-together-early-learning/web/dist
 
 RUN uv sync --frozen --no-dev \

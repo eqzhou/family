@@ -11,6 +11,7 @@ export type StudioChoice =
   | "english"
   | "vocab_wall"
   | "storybook"
+  | "bedtime_nest"
   | "drawing_book";
 
 export interface StudioCardDef {
@@ -146,6 +147,17 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       cardBg: "bg-[#FDF6FB] hover:bg-[#F9EBF5]",
       badgeBg: "bg-[#F6DCEF] text-[#7B2E62]",
       ctaColor: "text-[#8A346F]",
+    },
+    bedtime_nest: {
+      id: "bedtime_nest",
+      title: "故事窝·晚安伴睡",
+      voiceLabel: "故事窝晚安伴睡台！调暗灯光，听软绵绵的睡前连载故事，伴着轻柔八音盒安稳入睡吧！",
+      subtitle: "5 套晚安连载 · 暗色护眼熄屏 · 定时轻音乐伴读",
+      badge: "睡前哄睡",
+      artIcon: "star",
+      cardBg: "bg-gradient-to-br from-[#EFEAF9] to-[#FFFDF8]",
+      badgeBg: "bg-[#E2DAF7] text-[#3F2E72]",
+      ctaColor: "text-[#4C368A]",
     },
     drawing_book: {
       id: "drawing_book",

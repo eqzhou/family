@@ -26,6 +26,7 @@ COPYFILE_DISABLE=1 tar --format=ustar --no-xattrs --no-acls \
   Dockerfile .dockerignore pyproject.toml uv.lock \
   qinzi-hub-internal-platform/{pyproject.toml,src} \
   play-together-early-learning/backend/{pyproject.toml,src} \
+  story-nest-bedtime-tales/backend/{pyproject.toml,src} \
   play-together-early-learning/web/dist \
   | ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
     "sudo -n docker build --build-arg APP_UID=\$(id -u) --build-arg APP_GID=\$(id -g) --label org.opencontainers.image.revision='$revision' -t '$release' -"

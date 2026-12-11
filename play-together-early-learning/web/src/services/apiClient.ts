@@ -19,6 +19,7 @@ import type {
 } from "../types/api";
 import { adminApi } from "./adminApi.ts";
 import { authApi } from "./authApi.ts";
+import { bedtimeApi } from "./bedtimeApi.ts";
 import { growthApi } from "./growthApi.ts";
 import { requestJson } from "./httpCore.ts";
 
@@ -36,6 +37,7 @@ export {
 export const apiClient = {
   ...authApi,
   ...adminApi,
+  ...bedtimeApi,
   ...growthApi,
 
   getBootstrap(): Promise<BootstrapDTO> {
