@@ -1,6 +1,7 @@
 """Stage-aware vocabulary selection shared by learner activities and parent-led cards."""
 
 import random
+from collections.abc import Sequence
 
 from early_learning.curriculum.catalog import CORE_VOCAB, VocabWord
 from pydantic import BaseModel, Field
@@ -43,8 +44,10 @@ def select_i_plus_one_words(
     stage: str = "E0",
     count: int = 5,
     seed: int | None = None,
+    *,
+    due_word_ids: Sequence[str] | None = None,
 ) -> WordSelection:
-    """Select ~80% known review words + ~20% new words, handling 0-word cold start safely."""
+    """Select ~80% review words (prioritizing spaced-repetition due items) + ~20% new words."""
     rng = random.Random(seed)
     safe_count = max(3, count)
     allowed_stages = {"E0"}
@@ -52,16 +55,31 @@ def select_i_plus_one_words(
         allowed_stages.add("E1")
     if stage in ("E2", "E3"):
         allowed_stages.add("E2")
-
     if stage == "E3":
         allowed_stages.add("E3")
 
     stage_pool = [w for w in CORE_VOCAB if w.stage in allowed_stages]
-    known_pool = [w for w in stage_pool if w.id in known_word_ids]
-    unseen_pool = [w for w in stage_pool if w.id not in known_word_ids]
-    desired_review = min(len(known_pool), safe_count - int(bool(unseen_pool)))
-    chosen_review = rng.sample(known_pool, desired_review)
-    chosen_new = rng.sample(unseen_pool, min(len(unseen_pool), safe_count - desired_review))
+    stage_by_id = {w.id: w for w in stage_pool}
+
+    ordered_due: list[VocabWord] = []
+    seen_due: set[str] = set()
+    for wid in due_word_ids or ():
+        if wid in stage_by_id and wid not in seen_due:
+            seen_due.add(wid)
+            ordered_due.append(stage_by_id[wid])
+
+    known_pool = [w for w in stage_pool if w.id in known_word_ids and w.id not in seen_due]
+    unseen_pool = [w for w in stage_pool if w.id not in known_word_ids and w.id not in seen_due]
+
+    review_available = len(ordered_due) + len(known_pool)
+    desired_review = min(review_available, safe_count - int(bool(unseen_pool)))
+
+    chosen_review = ordered_due[:desired_review]
+    remaining_review = desired_review - len(chosen_review)
+    if remaining_review > 0:
+        chosen_review.extend(rng.sample(known_pool, min(len(known_pool), remaining_review)))
+
+    chosen_new = rng.sample(unseen_pool, min(len(unseen_pool), safe_count - len(chosen_review)))
     combined = chosen_review + chosen_new
     return WordSelection(
         target_words=[to_vocab_dto(w) for w in combined],

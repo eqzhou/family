@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from early_learning.curriculum.catalog import (
     CORE_VOCAB,
     MATH_SKILL_TITLES_ZH,
@@ -18,6 +20,7 @@ from early_learning.english_engine.generator import (
 from early_learning.math_engine.models import MathProblem
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import ChildProfile, MasteryRecord, ParentReport
+from qinzi_hub.domain.spaced_repetition import prioritized_math_review_ids
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.safety.guardrails import sanitize_tutor_hint
 from qinzi_hub.time_utils import app_today
@@ -79,20 +82,26 @@ class PlannerAgent:
         return cur_math, cur_eng
 
     def select_today_math_skills(
-        self, math_stage: str, mastery: list[MasteryRecord], count: int = 2
+        self,
+        math_stage: str,
+        mastery: list[MasteryRecord],
+        count: int = 2,
+        *,
+        as_of: date | None = None,
     ) -> list[str]:
         supported_skills = {sid for pool in MATH_SKILLS_BY_STAGE.values() for sid in pool}
-        review_first = [
-            m.skill_id
-            for m in mastery
-            if m.domain == "math" and m.needs_review and m.skill_id in supported_skills
-        ]
+        review_first = prioritized_math_review_ids(
+            mastery, supported_math_skills=supported_skills, as_of=as_of
+        )
         stage_pool = MATH_SKILLS_BY_STAGE.get(math_stage, ["count_1_5", "subitize_5"])
         # Stable ties follow curriculum order. Rotate in unpracticed and weaker skills.
         records = {m.skill_id: m for m in mastery if m.domain == "math"}
-        stage_pool = sorted(stage_pool, key=lambda sid: (
-            records[sid].level, records[sid].total_attempts
-        ) if sid in records else (0, 0))
+        stage_pool = sorted(
+            stage_pool,
+            key=lambda sid: (records[sid].level, records[sid].total_attempts)
+            if sid in records
+            else (0, 0),
+        )
         ordered: list[str] = []
         for sid in [*review_first, *stage_pool]:
             if sid not in ordered:

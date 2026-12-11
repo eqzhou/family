@@ -3,13 +3,15 @@ import type { ReactElement } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
 import { speakText } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
-import type { AgeInteractionMode, ChildProfile } from "../types/api";
+import type { AgeInteractionMode, ChildProfile, ReviewQueueSummary } from "../types/api";
 import { TokenIllustration } from "../visualizers/SvgIcons";
+import { TodayReviewBanner } from "../visualizers/TodayReviewBanner";
 
 export type { StudioChoice };
 
 interface Props {
   child: ChildProfile;
+  reviewQueue?: ReviewQueueSummary | null;
   switchingMode?: boolean;
   errorMsg?: string;
   onToggleMode: (nextMode: AgeInteractionMode) => void;
@@ -19,6 +21,7 @@ interface Props {
 
 export function ChildSubjectHub({
   child,
+  reviewQueue = null,
   switchingMode = false,
   errorMsg = "",
   onToggleMode,
@@ -114,6 +117,14 @@ export function ChildSubjectHub({
           <Volume2 className="h-6 w-6" />
         </button>
       </section>
+
+      {reviewQueue && reviewQueue.due_total > 0 && (
+        <TodayReviewBanner
+          childName={child.display_name}
+          reviewQueue={reviewQueue}
+          onStartReviewTrack={onSelectStudio}
+        />
+      )}
 
       {/* Featured Dual Core Studios */}
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">

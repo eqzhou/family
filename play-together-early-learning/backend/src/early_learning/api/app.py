@@ -15,6 +15,7 @@ from early_learning.api.auth_routes import build_auth_router
 from early_learning.api.body_limit import MaxBodySizeMiddleware
 from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
+from early_learning.api.insights_routes import build_insights_router
 from early_learning.api.learning_routes import build_learning_router
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.quota_gateway import QuotaGateway
@@ -198,6 +199,7 @@ def create_app(
         )
     )
     app.include_router(build_english_router(repo=repo, gateway_for_user=gateway_for_user))
+    app.include_router(build_insights_router(repo=repo))
     dist = web_dist_dir or (repo_root / "play-together-early-learning" / "web" / "dist")
     if dist.is_dir():
         app.mount("/", StaticFiles(directory=str(dist), html=True), name="web_spa")

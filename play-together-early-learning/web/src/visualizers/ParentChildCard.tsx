@@ -8,16 +8,19 @@ import type {
   MasteryRecord,
   MathStageCode,
   ParentReport,
+  ReviewQueueSummary,
   UpdateChildReq,
 } from "../types/api";
 import { ParentMasteryPanel } from "./ParentMasteryPanel";
 import { TokenIllustration } from "./SvgIcons";
 import { ChildProfileEditor } from "./ChildProfileEditor";
 import { ChildGrowthTrendPanel } from "./ChildGrowthTrendPanel";
+import { WeeklyGrowthCard } from "./WeeklyGrowthCard";
 
 interface Props {
   child: ChildProfile;
   masteryList: MasteryRecord[];
+  reviewQueue?: ReviewQueueSummary | null;
   report: ParentReport | null;
   stickers: EarnedSticker[];
   saving: boolean;
@@ -29,6 +32,7 @@ interface Props {
 export function ParentChildCard({
   child,
   masteryList,
+  reviewQueue = null,
   report,
   stickers,
   saving,
@@ -208,7 +212,9 @@ export function ParentChildCard({
         </div>
       </div>
 
-      <ParentMasteryPanel masteryList={masteryList} />
+      <ParentMasteryPanel masteryList={masteryList} reviewQueue={reviewQueue} />
+
+      <WeeklyGrowthCard childId={child.id} />
 
       <ChildGrowthTrendPanel childId={child.id} childName={child.display_name} />
 

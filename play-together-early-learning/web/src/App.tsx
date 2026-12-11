@@ -176,6 +176,7 @@ function AppShell(): ReactElement {
           <Suspense fallback={chunkFallback}>
             <ChildSubjectHub
               child={activeChild}
+              reviewQueue={boot.review_queues?.[activeChild.id] ?? null}
               switchingMode={switchingMode}
               errorMsg={errorMsg}
               onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}

@@ -1,6 +1,7 @@
 import { Star } from "lucide-react";
 import { type ReactElement, useState } from "react";
-import type { MasteryRecord } from "../types/api";
+import { buildReviewDueLookup, reviewReasonTag } from "../services/weeklySummaryUi";
+import type { MasteryRecord, ReviewQueueSummary } from "../types/api";
 
 const SKILL_TITLE_ZH: Record<string, string> = {
   count_1_5: "1–5 点数",
@@ -86,19 +87,25 @@ function labelForSkill(skillId: string): string {
 
 interface Props {
   masteryList: MasteryRecord[];
+  reviewQueue?: ReviewQueueSummary | null;
 }
 
-export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null {
+export function ParentMasteryPanel({ masteryList, reviewQueue = null }: Props): ReactElement | null {
   const [expanded, setExpanded] = useState(false);
   if (masteryList.length === 0) return null;
 
+  const dueLookup = buildReviewDueLookup(reviewQueue);
   const isEnglishLabSkill = (m: MasteryRecord) =>
     m.domain === "english" &&
     (ENGLISH_LAB_SKILL_IDS.has(m.skill_id) || m.skill_id.startsWith("living_room_en_"));
 
   const skillBadges = masteryList
     .filter((m) => m.domain !== "english" || isEnglishLabSkill(m))
-    .sort((a, b) => Number(b.needs_review) - Number(a.needs_review) || b.level - a.level);
+    .sort((a, b) => {
+      const aDue = dueLookup.get(`${a.domain}:${a.skill_id}`)?.priority_score ?? 0;
+      const bDue = dueLookup.get(`${b.domain}:${b.skill_id}`)?.priority_score ?? 0;
+      return bDue - aDue || Number(b.needs_review) - Number(a.needs_review) || b.level - a.level;
+    });
   const visibleBadges = expanded ? skillBadges : skillBadges.slice(0, 14);
   const hiddenCount = Math.max(0, skillBadges.length - visibleBadges.length);
   const engVocabRecords = masteryList.filter(
@@ -110,26 +117,38 @@ export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null 
     <div className="flex flex-col gap-2 rounded-2xl border border-[#2B241E]/12 bg-[#FAF6EE]/70 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-[#68594B]">
         <span>技能成长勋章（数学 / 英语拼读与对话）</span>
-        {engVocabRecords.length > 0 && (
-          <span className="rounded-full bg-[#EBF3FA] px-2.5 py-0.5 text-[#204E7A]">
-            英语词库：接触 {engVocabRecords.length} 词 · 熟练 {engMastered} 词
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {reviewQueue && reviewQueue.due_total > 0 && (
+            <span className="rounded-full bg-[#FCE8B2] px-2.5 py-0.5 text-[#7D520A]">
+              今日到期复习 {reviewQueue.due_total} 项
+            </span>
+          )}
+          {engVocabRecords.length > 0 && (
+            <span className="rounded-full bg-[#EBF3FA] px-2.5 py-0.5 text-[#204E7A]">
+              英语词库：接触 {engVocabRecords.length} 词 · 熟练 {engMastered} 词
+            </span>
+          )}
+        </div>
       </div>
 
       {skillBadges.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {visibleBadges.map((rec) => {
             const stars = Math.max(rec.correct_attempts > 0 ? 1 : 0, rec.level);
+            const dueItem = dueLookup.get(`${rec.domain}:${rec.skill_id}`);
+            const isStruggled = rec.needs_review || dueItem?.due_reason === "struggled";
+            const isScheduledDue = Boolean(dueItem) && !isStruggled;
             return (
               <span
                 key={`${rec.domain}:${rec.skill_id}`}
                 className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold ${
-                  rec.needs_review
+                  isStruggled
                     ? "border-[#D96B43] bg-[#FFF5EE] text-[#9C441F]"
-                    : rec.level >= 2
-                      ? "border-[#388660]/50 bg-[#EBF7F0] text-[#225C3E]"
-                      : "border-[#2B241E]/15 bg-white text-[#2B241E]"
+                    : isScheduledDue
+                      ? "border-[#D89216]/70 bg-[#FFF9EA] text-[#7D520A]"
+                      : rec.level >= 2
+                        ? "border-[#388660]/50 bg-[#EBF7F0] text-[#225C3E]"
+                        : "border-[#2B241E]/15 bg-white text-[#2B241E]"
                 }`}
               >
                 <span>{labelForSkill(rec.skill_id)}</span>
@@ -143,9 +162,13 @@ export function ParentMasteryPanel({ masteryList }: Props): ReactElement | null 
                     />
                   ))}
                 </span>
-                {rec.needs_review && (
-                  <span className="rounded bg-[#D96B43] px-1 text-[10px] font-extrabold text-white">
-                    巩固
+                {(isStruggled || dueItem) && (
+                  <span
+                    className={`rounded px-1 text-[10px] font-extrabold text-white ${
+                      isStruggled ? "bg-[#D96B43]" : "bg-[#D89216]"
+                    }`}
+                  >
+                    {dueItem ? reviewReasonTag(dueItem.due_reason) : "巩固"}
                   </span>
                 )}
               </span>

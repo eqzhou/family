@@ -14,6 +14,7 @@ from early_learning.agents.tutor_agents import (
     PlannerAgent,
 )
 from early_learning.artwork import remove_owned_drawing_file
+from early_learning.orchestrator.insights import build_child_review_queue
 from early_learning.orchestrator.models import (
     BootstrapDTO,
     MissionSession,
@@ -101,9 +102,14 @@ class LearningSessionOrchestrator:
     def get_bootstrap(self, user_id: str) -> BootstrapDTO:
         children = self._repo.list_children(user_id)
         gates = {c.id: self._gate_for(user_id, c) for c in children}
+        queues = {
+            c.id: build_child_review_queue(c.id, self._repo.list_mastery(user_id, c.id))
+            for c in children
+        }
         return BootstrapDTO(
             children=children,
             time_gates=gates,
+            review_queues=queues,
             budget=self._gateway.get_budget_summary(),
         )
 
@@ -294,10 +300,14 @@ class LearningSessionOrchestrator:
 
     def get_parent_dashboard(self, user_id: str) -> ParentDashboardDTO:
         children = self._repo.list_children(user_id)
+        mastery_by_child = {c.id: self._repo.list_mastery(user_id, c.id) for c in children}
         return ParentDashboardDTO(
             children=children,
             time_gates={c.id: self._gate_for(user_id, c) for c in children},
-            mastery_by_child={c.id: self._repo.list_mastery(user_id, c.id) for c in children},
+            mastery_by_child=mastery_by_child,
+            review_queues={
+                c.id: build_child_review_queue(c.id, mastery_by_child[c.id]) for c in children
+            },
             reports={c.id: self._repo.get_latest_report(user_id, c.id) for c in children},
             stickers_by_child={c.id: self._repo.list_stickers(user_id, c.id) for c in children},
             budget=self._gateway.get_budget_summary(),

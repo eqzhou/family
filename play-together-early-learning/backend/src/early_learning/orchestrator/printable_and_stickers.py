@@ -21,6 +21,7 @@ from early_learning.orchestrator.models import (
 )
 from pydantic import BaseModel
 from qinzi_hub.domain.models import EarnedSticker, LearningAttempt
+from qinzi_hub.domain.spaced_repetition import prioritized_english_review_ids
 from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
@@ -252,9 +253,14 @@ def create_printable_worksheet(
         )
 
     known = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
+    due_words = prioritized_english_review_ids(mastery, allowed_vocab_ids=VOCAB_BY_ID, as_of=today)
     words = (
         select_i_plus_one_words(
-            known, stage=child.english_stage, count=english_count, seed=child_seed
+            known,
+            stage=child.english_stage,
+            count=english_count,
+            seed=child_seed,
+            due_word_ids=due_words,
         ).target_words
         if english_count
         else []

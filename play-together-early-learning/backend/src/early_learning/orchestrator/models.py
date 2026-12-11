@@ -18,6 +18,7 @@ from qinzi_hub.domain.models import (
     ParentReport,
     TimeGateState,
 )
+from qinzi_hub.domain.spaced_repetition import ReviewQueueSummary
 
 
 class TimeGateLockedError(Exception):
@@ -108,6 +109,7 @@ class PrintableWorksheetDTO(BaseModel):
 class BootstrapDTO(BaseModel):
     children: list[ChildProfile]
     time_gates: dict[str, TimeGateState]
+    review_queues: dict[str, ReviewQueueSummary] = Field(default_factory=dict)
     budget: BudgetSummary
 
 
@@ -115,6 +117,7 @@ class ParentDashboardDTO(BaseModel):
     children: list[ChildProfile]
     time_gates: dict[str, TimeGateState]
     mastery_by_child: dict[str, list[MasteryRecord]]
+    review_queues: dict[str, ReviewQueueSummary] = Field(default_factory=dict)
     reports: dict[str, ParentReport | None]
     stickers_by_child: dict[str, list[EarnedSticker]] = Field(default_factory=dict)
     budget: BudgetSummary

@@ -3,6 +3,8 @@ import type {
   ChildHeartbeatResponse,
   ChildHistoryResponse,
   HeartbeatSource,
+  ReviewQueueSummary,
+  WeeklyGrowthSummary,
 } from "../types/api";
 import { requestJson } from "./httpCore.ts";
 
@@ -10,6 +12,18 @@ export const growthApi = {
   getChildHistory(childId: string, days = 14): Promise<ChildHistoryResponse> {
     return requestJson<ChildHistoryResponse>(
       `/api/parent/children/${encodeURIComponent(childId)}/history?days=${days}`,
+    );
+  },
+
+  getChildReviewQueue(childId: string): Promise<ReviewQueueSummary> {
+    return requestJson<ReviewQueueSummary>(
+      `/api/children/${encodeURIComponent(childId)}/review-queue`,
+    );
+  },
+
+  getChildWeeklySummary(childId: string): Promise<WeeklyGrowthSummary> {
+    return requestJson<WeeklyGrowthSummary>(
+      `/api/parent/children/${encodeURIComponent(childId)}/weekly-summary`,
     );
   },
 

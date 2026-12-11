@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from early_learning.agents.tutor_agents import EnglishBuddyAgent, PlannerAgent
+from early_learning.curriculum.catalog import VOCAB_BY_ID
 from early_learning.english_engine.director_cards import build_director_cards
 from early_learning.english_engine.generator import (
     build_english_activity,
@@ -11,6 +12,7 @@ from early_learning.english_engine.generator import (
 from early_learning.math_engine.generator import build_buggy_robot_case, build_problem
 from early_learning.orchestrator.models import MissionStep, TrainingTrack
 from qinzi_hub.domain.models import ChildProfile, MasteryRecord
+from qinzi_hub.domain.spaced_repetition import prioritized_english_review_ids
 
 
 def build_steps_for_track(
@@ -23,11 +25,14 @@ def build_steps_for_track(
 ) -> tuple[list[MissionStep], list[str]]:
     """Construct steps and practiced English word IDs for the requested training track."""
     known_words = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
+    due_words = prioritized_english_review_ids(mastery, allowed_vocab_ids=VOCAB_BY_ID)
     steps: list[MissionStep] = []
 
     # Standalone Storybook mode works identically for both Sister & Brother parent-child reading!
     if track == "storybook":
-        word_sel = select_i_plus_one_words(known_words, stage=child.english_stage, count=4)
+        word_sel = select_i_plus_one_words(
+            known_words, stage=child.english_stage, count=4, due_word_ids=due_words
+        )
         story_act = build_english_activity("micro_story", word_sel, child_name=child.display_name)
         story_pages = english_buddy.build_story_pages(word_sel, child)
         story_act.story_pages = story_pages
@@ -75,7 +80,7 @@ def build_steps_for_track(
         blend = child.english_stage in ("E2", "E3")
         listen_count = 3 if blend else 4
         word_sel = select_i_plus_one_words(
-            known_words, stage=child.english_stage, count=listen_count
+            known_words, stage=child.english_stage, count=listen_count, due_word_ids=due_words
         )
         for idx in range(4):
             kind = "cvc_blend" if blend and idx == 3 else "listen_pick"
@@ -96,7 +101,9 @@ def build_steps_for_track(
     buggy = build_buggy_robot_case(skill_id=math_skills[0])
     steps.append(MissionStep(step_id="step-2", index=2, kind="buggy_robot", buggy_robot=buggy))
 
-    word_sel = select_i_plus_one_words(known_words, stage=child.english_stage, count=4)
+    word_sel = select_i_plus_one_words(
+        known_words, stage=child.english_stage, count=4, due_word_ids=due_words
+    )
     eng_kind = "cvc_blend" if child.english_stage in ("E2", "E3") else "listen_pick"
     act1 = build_english_activity(eng_kind, word_sel, child_name=child.display_name)
     steps.append(MissionStep(step_id="step-3", index=3, kind="english", english_activity=act1))

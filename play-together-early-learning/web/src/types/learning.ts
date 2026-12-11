@@ -217,6 +217,52 @@ export interface ChildHistoryResponse {
   summary: ChildHistorySummary;
 }
 
+export type ReviewDueReason = "struggled" | "overdue" | "due_today";
+
+export interface ReviewItem {
+  domain: "math" | "english" | "ai_literacy";
+  skill_id: string;
+  label: string;
+  level: number;
+  due_reason: ReviewDueReason;
+  overdue_days: number;
+  next_review_date: string;
+  priority_score: number;
+  last_practiced: string | null;
+}
+
+export interface ReviewQueueSummary {
+  child_id: string;
+  as_of_date: string;
+  due_total: number;
+  math_due_count: number;
+  english_due_count: number;
+  math_due: ReviewItem[];
+  english_due: ReviewItem[];
+  recommended_track: "math" | "english" | null;
+}
+
+export interface WeeklyGrowthSummary {
+  child_id: string;
+  child_name: string;
+  week_start: string;
+  week_end: string;
+  active_days: number;
+  total_elapsed_seconds: number;
+  total_completed_missions: number;
+  prev_week_elapsed_seconds: number;
+  prev_week_completed_missions: number;
+  elapsed_delta_seconds: number;
+  mastered_math_count: number;
+  mastered_english_words: number;
+  due_review_count: number;
+  practiced_this_week_skills: string[];
+  highlights_zh: string[];
+  next_week_focus_zh: string[];
+  dinner_table_prompt_zh: string;
+  share_text_zh: string;
+}
+
 export type HeartbeatSource =
   | "general"
   | "storybook"

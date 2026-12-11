@@ -4,6 +4,7 @@ import type {
   MasteryRecord,
   MathStageCode,
   ParentReport,
+  ReviewQueueSummary,
   TimeGateState,
 } from "./learning";
 
@@ -58,6 +59,9 @@ export type {
   PrintableAnswerItem,
   PrintableSubject,
   PrintableWorksheetDTO,
+  ReviewDueReason,
+  ReviewItem,
+  ReviewQueueSummary,
   SessionStats,
   StepSubmissionResult,
   StoryPageDTO,
@@ -65,6 +69,7 @@ export type {
   TrainingTrack,
   VocabCardDTO,
   VocabWallItem,
+  WeeklyGrowthSummary,
 } from "./learning";
 
 export interface ChildProfile {
@@ -139,6 +144,7 @@ export interface IllustratedStorybook {
 export interface BootstrapDTO {
   children: ChildProfile[];
   time_gates: Record<string, TimeGateState>;
+  review_queues?: Record<string, ReviewQueueSummary>;
   budget: BudgetSummary;
   user: PublicUser;
   quota: UserDailyQuota;
@@ -148,6 +154,7 @@ export interface ParentDashboardDTO {
   children: ChildProfile[];
   time_gates: Record<string, TimeGateState>;
   mastery_by_child: Record<string, MasteryRecord[]>;
+  review_queues?: Record<string, ReviewQueueSummary>;
   reports: Record<string, ParentReport | null>;
   stickers_by_child: Record<string, EarnedSticker[]>;
   budget: BudgetSummary;
