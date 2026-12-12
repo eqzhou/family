@@ -22,7 +22,7 @@ from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
 from early_learning.math_engine.generator import build_problem
 from early_learning.math_engine.models import MathProblem
 from early_learning.quota_gateway import QuotaGateway
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import IllustratedStorybook, LearningAttempt
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
@@ -245,7 +245,12 @@ def build_content_router(
 
     @router.get("/api/math-labs/{child_id}/challenge")
     def get_math_lab_challenge(
-        principal: PrincipalDep, child_id: str, lab: str = "flash", difficulty: int = 1
+        principal: PrincipalDep,
+        child_id: str,
+        lab: str = "flash",
+        difficulty: int = 1,
+        exclude_answer: str = Query(default="", max_length=16),
+        exclude_icon: str = Query(default="", max_length=32),
     ) -> MathProblem:
         try:
             _ = repo.get_child(principal.user_id, child_id)
@@ -254,7 +259,12 @@ def build_content_router(
         skill_id = _LAB_SKILL_MAP.get(lab)
         if skill_id is None:
             raise HTTPException(status_code=400, detail=f"未知数感实验模块: {lab}")
-        return build_problem(skill_id=skill_id, difficulty=max(1, min(2, difficulty)))
+        return build_problem(
+            skill_id=skill_id,
+            difficulty=max(1, min(2, difficulty)),
+            exclude_answer=exclude_answer.strip(),
+            exclude_icon=exclude_icon.strip(),
+        )
 
     @router.post("/api/math-labs/{child_id}/record")
     def record_math_lab_practice(

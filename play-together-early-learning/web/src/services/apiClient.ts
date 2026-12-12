@@ -255,9 +255,13 @@ export const apiClient = {
     childId: string,
     lab: "flash" | "number_line" | "plate_split" | "compare_diff" | "mini_shop",
     difficulty: 1 | 2 = 1,
+    options?: { excludeAnswer?: string; excludeIcon?: string },
   ): Promise<MathProblem> {
+    const params = new URLSearchParams({ lab, difficulty: String(difficulty) });
+    if (options?.excludeAnswer) params.set("exclude_answer", options.excludeAnswer);
+    if (options?.excludeIcon) params.set("exclude_icon", options.excludeIcon);
     return requestJson<MathProblem>(
-      `/api/math-labs/${encodeURIComponent(childId)}/challenge?lab=${lab}&difficulty=${difficulty}`,
+      `/api/math-labs/${encodeURIComponent(childId)}/challenge?${params.toString()}`,
     );
   },
 

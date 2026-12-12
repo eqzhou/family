@@ -27,6 +27,21 @@ _SHOP_CATALOG: tuple[tuple[str, str, int], ...] = (
 )
 
 
+def _pick_distinct_int(
+    candidates: list[int],
+    rng: random.Random,
+    exclude_answer: str,
+) -> int:
+    """Choose a candidate integer, excluding ``exclude_answer`` when alternatives remain."""
+    cleaned = exclude_answer.strip()
+    if cleaned.isdigit():
+        excluded = int(cleaned)
+        filtered = [c for c in candidates if c != excluded]
+        if filtered:
+            return rng.choice(filtered)
+    return rng.choice(candidates)
+
+
 def build_number_sense_problem(
     skill_id: str,
     pid: str,
@@ -34,23 +49,49 @@ def build_number_sense_problem(
     rng: random.Random,
     icon_key: str,
     unit_zh: str,
+    *,
+    exclude_answer: str = "",
 ) -> MathProblem | None:
     """Build deterministic problem for any of the 5 number-sense lab skill IDs."""
     title = MATH_SKILL_TITLES_ZH.get(skill_id, skill_id)
 
     if skill_id == "flash_subitize":
         if difficulty <= 1:
-            total = rng.randint(2, 5)
-            group_a = rng.randint(1, total - 1) if total <= 3 else rng.choice([2, 3])
-            group_b = total - group_a
-            layout = "dice" if total <= 6 and rng.choice([True, False]) else "split_groups"
+            total = _pick_distinct_int([1, 2, 3, 4, 5, 6], rng, exclude_answer)
+            if total == 1:
+                group_a, group_b = 1, 0
+                layout = "dice"
+            else:
+                if total == 2:
+                    group_a = 1
+                elif total == 3:
+                    group_a = rng.choice([1, 2])
+                elif total == 6:
+                    group_a = rng.choice([2, 3, 4])
+                else:
+                    group_a = rng.choice([2, 3])
+                group_b = total - group_a
+                layout = "dice" if rng.choice([True, False]) else "split_groups"
             flash_ms = 2000
         else:
-            total = rng.randint(5, 10)
+            total = _pick_distinct_int([5, 6, 7, 8, 9, 10], rng, exclude_answer)
             group_a = rng.randint(2, min(5, total - 1))
             group_b = total - group_a
             layout = rng.choice(["split_groups", "scattered"])
             flash_ms = 1700
+
+        if total == 1:
+            hint_1 = "用手指点着图，数完就停住！"
+            hint_2 = "正中间只有孤单的这颗，仔细看清楚哦！"
+            hint_3 = "正中间只有 1 个！"
+        else:
+            hint_1 = "可以用手指点着图案，慢慢数。"
+            hint_2 = (
+                "从上往下，一行一行数一数。"
+                if layout == "dice"
+                else f"一边有 {group_a} 个，另一边有 {group_b} 个，合起来是多少？"
+            )
+            hint_3 = f"一起数一遍，{'、'.join(str(i) for i in range(1, total + 1))}，一共有 {total} 个！"
 
         return MathProblem(
             problem_id=pid,
@@ -61,13 +102,7 @@ def build_number_sense_problem(
             equation_display="⚡ 快闪识数 ?",
             expected_answer=str(total),
             forbidden_spoiler_tokens=spoilers_for_int(total),
-            socratic_hints=[
-                "可以用手指点着图案，慢慢数。",
-                "从上往下，一行一行数一数。"
-                if layout == "dice"
-                else f"一边有 {group_a} 个，另一边有 {group_b} 个，合起来是多少？",
-                f"一起数一遍，{'、'.join(str(i) for i in range(1, total + 1))}，一共有 {total} 个！",
-            ],
+            socratic_hints=[hint_1, hint_2, hint_3],
             visual_spec=MathVisualSpec(
                 kind="flash_dots",
                 icon_key=icon_key,

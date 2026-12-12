@@ -19,7 +19,7 @@ from qinzi_hub.domain.models import ChildProfile, EarnedSticker, LearningAttempt
 from qinzi_hub.gateway.mock_gateway import DeterministicMockAdapter
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
-from qinzi_hub.safety.guardrails import evaluate_time_gate
+from qinzi_hub.safety.guardrails import evaluate_time_gate, sanitize_tutor_hint
 from qinzi_hub.time_utils import app_today
 
 
@@ -244,3 +244,41 @@ def test_wind_down_time_gate_and_whole_child_five_domain_weekly_api(tmp_path: Pa
     assert by_key["social_habits"]["active"] is True
     assert by_key["health_outdoor"]["active"] is True
     assert "五维点亮" in w2["share_text_zh"]
+
+
+def test_flash_subitize_covers_1_to_6_and_avoids_adjacent_repeats(tmp_path: Path) -> None:
+    seen_totals: set[str] = set()
+    for seed in range(120):
+        prob = build_problem("flash_subitize", difficulty=1, seed=seed)
+        seen_totals.add(prob.expected_answer)
+        if prob.expected_answer == "1":
+            sanitized = sanitize_tutor_hint(
+                prob.socratic_hints[0],
+                set(prob.forbidden_spoiler_tokens),
+                attempt_number=1,
+                fallback_hint=prob.socratic_hints[1],
+            )
+            assert sanitized == prob.socratic_hints[0]
+    assert seen_totals == {"1", "2", "3", "4", "5", "6"}
+
+    _, _, bob, _, _, _ = accounts(tmp_path)
+    child_id = add_child(bob)
+    prev_ans, prev_icon = "", ""
+    for _ in range(16):
+        res = bob.get(
+            f"/api/math-labs/{child_id}/challenge",
+            params={
+                "lab": "flash",
+                "difficulty": 1,
+                "exclude_answer": prev_ans,
+                "exclude_icon": prev_icon,
+            },
+        )
+        assert res.status_code == 200
+        prob = res.json()
+        if prev_ans:
+            assert prob["expected_answer"] != prev_ans
+            assert prob["visual_spec"]["icon_key"] != prev_icon
+        prev_ans = prob["expected_answer"]
+        prev_icon = prob["visual_spec"]["icon_key"]
+

@@ -12,14 +12,44 @@ from early_learning.math_engine.models import BuggyRobotProblem, GradeOutcome, M
 from early_learning.math_engine.number_sense import build_number_sense_problem
 
 
-def build_problem(skill_id: str, difficulty: int = 1, seed: int | None = None) -> MathProblem:
+def build_problem(
+    skill_id: str,
+    difficulty: int = 1,
+    seed: int | None = None,
+    *,
+    exclude_answer: str = "",
+    exclude_icon: str = "",
+) -> MathProblem:
     """Deterministically generate a math problem and exact visual spec."""
     rng = random.Random(seed)
-    icon_key, unit_zh = rng.choice(COUNTABLE_ICONS)
+    icon_pool = [item for item in COUNTABLE_ICONS if item[0] != exclude_icon] or list(COUNTABLE_ICONS)
+    icon_key, unit_zh = rng.choice(icon_pool)
     pid = f"math-{skill_id}-{uuid.uuid4().hex[:8]}"
 
-    ns_prob = build_number_sense_problem(skill_id, pid, difficulty, rng, icon_key, unit_zh)
+    ns_prob = build_number_sense_problem(
+        skill_id,
+        pid,
+        difficulty,
+        rng,
+        icon_key,
+        unit_zh,
+        exclude_answer=exclude_answer,
+    )
     if ns_prob is not None:
+        if exclude_answer and seed is None and ns_prob.expected_answer == exclude_answer:
+            for _ in range(5):
+                retry_icon, retry_unit = rng.choice(icon_pool)
+                retry_prob = build_number_sense_problem(
+                    skill_id,
+                    f"math-{skill_id}-{uuid.uuid4().hex[:8]}",
+                    difficulty,
+                    rng,
+                    retry_icon,
+                    retry_unit,
+                    exclude_answer=exclude_answer,
+                )
+                if retry_prob is not None and retry_prob.expected_answer != exclude_answer:
+                    return retry_prob
         return ns_prob
 
     m0_m1 = build_m0_m1_problem(skill_id, pid, difficulty, rng, icon_key, unit_zh)

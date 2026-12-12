@@ -63,7 +63,9 @@ export function NumberSenseLabView({
       onSelectTab={setActiveTab}
       onBack={onBack}
     >
-      {activeTab === "flash" && <FlashSubitizeLab childId={child.id} onStarEarned={earnStar} />}
+      {activeTab === "flash" && (
+        <FlashSubitizeLab childId={child.id} onStarEarned={earnStar} onRestBack={onBack} />
+      )}
       {activeTab === "number_line" && <NumberLineLab childId={child.id} onStarEarned={earnStar} />}
       {activeTab === "plate_split" && <PlateSplitLab childId={child.id} onStarEarned={earnStar} />}
       {activeTab === "compare_shop" && (

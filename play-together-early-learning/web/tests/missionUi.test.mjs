@@ -9,8 +9,15 @@ import {
   recommendEyeCareSeconds,
   withCompletedStep,
 } from "../src/services/missionUi.ts";
+import { apiClient } from "../src/services/apiClient.ts";
 import { describeResume } from "../src/services/resumeUi.ts";
 import { buildStudioCatalog } from "../src/data/studioCatalog.ts";
+import {
+  FLASH_ROUND_SIZE,
+  isFlashRoundComplete,
+  recordFlashSolved,
+  summarizeFlashRound,
+} from "../src/visualizers/labs/flashRoundProgress.ts";
 
 const math = {
   step_id: "math", completed: false,
@@ -133,4 +140,39 @@ test("gentle eye-care wind-down, age-calibrated limits, and real-world Feynman t
     buggy_robot: { explain_fix_zh: "凑十" },
   };
   assert.match(buildRealWorldTransferTip([robotStep]).title, /费曼小老师/);
+});
+
+test("flash round progress completes after 5 unique solves and passes exclude params on next challenge", async (t) => {
+  let round = [];
+  for (let i = 1; i <= FLASH_ROUND_SIZE; i += 1) {
+    assert.equal(isFlashRoundComplete(round), false);
+    round = recordFlashSolved(round, {
+      problemId: `p-${i}`,
+      answer: String(i),
+      iconKey: "apple",
+      firstTry: i !== 3,
+    });
+  }
+  // Duplicate submission for same problemId must not inflate count
+  round = recordFlashSolved(round, { problemId: "p-5", answer: "5", iconKey: "apple", firstTry: false });
+  assert.equal(round.length, FLASH_ROUND_SIZE);
+  assert.equal(isFlashRoundComplete(round), true);
+
+  const summary = summarizeFlashRound(round, 1);
+  assert.equal(summary.firstTryCount, 4);
+  assert.equal(summary.totalCount, 5);
+  assert.match(summary.headlineZh, /第 1 轮 5 题快闪/);
+
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(url);
+    return Response.json({});
+  });
+  await apiClient.getMathLabChallenge("sister", "flash", 1);
+  await apiClient.getMathLabChallenge("sister", "flash", 1, { excludeAnswer: "4", excludeIcon: "apple" });
+  assert.equal(urls[0], "/api/math-labs/sister/challenge?lab=flash&difficulty=1");
+  assert.equal(
+    urls[1],
+    "/api/math-labs/sister/challenge?lab=flash&difficulty=1&exclude_answer=4&exclude_icon=apple",
+  );
 });
