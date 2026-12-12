@@ -1,4 +1,4 @@
-import { ArrowLeft, EyeOff, Moon, Plus, Volume2 } from "lucide-react";
+import { ArrowLeft, EyeOff, Moon, Plus } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import {
@@ -8,6 +8,7 @@ import {
   createBedtimeLullabyPlayer,
   formatSleepCountdown,
 } from "../services/bedtimeAudio";
+import { useReadingReward } from "../services/useReadingReward";
 import { useBedtimeResume } from "../services/useBedtimeResume";
 import { speakSequence, stopSpeaking } from "../speech/speechBridge";
 import type {
@@ -19,6 +20,7 @@ import type {
 } from "../types/api";
 import { BedtimeComposerCard } from "../visualizers/BedtimeComposerCard";
 import { BedtimePlayerStage } from "../visualizers/BedtimePlayerStage";
+import { BedtimePlaylistSection } from "../visualizers/BedtimePlaylistSection";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 
 interface Props {
@@ -48,7 +50,8 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
   const latestRef = useRef({ playlist, languageMode, itemIdx, pageIdx });
   latestRef.current = { playlist, languageMode, itemIdx, pageIdx };
 
-  const starToast = useBedtimeResume({
+  const { starToast, finish } = useReadingReward(child.id, "bedtime");
+  useBedtimeResume({
     childId: child.id, initialCursor, playlist, itemIdx, pageIdx, languageMode, sleepMinutes,
     onRestore: (patch) => {
       setItemIdx(patch.itemIdx);
@@ -133,6 +136,7 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
       if (segments.length > 0) {
         const completed = await speakSequence(segments);
         if (!completed || token !== runTokenRef.current) break;
+        if (cursor.pageIndex === currentItem.book.pages.length - 1) finish(currentItem.book);
       }
       cursor = computeNextTrackCursor(
         latestRef.current.playlist?.items ?? [],
@@ -298,47 +302,16 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
                 />
               )}
 
-              <section className="flex flex-col gap-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-                  <h3 className="text-sm font-extrabold text-[#D9D2C5]">
-                    今晚连播片单（{playlist.items.length} 个故事）
-                  </h3>
-                  <span className="text-xs font-medium text-[#9F9BB2]">
-                    {playlist.ambient_lullaby_hint_zh}
-                  </span>
-                </div>
-
-                {playlist.items.length === 0 ? (
-                  <p className="rounded-2xl border border-white/10 bg-[#1B1F31] p-5 text-center text-sm font-semibold text-[#B8B4C9]">
-                    书架还没有睡前故事，在上方选一位晚安小伙伴生成第一集吧！
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {playlist.items.map((item, idx) => {
-                      const active = idx === itemIdx;
-                      return (
-                        <button
-                          key={item.book.id}
-                          type="button"
-                          onClick={() => { stopPlayback(false); setItemIdx(idx); setPageIdx(0); }}
-                          className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
-                            active ? "border-[#F4C97A] bg-[#242942]" : "border-white/10 bg-[#1B1F31] hover:border-[#F4C97A]/40"
-                          }`}
-                        >
-                          <div className="min-w-0 flex-1">
-                            <span className="text-[10px] font-bold text-[#F4C97A]">{item.series_badge_zh}</span>
-                            <p className="truncate text-sm font-extrabold text-[#F9EEDB]">《{item.book.title_zh}》</p>
-                            <p className="mt-0.5 text-[11px] font-medium text-[#9F9BB2]">
-                              {item.page_count} 页 · 约 {Math.max(1, Math.round(item.estimated_seconds / 60))} 分钟
-                            </p>
-                          </div>
-                          <Volume2 className={`h-4 w-4 shrink-0 ${active ? "text-[#F4C97A]" : "text-[#7D7B91]"}`} />
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
+              <BedtimePlaylistSection
+                items={playlist.items}
+                activeIdx={itemIdx}
+                lullabyHintZh={playlist.ambient_lullaby_hint_zh}
+                onSelectItem={(idx) => {
+                  stopPlayback(false);
+                  setItemIdx(idx);
+                  setPageIdx(0);
+                }}
+              />
             </>
           )
         )}

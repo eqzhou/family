@@ -286,7 +286,7 @@ def test_session_idempotent_completion_brother_reports_and_story_sync(tmp_path: 
     assert "living_room_en_" not in joined_strengths
     assert "living_room_en_" not in joined_dinner
     assert "早安伸懒腰" in joined_strengths
-    assert "绿青蛙跳跳操" in joined_strengths
+    assert "手指小青蛙" in joined_strengths
 
 
 def test_english_grammar_recast_math_copy_and_sticker_pluralization(tmp_path: Path) -> None:

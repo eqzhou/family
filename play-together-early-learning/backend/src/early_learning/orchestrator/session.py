@@ -167,31 +167,32 @@ class LearningSessionOrchestrator:
                 raise KeyError("未找到学习步骤")
             attempts = active.attempts.setdefault(step_id, {})
             key = (attempt_number, answer.strip())
-            result = attempts.get(key)
+            if step.completed and not attempts:
+                # A restored step has already been persisted, including its side effects.
+                return StepSubmissionResult(
+                    correct=step.outcome == "correct",
+                    step_completed=True,
+                    session_completed=all(s.completed for s in session.steps),
+                    coach_feedback_zh="这张已跳过。" if step.outcome == "skipped" else "这一关已记录。",
+                )
+            result = next(reversed(attempts.values())) if step.completed else attempts.get(key)
+            if result is not None and not result.session_completed and all(
+                s.completed for s in session.steps
+            ):
+                # A delayed retry of an earlier step must not reopen a finished group.
+                return result.model_copy(update={"session_completed": True, "stars_earned": 0})
             if result is None:
-                if step.completed:
-                    result = (
-                        next(reversed(attempts.values()))
-                        if attempts
-                        else StepSubmissionResult(
-                            correct=True,
-                            step_completed=True,
-                            session_completed=all(s.completed for s in session.steps),
-                            coach_feedback_zh="这一关已经完成啦，继续下一关吧！",
-                        )
-                    )
-                else:
-                    result = grade_step(
-                        self._repo,
-                        self._gateway_for_user(user_id),
-                        user_id,
-                        session,
-                        active.struggles,
-                        step,
-                        answer,
-                        len(attempts) + 1,
-                    )
-                    attempts[key] = result
+                result = grade_step(
+                    self._repo,
+                    self._gateway_for_user(user_id),
+                    user_id,
+                    session,
+                    active.struggles,
+                    step,
+                    answer,
+                    step.attempt_count + 1,
+                )
+                attempts[key] = result
             attach_completed_mission_report(
                 repo=self._repo,
                 gateway=self._gateway_for_user(user_id),

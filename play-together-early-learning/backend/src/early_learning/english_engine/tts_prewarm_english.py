@@ -36,9 +36,9 @@ _TODDLER_PICTURE_CUES: tuple[tuple[str, str], ...] = (
 )
 
 _TODDLER_RHYTHM_CHANTS: tuple[str, ...] = (
-    "Green frog, green frog, jump, jump, jump! One, two, three, jump up high!",
+    "Green frog, green frog, jump, jump, jump! One, two, three, jump!",
     "Yellow duck, yellow duck, quack, quack, quack! Swim, swim, swim in the sunny pond!",
-    "Clap your hands! Clap, clap, clap! Spin around! Spin, spin, spin! Now STOP!",
+    "Clap your hands! Clap, clap, clap! Wave your hands! Wave, wave, wave! Now STOP!",
     "Big brown bear, stomp, stomp, stomp! Sleepy bear, shhh, go to sleep!",
     "Yellow bus, beep, beep, beep! Wheels go round and round, all through the town!",
     "Twinkle, twinkle, little star! Open and shut your hands! Goodnight, sweet star!",

@@ -44,6 +44,8 @@ export function ChildSubjectHub({
   onBackHome,
 }: Props): ReactElement {
   const [starJarOpen, setStarJarOpen] = useState(false);
+  const [showMore, setShowMore] = useState(false);
+  const [confirmMode, setConfirmMode] = useState(false);
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
@@ -62,7 +64,7 @@ export function ChildSubjectHub({
         ? ["toddler_play", "toddler_english", "forest_theater"]
         : ["math_lab", "phonics_lab", "spatial_time", "forest_theater"],
     });
-  } else {
+  } else if (!isToddler || showMore) {
     groupRows.push({ heading: "分科学习", ids: ["math", "english"] });
     groupRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
     if (isToddler) groupRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
@@ -104,19 +106,34 @@ export function ChildSubjectHub({
 
           <button
             type="button"
+            aria-expanded={confirmMode}
             disabled={switchingMode}
             onClick={() => {
               playTapPop();
-              onToggleMode(isDirector ? "explorer" : "director");
+              setConfirmMode((open) => !open);
             }}
             className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
-            {isDirector ? "实景卡模式 · 切换直接点玩" : "直接点玩 · 切换实景卡"}
+            {isDirector ? "陪玩模式" : "点玩模式"} · 家长切换
           </button>
         </div>
       </header>
 
+      {confirmMode && (
+        <section className="paper-card flex flex-wrap items-center gap-3 rounded-2xl p-4">
+          <p className="flex-1 basis-56 text-sm font-semibold">
+            {isDirector ? "切换后，孩子可以自己点图答题。" : "切换后，由大人拿着游戏卡陪孩子玩。"}
+            数学和英语会换成对应模式的活动。
+          </p>
+          <button type="button" className="min-h-11 px-3 font-bold" onClick={() => setConfirmMode(false)}>保持原样</button>
+          <button type="button" className="min-h-11 rounded-full bg-[#327451] px-5 font-bold text-white"
+            onClick={() => {
+              setConfirmMode(false);
+              onToggleMode(isDirector ? "explorer" : "director");
+            }}>确认切换</button>
+        </section>
+      )}
       {errorMsg && (
         <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
           {errorMsg}
@@ -247,6 +264,13 @@ export function ChildSubjectHub({
         })}
       </section>
 
+      {isToddler && !isDirector && (
+        <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)}
+          className="min-h-12 self-center rounded-full border border-[#68594B]/30 bg-[#FFFDF8] px-6 font-bold text-[#68594B]">
+          {showMore ? "收起进阶游戏" : "和大人一起玩进阶游戏"}
+        </button>
+      )}
+
       {/* Clean Domain-Grouped Companion Studios */}
       <div className="flex flex-col gap-5">
         {groupRows.map((row) => (
@@ -273,7 +297,7 @@ export function ChildSubjectHub({
                         playTapPop();
                         void speakText(st.voiceLabel, "zh-CN", { style: "story_zh" });
                       }}
-                      className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[#2B241E]/15 bg-white/90 text-[#68594B] transition hover:bg-[#F6D58E] hover:text-[#2B241E]"
+                      className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-[#2B241E]/15 bg-white/90 text-[#68594B] transition hover:bg-[#F6D58E] hover:text-[#2B241E]"
                     >
                       <Volume2 className="h-3.5 w-3.5" />
                     </button>
@@ -284,7 +308,7 @@ export function ChildSubjectHub({
                         playTapPop();
                         onSelectStudio(st.id);
                       }}
-                      className="flex w-full items-center gap-3.5 pr-8 text-left"
+                      className="flex w-full items-center gap-3.5 pr-11 text-left"
                     >
                       <TokenIllustration iconKey={st.artIcon} size={62} />
                       <div className="min-w-0 flex-1">

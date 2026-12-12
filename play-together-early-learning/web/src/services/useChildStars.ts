@@ -1,86 +1,70 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChildStarSummary, ClientAwardSource } from "../types/api";
 import { apiClient } from "./apiClient";
+import { emptyBalance, reconcileBalance } from "./starBalance";
 
 export function useChildStars(childId: string, initialSummary?: ChildStarSummary | null) {
+  const initial = initialSummary?.child_id === childId ? initialSummary : emptyBalance;
+  const [balance, setBalance] = useState(initial);
   const [sessionStars, setSessionStars] = useState(0);
-  const [availableStars, setAvailableStars] = useState(initialSummary?.available_stars ?? 0);
-  const [totalEarned, setTotalEarned] = useState(initialSummary?.total_earned ?? 0);
-  const [todayEarned, setTodayEarned] = useState(initialSummary?.today_earned ?? 0);
   const [burstKey, setBurstKey] = useState(0);
   const [cappedNote, setCappedNote] = useState("");
-  const mountedRef = useRef(true);
+  const generation = useRef(0);
 
   useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
+    const token = ++generation.current;
     setSessionStars(0);
     setCappedNote("");
-    if (initialSummary && initialSummary.child_id === childId) {
-      setAvailableStars(initialSummary.available_stars);
-      setTotalEarned(initialSummary.total_earned);
-      setTodayEarned(initialSummary.today_earned);
-    }
-    let cancelled = false;
-    void apiClient
-      .getChildStars(childId, 5)
-      .then((res) => {
-        if (cancelled || !mountedRef.current) return;
-        setAvailableStars(res.summary.available_stars);
-        setTotalEarned(res.summary.total_earned);
-        setTodayEarned(res.summary.today_earned);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [childId, initialSummary?.child_id]);
+    setBalance(initial);
+    void apiClient.getChildStars(childId, 5).then(({ summary }) => {
+      if (token === generation.current && summary.child_id === childId) {
+        setBalance((prev) => reconcileBalance(prev, summary));
+      }
+    }).catch(() => {
+      if (token === generation.current) setCappedNote("星星罐暂时没同步，可以先玩。");
+    });
+    return () => { generation.current += 1; };
+  }, [childId]);
 
-  const recordClientStar = useCallback(
-    (source: ClientAwardSource, reasonZh: string, delta = 1, sourceKey?: string) => {
-      setSessionStars((s) => s + delta);
-      setAvailableStars((s) => s + delta);
-      setTotalEarned((s) => s + delta);
-      setTodayEarned((s) => s + delta);
-      setBurstKey((k) => k + 1);
-      void apiClient
-        .awardChildStarSafe(childId, { source, delta, reasonZh, sourceKey })
-        .then((res) => {
-          if (!res || !mountedRef.current) return;
-          const shortfall = delta - res.delta_applied;
-          if (shortfall > 0) {
-            setSessionStars((s) => Math.max(0, s - shortfall));
-          }
-          setAvailableStars(res.summary.available_stars);
-          setTotalEarned(res.summary.total_earned);
-          setTodayEarned(res.summary.today_earned);
-          if (res.capped && !res.awarded) {
-            setCappedNote("今天这一项小星星攒满啦，继续玩超棒，也可以去别的工坊集星！");
-          }
-        });
-    },
-    [childId],
-  );
-
-  const applyServerEarned = useCallback((deltaEarned: number) => {
-    if (deltaEarned <= 0) return;
-    setSessionStars((s) => s + deltaEarned);
-    setAvailableStars((s) => s + deltaEarned);
-    setTotalEarned((s) => s + deltaEarned);
-    setTodayEarned((s) => s + deltaEarned);
+  const celebrate = useCallback((delta: number) => {
+    if (delta <= 0) return;
+    setSessionStars((s) => s + delta);
     setBurstKey((k) => k + 1);
   }, []);
 
+  const recordClientStar = useCallback(
+    (source: ClientAwardSource, reasonZh: string, delta = 1, sourceKey?: string) => {
+      const token = generation.current;
+      void apiClient.awardChildStarSafe(childId, { source, delta, reasonZh, sourceKey })
+        .then((res) => {
+          if (token !== generation.current) return;
+          if (!res || res.summary.child_id !== childId) {
+            setCappedNote("星星暂时没同步，可以先玩。");
+            return;
+          }
+          celebrate(res.delta_applied);
+          setBalance((prev) => reconcileBalance(prev, res.summary));
+          setCappedNote(res.capped ? "今天的星星收好啦，想休息就休息吧。" : "");
+        });
+    }, [childId, celebrate],
+  );
+
+  const applyServerEarned = useCallback((delta: number) => {
+    if (delta <= 0) return;
+    celebrate(delta);
+    setBalance((prev) => ({
+      ...prev,
+      available_stars: prev.available_stars + delta,
+      total_earned: prev.total_earned + delta,
+      today_earned: prev.today_earned + delta,
+    }));
+  }, [celebrate]);
+
   return {
     sessionStars,
-    availableStars,
-    totalEarned,
-    todayEarned,
+    availableStars: balance.available_stars,
+    totalEarned: balance.total_earned,
+    todayEarned: balance.today_earned,
     burstKey,
     cappedNote,
     recordClientStar,

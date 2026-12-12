@@ -5,7 +5,7 @@ import type {
   ResumeCursor,
 } from "../types/api";
 import { apiClient } from "./apiClient";
-import { formatLocalDateKey, readCursorNumber, readCursorString } from "./resumeUi";
+import { readCursorNumber, readCursorString } from "./resumeUi";
 
 interface UseBedtimeResumeArgs {
   childId: string;
@@ -32,28 +32,30 @@ export function useBedtimeResume({
   languageMode,
   sleepMinutes,
   onRestore,
-}: UseBedtimeResumeArgs): string {
+}: UseBedtimeResumeArgs): void {
   const [hydrated, setHydrated] = useState(false);
-  const [starToast, setStarToast] = useState("");
   const startedHydrationRef = useRef(false);
+  const positionRef = useRef({ itemIdx, pageIdx });
+  positionRef.current = { itemIdx, pageIdx };
   const onRestoreRef = useRef(onRestore);
   onRestoreRef.current = onRestore;
 
   useEffect(() => {
     startedHydrationRef.current = false;
     setHydrated(false);
-    setStarToast("");
   }, [childId]);
 
   useEffect(() => {
     if (!playlist || playlist.items.length === 0 || startedHydrationRef.current) return;
     startedHydrationRef.current = true;
     let cancelled = false;
+    let settled = false;
     const applyCursor = (cursor: ResumeCursor | undefined) => {
       if (!cursor || cancelled) return;
+      if (positionRef.current.itemIdx !== itemIdx || positionRef.current.pageIdx !== pageIdx) return;
       const bookId = readCursorString(cursor, "book_id");
       const foundIdx = bookId ? playlist.items.findIndex((it) => it.book.id === bookId) : -1;
-      const rawPage = readCursorNumber(cursor, "page_idx") ?? 0;
+      const rawPage = foundIdx < 0 ? 0 : Math.floor(readCursorNumber(cursor, "page_idx") ?? 0);
       const rawLang = readCursorString(cursor, "language_mode");
       const rawSleep = readCursorNumber(cursor, "sleep_minutes");
       const targetItemIdx = foundIdx >= 0 ? foundIdx : 0;
@@ -75,12 +77,18 @@ export function useBedtimeResume({
     void apiClient
       .getChildResume(childId)
       .then((bundle) => applyCursor(bundle.by_studio.bedtime_nest?.cursor))
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) console.warn("晚安故事进度读取失败，保留当前页。");
+      })
       .finally(() => {
-        if (!cancelled) setHydrated(true);
+        if (!cancelled) {
+          settled = true;
+          setHydrated(true);
+        }
       });
     return () => {
       cancelled = true;
+      if (!settled) startedHydrationRef.current = false;
     };
   }, [childId, playlist, initialCursor]);
 
@@ -102,28 +110,5 @@ export function useBedtimeResume({
         sleep_minutes: sleepMinutes,
       },
     });
-    if (total > 1 && safePage === total - 1) {
-      let timerId: number | null = null;
-      let cancelled = false;
-      const todayKey = formatLocalDateKey();
-      void apiClient
-        .awardChildStarSafe(childId, {
-          source: "bedtime_read",
-          delta: 2,
-          reasonZh: `听完晚安故事《${activeItem.book.title_zh}》`,
-          sourceKey: `bedtime:read:${activeItem.book.id}:${todayKey}`,
-        })
-        .then((res) => {
-          if (cancelled || !res?.awarded) return;
-          setStarToast(`晚安故事听完啦！星星罐 +${res.delta_applied} ⭐`);
-          timerId = window.setTimeout(() => setStarToast(""), 4500);
-        });
-      return () => {
-        cancelled = true;
-        if (timerId !== null) window.clearTimeout(timerId);
-      };
-    }
   }, [hydrated, childId, playlist, itemIdx, pageIdx, languageMode, sleepMinutes]);
-
-  return starToast;
 }

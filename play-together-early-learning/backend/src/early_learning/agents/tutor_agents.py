@@ -89,7 +89,12 @@ class PlannerAgent:
         *,
         as_of: date | None = None,
     ) -> list[str]:
-        supported_skills = {sid for pool in MATH_SKILLS_BY_STAGE.values() for sid in pool}
+        # A parent can move the learner back to an earlier stage.
+        supported_skills: set[str] = set()
+        for stage, pool in MATH_SKILLS_BY_STAGE.items():
+            supported_skills.update(pool)
+            if stage == math_stage:
+                break
         review_first = prioritized_math_review_ids(
             mastery, supported_math_skills=supported_skills, as_of=as_of
         )
@@ -210,16 +215,16 @@ _LIVING_ROOM_EN_LABELS_ZH: dict[str, str] = {
     "living_room_en_wakeup": "早安伸懒腰",
     "living_room_en_brush": "刷牙洗脸歌",
     "living_room_en_hat": "神奇穿戴 Put On",
-    "living_room_en_fruit": "水果篮品尝会",
+    "living_room_en_fruit": "水果篮点名会",
     "living_room_en_milk": "干杯喝牛奶",
     "living_room_en_more": "礼貌用语 Please",
-    "living_room_en_frog": "绿青蛙跳跳操",
+    "living_room_en_frog": "手指小青蛙",
     "living_room_en_bear": "大棕熊咚咚走",
     "living_room_en_bird": "小鸟飞与定格",
     "living_room_en_red_blue": "红蓝寻宝侦探",
     "living_room_en_box": "玩具藏猫猫 In/On",
     "living_room_en_body": "摸鼻子拍拍手",
-    "living_room_en_clap_chant": "拍手转圈歌谣",
+    "living_room_en_clap_chant": "拍手挥手歌谣",
     "living_room_en_duck_chant": "小黄鸭手指谣",
     "living_room_en_bus_chant": "小巴士转轮子",
     "living_room_en_star": "晚安小星星谣",

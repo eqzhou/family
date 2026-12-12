@@ -6,7 +6,7 @@ import { RobotBoboMascot } from "./SvgIcons";
 interface BuggyProps {
   buggy: BuggyRobotProblem;
   disabled: boolean;
-  feedbackStatus?: "idle" | "correct" | "retry";
+  feedbackStatus?: "idle" | "correct" | "retry" | "guided";
   onSelectStep: (stepIndex: string) => void;
 }
 
@@ -40,7 +40,7 @@ export function BuggyRobotBoard({
         {buggy.steps.map((st) => {
           const isPicked = pickedIdx === st.step_index;
           const stateStyle =
-            isPicked && feedbackStatus === "correct"
+            (isPicked && feedbackStatus === "correct") || (feedbackStatus === "guided" && st.step_index === buggy.buggy_step_index)
               ? "border-[#388660] bg-[#EBF7F0] ring-2 ring-[#388660]/25"
               : isPicked && feedbackStatus === "retry"
                 ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
@@ -55,7 +55,7 @@ export function BuggyRobotBoard({
                 setPickedIdx(st.step_index);
                 onSelectStep(String(st.step_index));
               }}
-              className={`flex flex-col gap-2 rounded-2xl border-2 px-5 py-4 text-left transition active:scale-[0.99] disabled:opacity-55 sm:flex-row sm:items-center sm:justify-between ${stateStyle}`}
+              className={`flex flex-col gap-2 rounded-2xl border-2 px-5 py-4 text-left transition active:scale-[0.99] sm:flex-row sm:items-center sm:justify-between ${stateStyle}`}
             >
               <span className="text-base font-semibold text-[#2B241E]">{st.text_zh}</span>
               <span className="self-start rounded-xl bg-[#F3EAD8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] sm:self-auto">

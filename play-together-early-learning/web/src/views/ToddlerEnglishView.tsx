@@ -1,4 +1,4 @@
-import { ArrowLeft, Music, Sparkles, Star, Volume2 } from "lucide-react";
+import { ArrowLeft, Music, Sparkles, Square, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import {
   buildListenRound,
@@ -11,7 +11,7 @@ import { apiClient } from "../services/apiClient";
 import { formatLocalDateKey } from "../services/resumeUi";
 import { useChildStars } from "../services/useChildStars";
 import { useStudioResumeTab } from "../services/useStudioResumeTab";
-import { speakText, stopSpeaking } from "../speech/speechBridge";
+import { speakSequence, speakText, stopSpeaking } from "../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../speech/soundEffects";
 import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
@@ -37,49 +37,50 @@ export function ToddlerEnglishView({
     validTabs: ["listen", "chants"] as const,
     defaultTab: "listen",
     initialCursor,
-    formatSubtitle: (next) => (next === "chants" ? "正在听：6 首拍手英语歌谣" : "正在玩：纯图听音寻宝"),
+    formatSubtitle: (next) => (next === "chants" ? "正在听：6 首拍手英语歌谣" : "正在玩：听音找图"),
   });
   const [round, setRound] = useState<ListenRound>(() => buildListenRound());
   const [solved, setSolved] = useState(false);
-  const [attempts, setAttempts] = useState(0);
-  const [wrongId, setWrongId] = useState<string | null>(null);
-  const [shakeSeq, setShakeSeq] = useState(0);
+  const [missed, setMissed] = useState<string[]>([]);
+  const [firstTryStreak, setFirstTryStreak] = useState(0);
+  const [audioHint, setAudioHint] = useState("");
+  const playback = useRef(0);
   const [activeChantId, setActiveChantId] = useState<string | null>(null);
   const starState = useChildStars(child.id, starSummary);
-  const mountedRef = useRef(true);
-  const scoredChantsRef = useRef<Set<string>>(new Set());
+
+  const playCue = () => {
+    const token = ++playback.current;
+    setAudioHint("");
+    void speakSequence([{ text: round.target.cueEn, lang: "en-US" }]).then((ok) => {
+      if (!ok && token === playback.current) setAudioHint(`找一找「${round.target.nameZh}」，也可以再点喇叭。`);
+    });
+  };
 
   useEffect(() => {
-    mountedRef.current = true;
+    setActiveChantId(null);
+    setAudioHint("");
+    if (tab === "listen") playCue();
     return () => {
-      mountedRef.current = false;
+      playback.current += 1;
       stopSpeaking();
     };
-  }, []);
-
-  useEffect(() => {
-    if (tab === "listen") {
-      setActiveChantId(null);
-      void speakText(round.target.cueEn, "en-US");
-    }
   }, [tab, round]);
 
   const startNextListen = () => {
-    const next = buildListenRound(round.target.id);
-    setRound(next);
+    setRound(buildListenRound(round.target.id, firstTryStreak));
     setSolved(false);
-    setAttempts(0);
-    setWrongId(null);
+    setMissed([]);
   };
 
   const handleTapPicture = (pic: PictureItem) => {
-    if (solved) return;
-    const nextAttempt = attempts + 1;
-    setAttempts(nextAttempt);
+    if (solved || missed.includes(pic.id)) return;
+    playback.current += 1;
+    const nextAttempt = missed.length + 1;
     if (pic.id === round.target.id) {
       playSuccessChime();
       setSolved(true);
-      setWrongId(null);
+      setAudioHint(`找到${pic.nameZh}啦！`);
+      setFirstTryStreak((streak) => missed.length ? 0 : streak + 1);
       starState.recordClientStar("toddler_english", `宝宝磨耳朵·找到 ${pic.word}`);
       void speakText(`Yay! ${pic.word}! Great job!`, "en-US");
       apiClient.recordEnglishLabPracticeSafe(child.id, {
@@ -90,9 +91,13 @@ export function ToddlerEnglishView({
       });
     } else {
       playGentleNudge();
-      setWrongId(pic.id);
-      setShakeSeq((n) => n + 1);
-      void speakText(`That is ${pic.word}! ${round.target.cueEn}`, "en-US");
+      setMissed((ids) => [...ids, pic.id]);
+      const hint = `这是${pic.nameZh}。找找${round.target.nameZh}吧！`;
+      setAudioHint(hint);
+      void speakSequence([
+        { text: hint, lang: "zh-CN" },
+        { text: round.target.word, lang: "en-US" },
+      ]);
       apiClient.recordEnglishLabPracticeSafe(child.id, {
         skillId: "toddler_en_listen",
         correct: false,
@@ -104,26 +109,26 @@ export function ToddlerEnglishView({
 
   const handlePlayChant = (ch: RhythmChant) => {
     playTapPop();
-    setActiveChantId(ch.id);
-    if (!scoredChantsRef.current.has(ch.id)) {
-      scoredChantsRef.current.add(ch.id);
-      const todayKey = formatLocalDateKey();
-      starState.recordClientStar(
-        "toddler_english",
-        `宝宝磨耳朵·听歌谣 ${ch.titleZh}`,
-        1,
-        `chant:${ch.id}:${todayKey}`,
-      );
-      apiClient.recordEnglishLabPracticeSafe(child.id, {
-        skillId: "toddler_en_chant",
-        correct: true,
-        detailNote: ch.id,
-      });
+    const token = ++playback.current;
+    stopSpeaking();
+    setAudioHint("");
+    if (activeChantId === ch.id) {
+      setActiveChantId(null);
+      return;
     }
+    setActiveChantId(ch.id);
     void speakText(ch.chantEn, "en-US", { style: "theater_lively" }).then((completed) => {
-      if (completed && mountedRef.current) {
-        setActiveChantId((curr) => (curr === ch.id ? null : curr));
+      if (playback.current !== token) return;
+      setActiveChantId(null);
+      if (!completed) {
+        setAudioHint("歌谣没播完，点一下可以再听。");
+        return;
       }
+      // Record listening separately from assessed language practice.
+      starState.recordClientStar(
+        "toddler_english", `宝宝磨耳朵·听歌谣 ${ch.titleZh}`, 1,
+        `chant:${ch.id}:${formatLocalDateKey()}`,
+      );
     });
   };
 
@@ -177,7 +182,7 @@ export function ToddlerEnglishView({
           }`}
         >
           <TokenIllustration iconKey="duck" size={32} />
-          <span className="truncate">纯图听音寻宝</span>
+          <span className="truncate">听音找图</span>
         </button>
         <button
           type="button"
@@ -195,37 +200,39 @@ export function ToddlerEnglishView({
           }`}
         >
           <Music className="h-5 w-5 shrink-0 text-[#D96B43]" />
-          <span className="truncate">韵律拍手歌谣（6 首）</span>
+          <span className="truncate">拍手歌谣</span>
         </button>
       </nav>
 
+      {starState.cappedNote && <p role="status" className="text-center">{starState.cappedNote}</p>}
+      {tab === "chants" && audioHint && <p role="status" className="text-center">{audioHint}</p>}
       {tab === "listen" ? (
-        <section className="paper-card flex flex-1 flex-col items-center justify-center gap-6 rounded-3xl p-6">
+        <section className="paper-card flex flex-1 flex-col items-center justify-center gap-4 rounded-3xl p-3 sm:p-6">
           <button
             type="button"
-            onClick={() => void speakText(round.target.cueEn, "en-US")}
+            onClick={playCue}
             className="inline-flex items-center gap-3 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-7 py-4 text-lg font-extrabold text-[#2B241E] shadow-sm transition hover:scale-105 active:scale-95"
           >
-            <Volume2 className="h-7 w-7" /> 点我听英文找朋友！
+            <Volume2 className="h-7 w-7" /> 听一听，找一找
           </button>
 
-          {/* Giant zero-text picture cards for 3.5yo */}
-          <div className="grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-3">
-            {round.choices.map((pic, picIdx) => {
+          <p role="status" className="min-h-7 text-center font-bold text-[#225C3E]">{audioHint}</p>
+          <div className={`grid w-full max-w-xl gap-2 sm:gap-4 ${round.choices.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+            {round.choices.map((pic) => {
               const isRight = solved && pic.id === round.target.id;
-              const isWrong = wrongId === pic.id;
+              const isWrong = missed.includes(pic.id);
               return (
                 <button
-                  key={isWrong ? `${pic.id}-err-${shakeSeq}` : pic.id}
+                  key={pic.id}
                   type="button"
-                  aria-label={`图片选项 ${picIdx + 1}`}
-                  disabled={solved}
+                  aria-label={pic.nameZh}
+                  disabled={solved || isWrong}
                   onClick={() => handleTapPicture(pic)}
-                  className={`flex h-48 flex-col items-center justify-center gap-2 rounded-3xl border-2 p-5 transition active:scale-95 ${
+                  className={`flex h-36 min-w-0 flex-col items-center justify-center gap-2 rounded-3xl border-2 p-2 sm:h-48 [&>img]:max-w-full transition active:scale-95 ${
                     isRight
                       ? "scale-105 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
                       : isWrong
-                        ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
+                        ? "border-[#D6C9B5] bg-[#FAF6EE] opacity-45"
                         : "border-[#2B241E] bg-[#FAF6EE] hover:-translate-y-1 hover:bg-[#FFF9EB]"
                   }`}
                 >
@@ -256,6 +263,7 @@ export function ToddlerEnglishView({
               <button
                 key={ch.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => handlePlayChant(ch)}
                 style={{ backgroundColor: ch.bg }}
                 className={`flex flex-col items-start gap-3 rounded-3xl border-2 p-5 text-left transition active:scale-[0.98] ${
@@ -270,7 +278,7 @@ export function ToddlerEnglishView({
                     <h2 className="text-xl font-extrabold text-[#2B241E]">{ch.titleZh}</h2>
                   </div>
                   <span className="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#2B241E] bg-[#F6D58E]">
-                    <Volume2 className="h-5 w-5" />
+                    {active ? <Square className="size-5" aria-label="停止" /> : <Volume2 className="size-5" />}
                   </span>
                 </div>
                 <p className="text-base font-extrabold leading-relaxed text-[#2B241E]">

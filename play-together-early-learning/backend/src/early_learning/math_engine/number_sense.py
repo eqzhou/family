@@ -40,7 +40,7 @@ def build_number_sense_problem(
 
     if skill_id == "flash_subitize":
         if difficulty <= 1:
-            total = rng.randint(2, 6)
+            total = rng.randint(2, 5)
             group_a = rng.randint(1, total - 1) if total <= 3 else rng.choice([2, 3])
             group_b = total - group_a
             layout = "dice" if total <= 6 and rng.choice([True, False]) else "split_groups"
@@ -57,14 +57,16 @@ def build_number_sense_problem(
             stage="M0" if total <= 6 else "M1",
             skill_id=skill_id,
             skill_title_zh=title,
-            prompt_zh="火眼金睛看清楚！刚才一闪而过一共有几个图案？",
+            prompt_zh="看看图里一共有几个？没看清可以再看一次。",
             equation_display="⚡ 快闪识数 ?",
             expected_answer=str(total),
             forbidden_spoiler_tokens=spoilers_for_int(total),
             socratic_hints=[
-                "不用从 1 一个个硬数哦！点‘再闪一次’，试着把它们分成左群和右群一眼看出来！",
-                f"仔细看刚才的两小堆：一边有 {group_a} 个，另一边有 {group_b} 个，合起来是多少？",
-                f"{group_a} 个和 {group_b} 个合在一起，一共有 {total} 个！",
+                "可以用手指点着图案，慢慢数。",
+                "从上往下，一行一行数一数。"
+                if layout == "dice"
+                else f"一边有 {group_a} 个，另一边有 {group_b} 个，合起来是多少？",
+                f"一起数一遍，{'、'.join(str(i) for i in range(1, total + 1))}，一共有 {total} 个！",
             ],
             visual_spec=MathVisualSpec(
                 kind="flash_dots",

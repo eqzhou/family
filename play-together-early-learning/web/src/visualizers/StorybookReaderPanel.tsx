@@ -22,6 +22,8 @@ interface Props {
   repaintBusy: boolean;
   repaintingPage: boolean;
   onChangePage: (idx: number) => void;
+  finished: boolean;
+  onFinish: () => void;
   onManualSpeak?: () => void;
   onToggleChinese: () => void;
   onToggleAutoPlay: () => void;
@@ -43,6 +45,8 @@ export function StorybookReaderPanel({
   repaintBusy,
   repaintingPage,
   onChangePage,
+  finished,
+  onFinish,
   onManualSpeak,
   onToggleChinese,
   onToggleAutoPlay,
@@ -299,11 +303,13 @@ export function StorybookReaderPanel({
               </button>
               <button
                 type="button"
-                disabled={pageIdx >= book.pages.length - 1}
-                onClick={() => goToPage(pageIdx + 1)}
+                disabled={pageIdx === book.pages.length - 1 && finished}
+                onClick={() => pageIdx === book.pages.length - 1 ? onFinish() : goToPage(pageIdx + 1)}
                 className="inline-flex items-center gap-1 rounded-full border-2 border-[#2B241E] bg-[#2B241E] px-5 py-2 text-sm font-extrabold text-white disabled:opacity-35"
               >
-                下一页 <ChevronRight className="h-4 w-4" />
+                {pageIdx === book.pages.length - 1
+                  ? (finished ? "已读完" : "我读完了")
+                  : <>下一页 <ChevronRight className="h-4 w-4" /></>}
               </button>
             </div>
           </div>

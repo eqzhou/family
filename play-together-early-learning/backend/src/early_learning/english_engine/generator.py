@@ -158,7 +158,7 @@ def build_english_activity(
         spoken_english=build_contextual_listen_sentence(
             focus_card.word, focus_card.category, variant_idx=focus_index
         ),
-        coach_intro_zh="竖起小耳朵听英文整句，拍一拍对应的图画卡吧（不看中文直接听懂）！",
+        coach_intro_zh="听一听，点一点你听到的那张图。",
         answer_word_id=focus_card.id,
         options=options,
     )

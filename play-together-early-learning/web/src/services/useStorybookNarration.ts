@@ -3,7 +3,12 @@ import { speakSequence, stopSpeaking } from "../speech/speechBridge";
 import type { IllustratedStorybook } from "../types/api";
 import { buildReadAloudPlan, speechSpeedValue, type StorybookSpeechMode, type StorybookSpeechSpeed } from "./storybookUi";
 
-export function useStorybookNarration(book: IllustratedStorybook | undefined, pageIdx: number, onPage: (index: number) => void) {
+export function useStorybookNarration(
+  book: IllustratedStorybook | undefined,
+  pageIdx: number,
+  onPage: (index: number) => void,
+  onFinish: (book: IllustratedStorybook) => void,
+) {
   const [mode, setMode] = useState<StorybookSpeechMode>("bilingual");
   const [speed, setSpeed] = useState<StorybookSpeechSpeed>("relaxed");
   const [autoPlaying, setAutoPlaying] = useState(false);
@@ -21,11 +26,16 @@ export function useStorybookNarration(book: IllustratedStorybook | undefined, pa
   }, []);
   useEffect(() => { stop(); }, [book?.id]);
 
-  const speakPage = (index: number) => {
-    const page = latest.current.book?.pages[index];
-    if (!page) return Promise.resolve(false);
-    return speakSequence(buildReadAloudPlan(page.english_text, page.chinese_caption, mode)
+  const speakPage = async (index: number) => {
+    const current = latest.current.book;
+    const page = current?.pages[index];
+    if (!current || !page) return false;
+    const token = run.current;
+    const completed = await speakSequence(buildReadAloudPlan(page.english_text, page.chinese_caption, mode)
       .map((segment) => ({ ...segment, speed: speechSpeedValue(speed) })));
+    if (!completed || token !== run.current || latest.current.book?.id !== current.id) return false;
+    if (index === current.pages.length - 1) onFinish(current);
+    return true;
   };
 
   const toggle = async () => {

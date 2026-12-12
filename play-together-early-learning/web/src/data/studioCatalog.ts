@@ -35,7 +35,7 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       title: "宝宝数学角",
       voiceLabel: "宝宝数学角！喂小恐龙吃草莓、分篮子、排大小、帮图形宝宝找回家！",
       subtitle: "喂小恐龙 1–5 · 分篮子 · 排大小 · 找图形",
-      badge: "3.5 岁数感",
+      badge: "数感入门",
       artIcon: "dino",
       cardBg: "bg-gradient-to-br from-[#EDF9F2] to-[#FFFDF8]",
       badgeBg: "bg-[#DDF2E5] text-[#225C3E]",
@@ -44,9 +44,9 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
     toddler_english: {
       id: "toddler_english",
       title: "宝宝磨耳朵",
-      voiceLabel: "宝宝英语磨耳朵！不认字母只看大图听英语，还有六首好听的拍手小歌谣！",
-      subtitle: "零字母纯图听音寻宝 · 6 首英语韵律歌谣",
-      badge: "3.5 岁英语",
+      voiceLabel: "听听英语，找找图片，还能一起拍手唱歌！",
+      subtitle: "听音找图 · 6 首拍手歌谣",
+      badge: "听音入门",
       artIcon: "lion",
       cardBg: "bg-gradient-to-br from-[#FFF9EA] to-[#FFFDF8]",
       badgeBg: "bg-[#FCE8B2] text-[#7D520A]",
@@ -90,7 +90,7 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       title: isDirector ? "客厅数学卡" : "数学闯关屋",
       voiceLabel: isDirector
         ? "客厅实物数学卡！18 个不重样的家庭小游戏，和爸爸妈妈一起玩！"
-        : "数学闯关屋！数十格阵、逆向侦探、公平分果子、抓迷糊机器人波波！",
+        : "数学闯关屋！看图数一数，找一找规律。",
       subtitle: isDirector
         ? "18 张轮换家庭实景卡 · 分类/容量/点数"
         : `十格阵 · 凑十破十 · 逆向题 · 抓波波（${child.math_stage}）`,

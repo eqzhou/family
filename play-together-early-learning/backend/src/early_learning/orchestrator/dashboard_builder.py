@@ -100,11 +100,20 @@ def attach_completed_mission_report(
     """Generate and persist the parent report once all steps in a mission are completed."""
     if not result.session_completed or result.parent_report is not None:
         return
+    played = [s for s in session.steps if s.outcome != "skipped"]
+    if not played:
+        return
+    if any(s.director_card for s in played):
+        words = [
+            s.director_card.skill_id
+            for s in played
+            if s.director_card and s.director_card.domain == "english"
+        ]
     practiced_math = [
         s.math_problem.skill_id for s in session.steps if s.math_problem is not None
     ] + [
         s.director_card.skill_id
-        for s in session.steps
+        for s in played
         if s.director_card is not None and s.director_card.domain == "math"
     ]
     report = ParentCopilotAgent(gateway).generate_report(
@@ -113,5 +122,12 @@ def attach_completed_mission_report(
         struggled_skills=struggles,
         english_words=words,
     )
-    repo.save_report(user_id, report, complete_mission=True)
+    full_group = len(played) == len(session.steps)
+    guided = sum(s.outcome == "guided" for s in played)
+    if guided:
+        report.summary_headline = f"本组练习了 {len(played)} 题，其中 {guided} 题提供了示范。"
+        report.focus_points = ["下次可以挑一道示范题，和孩子一起慢慢试。", *report.focus_points[:2]]
+    elif not full_group:
+        report.summary_headline = f"本组陪玩了 {len(played)}/{len(session.steps)} 张卡。"
+    repo.save_report(user_id, report, complete_mission=full_group)
     result.parent_report = report

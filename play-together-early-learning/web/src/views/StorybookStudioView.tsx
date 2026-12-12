@@ -1,8 +1,8 @@
 import { ArrowLeft, BookOpen, PlusCircle } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
-import { formatLocalDateKey, readCursorNumber, readCursorString } from "../services/resumeUi";
-import { playSuccessChime } from "../speech/soundEffects";
+import { readCursorNumber, readCursorString } from "../services/resumeUi";
+import { useReadingReward } from "../services/useReadingReward";
 import {
   clearSubmittedDraft,
   getStorybookDraft,
@@ -35,10 +35,10 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
   const [cursor, setCursorState] = useState<{ id: string; page: number } | null>(() => {
     const bookId = readCursorString(initialCursor, "book_id");
     if (!bookId) return null;
-    return { id: bookId, page: Math.max(0, readCursorNumber(initialCursor, "page_idx") ?? 0) };
+    return { id: bookId, page: Math.max(0, Math.floor(readCursorNumber(initialCursor, "page_idx") ?? 0)) };
   });
   const [resumeHydrated, setResumeHydrated] = useState<boolean>(hasInitialBook);
-  const [starToast, setStarToast] = useState("");
+  const { starToast, finish, finishedIds } = useReadingReward(child.id, "storybook");
   const userNavigatedRef = useRef<boolean>(hasInitialBook);
   const hydrationStartedRef = useRef<boolean>(hasInitialBook);
   const activeBook = shelf.find((book) => book.id === cursor?.id) ?? shelf[0];
@@ -52,7 +52,7 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
     if (activeBook) setCursor({ id: activeBook.id, page });
   };
   const [showChinese, setShowChinese] = useState<boolean>(true);
-  const narration = useStorybookNarration(activeBook, pageIdx, setPageIdx);
+  const narration = useStorybookNarration(activeBook, pageIdx, setPageIdx, finish);
   const { autoPlaying, stop: stopAutoPlay } = narration;
   const [filling, setFilling] = useState(false);
   const [creating, setCreating] = useState<boolean>(false);
@@ -64,7 +64,7 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
   const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
-    if (hydrationStartedRef.current || shelf.length === 0) return;
+    if (resumeHydrated || hydrationStartedRef.current || shelf.length === 0) return;
     hydrationStartedRef.current = true;
     let cancelled = false;
     void apiClient
@@ -76,18 +76,21 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
         if (savedBookId && shelf.some((b) => b.id === savedBookId)) {
           setCursorState({
             id: savedBookId,
-            page: Math.max(0, readCursorNumber(saved, "page_idx") ?? 0),
+            page: Math.max(0, Math.floor(readCursorNumber(saved, "page_idx") ?? 0)),
           });
         }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) setErrorMsg("暂时无法读取上次进度，可以手动选书。");
+      })
       .finally(() => {
         if (!cancelled && mountedRef.current) setResumeHydrated(true);
       });
     return () => {
       cancelled = true;
+      hydrationStartedRef.current = false;
     };
-  }, [child.id, shelf]);
+  }, [child.id, shelf, resumeHydrated]);
 
   useEffect(() => {
     if (resumeHydrated && activeBook && cursor?.id !== activeBook.id) {
@@ -108,30 +111,6 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
         total_pages: total,
       },
     });
-    if (total > 1 && pageIdx === total - 1) {
-      let cancelled = false;
-      let timerId: number | null = null;
-      const todayKey = formatLocalDateKey();
-      void apiClient
-        .awardChildStarSafe(child.id, {
-          source: "storybook_read",
-          delta: 2,
-          reasonZh: `读完绘本《${activeBook.title_zh}》`,
-          sourceKey: `storybook:read:${activeBook.id}:${todayKey}`,
-        })
-        .then((res) => {
-          if (cancelled || !mountedRef.current || !res?.awarded) return;
-          playSuccessChime();
-          setStarToast(`读完《${activeBook.title_zh}》啦！星星罐 +${res.delta_applied} ⭐`);
-          timerId = window.setTimeout(() => {
-            if (mountedRef.current) setStarToast("");
-          }, 4200);
-        });
-      return () => {
-        cancelled = true;
-        if (timerId !== null) window.clearTimeout(timerId);
-      };
-    }
   }, [resumeHydrated, child.id, tab, activeBook, pageIdx]);
 
   useEffect(() => {
@@ -312,6 +291,8 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
                   (activeBook.pages[pageIdx]?.page_number ?? activeBook.pages[0]?.page_number)
               }
               onChangePage={narration.turnPage}
+              finished={finishedIds.includes(activeBook.id)}
+              onFinish={() => { stopAutoPlay(); finish(activeBook); }}
               onManualSpeak={stopAutoPlay}
               onToggleChinese={() => {
                 stopAutoPlay();

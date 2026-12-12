@@ -23,6 +23,10 @@ from qinzi_hub.domain.spaced_repetition import ReviewQueueSummary
 from qinzi_hub.domain.stars import ChildStarSummary, StarWish
 
 
+class InvalidDirectorOutcome(ValueError):
+    """The parent must explicitly mark the card done or skipped."""
+
+
 class TimeGateLockedError(Exception):
     """Raised when a child's 15-minute eye-rest gate is locked."""
 
@@ -38,6 +42,8 @@ class MissionStep(BaseModel):
     index: int
     kind: Literal["math", "buggy_robot", "english", "director_card"]
     completed: bool = False
+    outcome: Literal["correct", "skipped", "guided"] | None = None
+    attempt_count: int = Field(default=0, ge=0, le=3)
     math_problem: MathProblem | None = None
     buggy_robot: BuggyRobotProblem | None = None
     english_activity: EnglishActivity | None = None

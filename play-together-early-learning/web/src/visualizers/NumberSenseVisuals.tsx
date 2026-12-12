@@ -7,6 +7,7 @@ import { TokenIllustration } from "./SvgIcons";
 interface Props {
   spec: MathVisualSpec;
   problemId: string;
+  keepVisible?: boolean;
 }
 
 const DICE_SLOTS: Record<number, number[]> = {
@@ -18,7 +19,7 @@ const DICE_SLOTS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElement | null {
+export function NumberSenseVisualRenderer({ spec, problemId, keepVisible = false }: Props): ReactElement | null {
   const [flashVisible, setFlashVisible] = useState(true);
   const [paired, setPaired] = useState(false);
   const [frogPos, setFrogPos] = useState(spec.line_start ?? 0);
@@ -41,7 +42,7 @@ export function NumberSenseVisualRenderer({ spec, problemId }: Props): ReactElem
     const isDice = spec.flash_layout === "dice" && spec.primary_count <= 6;
     return (
       <div className="flex min-h-[150px] w-full max-w-md flex-col items-center justify-center gap-3 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-4">
-        {flashVisible ? (
+        {flashVisible || keepVisible ? (
           isDice ? (
             <div className="grid h-36 w-36 grid-cols-3 grid-rows-3 place-items-center rounded-2xl border-2 border-[#2B241E]/20 bg-[#FAF6EE] p-2.5">
               {Array.from({ length: 9 }, (_, i) => (

@@ -28,6 +28,7 @@ from early_learning.artwork import (
 )
 from early_learning.orchestrator.models import (
     BootstrapDTO,
+    InvalidDirectorOutcome,
     MissionSession,
     ParentDashboardDTO,
     PrintableWorksheetDTO,
@@ -111,6 +112,8 @@ def build_learning_router(
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except InvalidDirectorOutcome as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.post("/api/sessions/{session_id}/heartbeat")
     def session_heartbeat(

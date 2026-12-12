@@ -96,7 +96,13 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
     try {
       const res = await apiClient.submitStep(mySessionId, step.step_id, status, 1);
       if (!mountedRef.current || activeSessionIdRef.current !== mySessionId) return;
-      if (status === "done") playSuccessChime();
+      if (res.correct) playSuccessChime();
+      setSession({
+        ...session,
+        steps: session.steps.map((s) => s.step_id === step.step_id
+          ? { ...s, completed: true, outcome: res.correct ? "correct" : "skipped" }
+          : s),
+      });
       setFeedback(res.coach_feedback_zh);
       if (res.session_completed) {
         setDoneAll(true);
@@ -117,15 +123,17 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
     }
   };
 
-  if (doneAll) {
+  if (doneAll && session) {
+    const played = session.steps.filter((s) => s.completed && s.outcome !== "skipped").length;
+    const total = session.steps.length;
     return (
       <div className="mx-auto flex min-h-screen max-w-lg flex-col items-center justify-center gap-5 px-6 text-center">
         <div className="animate-float-slow">
-          <TokenIllustration iconKey="trophy_crown" size={120} />
+          <TokenIllustration iconKey={played === total ? "trophy_crown" : "bear"} size={120} />
         </div>
-        <h1 className="text-3xl font-extrabold text-[#2B241E]">这一组客厅陪玩圆满打卡！</h1>
+        <h1 className="text-3xl font-extrabold text-[#2B241E]">{played ? `一起玩了 ${played} / ${total} 张卡` : "今天先休息吧"}</h1>
         <p className="text-base leading-relaxed text-[#68594B]">
-          {child.display_name}今天零看屏幕完成了实景互动游戏，记录已存入成长档案（未来升入闯关模式将自动衔接）。
+          {played === total ? "一起击个掌，今天就玩到这里吧！" : "跳过的卡片不计对错，等孩子有兴趣时再玩。"}
         </p>
         <div className="flex flex-wrap items-center justify-center gap-3">
           <button
@@ -136,7 +144,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
             }}
             className="tactile-btn rounded-full border-[#2B241E] bg-[#F6D58E] px-7 py-3 text-base font-extrabold text-[#2B241E]"
           >
-            再换 3 张新游戏卡
+            再换一组
           </button>
           <button
             type="button"
@@ -162,10 +170,11 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
         </button>
         <button
           type="button"
+          disabled={submitting}
           onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
           className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/25 bg-[#EBF3FA] px-3.5 py-1 text-xs font-extrabold text-[#2F72B0] hover:bg-[#DCEAF7] sm:text-sm"
         >
-          <RefreshCw className="h-3.5 w-3.5" /> 换 3 张新实景卡
+          <RefreshCw className="h-3.5 w-3.5" /> 换一组
         </button>
       </header>
 
@@ -201,7 +210,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
             <Volume2 className="h-7 w-7 shrink-0" />
             <div>
               <div className="text-xs text-[#68594B]">
-                点我外放英语口令（带动{child.display_name}一起做动作）
+                {track === "math" ? "想听英文时再点这里" : "听英文口令，一起做动作"}
               </div>
               <div className="text-lg">{card.spoken_english_cue}</div>
             </div>
@@ -226,7 +235,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
               onClick={() => void handleRecordOutcome("retry")}
               className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-[#2B241E] bg-[#FAF6EE] py-3.5 font-bold text-[#2B241E] disabled:opacity-50"
             >
-              <RefreshCw className="h-5 w-5" /> 明天再示范
+              <RefreshCw className="h-5 w-5" /> 先跳过
             </button>
             <button
               type="button"
@@ -234,7 +243,7 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
               onClick={() => void handleRecordOutcome("done")}
               className="inline-flex items-center justify-center gap-2 rounded-2xl border-2 border-[#2B241E] bg-[#388660] py-3.5 font-extrabold text-white disabled:opacity-50"
             >
-              <CheckCircle2 className="h-5 w-5" /> {child.display_name}做到啦！
+              <CheckCircle2 className="h-5 w-5" /> 完成啦
             </button>
           </div>
         </div>

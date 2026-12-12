@@ -145,6 +145,8 @@ export interface MissionStep {
   index: number;
   kind: "math" | "buggy_robot" | "english" | "director_card";
   completed: boolean;
+  outcome?: "correct" | "skipped" | "guided" | null;
+  attempt_count?: number;
   math_problem: MathProblem | null;
   buggy_robot: BuggyRobotProblem | null;
   english_activity: EnglishActivity | null;

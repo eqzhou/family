@@ -308,7 +308,7 @@ STAGE_UNLOCK_ORDER_ENGLISH: tuple[EnglishStage, ...] = ("E0", "E1", "E2", "E3")
 TPR_LIVING_ROOM_TEMPLATES: tuple[tuple[str, str], ...] = (
     (
         "Let's jump like a green frog! One, two, three, JUMP!",
-        "爸妈示范学小青蛙蹲下跳 3 次，每次喊 one, two, three, JUMP!",
+        "把手指当作小青蛙，数到 three，听到 JUMP 就让手指跳一下。",
     ),
     (
         "Clap your hands! Fast, fast, fast... and STOP!",
@@ -316,10 +316,10 @@ TPR_LIVING_ROOM_TEMPLATES: tuple[tuple[str, str], ...] = (
     ),
     (
         "Touch your nose! Touch your hands! Now find something RED!",
-        "先摸摸鼻子和小手，然后一起跑去客厅指一样红色的物品！",
+        "先摸摸鼻子和小手，然后一起指一指身边红色的物品！",
     ),
     (
         "Walk like a big bear... stomp, stomp... now go to sleep, shhh!",
-        "像大熊一样重重迈步，听到 sleep 时假装闭眼打呼噜～",
+        "用双手在膝盖上轻拍，学大熊走路，听到 sleep 时假装闭眼打呼噜～",
     ),
 )

@@ -9,7 +9,7 @@ import { TokenIllustration } from "./SvgIcons";
 interface EnglishProps {
   activity: EnglishActivity;
   disabled: boolean;
-  feedbackStatus?: "idle" | "correct" | "retry";
+  feedbackStatus?: "idle" | "correct" | "retry" | "guided";
   onComplete: (answer: string) => void;
 }
 
@@ -46,7 +46,7 @@ export function EnglishActivityBoard({
             className="inline-flex items-center gap-3 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-7 py-3.5 text-lg font-extrabold text-[#2B241E] shadow-[0_4px_12px_rgba(43,36,30,0.1)] transition hover:scale-105"
           >
             <Volume2 className="h-6 w-6" />
-            Listen Again
+            再听一遍
           </button>
           <button
             type="button"
@@ -57,11 +57,12 @@ export function EnglishActivityBoard({
           </button>
         </div>
 
-        <div className="grid w-full max-w-xl grid-cols-1 justify-items-center gap-4 sm:grid-cols-3">
+        <div className="grid w-full max-w-xl grid-cols-3 justify-items-center gap-2 sm:gap-4">
           {activity.options.map((card, cardIdx) => {
-            const isPicked = pickedId === card.id;
+            const guided = feedbackStatus === "guided";
+            const isPicked = guided ? activity.answer_word_id === card.id : pickedId === card.id;
             const ringStyle =
-              isPicked && feedbackStatus === "correct"
+              isPicked && (guided || feedbackStatus === "correct")
                 ? "border-[#388660] bg-[#ECF8F1] scale-105 ring-4 ring-[#388660]/25"
                 : isPicked && feedbackStatus === "retry"
                   ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
@@ -77,11 +78,11 @@ export function EnglishActivityBoard({
                   setPickedId(card.id);
                   onComplete(card.id);
                 }}
-                className={`flex h-44 w-full max-w-[176px] flex-col items-center justify-center gap-3 rounded-3xl border-2 p-4 shadow-[0_6px_16px_rgba(43,36,30,0.08)] transition ${ringStyle}`}
+                className={`flex h-32 w-full min-w-0 max-w-[176px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-1 sm:h-44 sm:gap-3 sm:p-4 [&>img]:max-w-full [&>img]:max-h-[65%] shadow-[0_6px_16px_rgba(43,36,30,0.08)] transition ${ringStyle}`}
               >
                 <TokenIllustration iconKey={card.icon_key} size={90} tintHex={card.color_hex} />
-                {(showWordText || (isPicked && feedbackStatus === "correct")) && (
-                  <span className="animate-pop text-xl font-extrabold tracking-wide text-[#2B241E]">
+                {(showWordText || (isPicked && (guided || feedbackStatus === "correct"))) && (
+                  <span className="animate-pop text-sm font-extrabold sm:text-xl text-[#2B241E]">
                     {card.word}
                   </span>
                 )}

@@ -4,7 +4,12 @@ import re
 
 from early_learning.agents.tutor_agents import MathCoachAgent
 from early_learning.math_engine.generator import grade_math
-from early_learning.orchestrator.models import MissionSession, MissionStep, StepSubmissionResult
+from early_learning.orchestrator.models import (
+    InvalidDirectorOutcome,
+    MissionSession,
+    MissionStep,
+    StepSubmissionResult,
+)
 from qinzi_hub.domain.models import LearningAttempt, SubjectDomain
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
@@ -20,6 +25,18 @@ def grade_step(
     answer: str,
     attempt_number: int,
 ) -> StepSubmissionResult:
+    if step.kind == "director_card" and answer.strip().lower() != "done":
+        if answer.strip().lower() != "retry":
+            raise InvalidDirectorOutcome("请选择完成或跳过")
+        step.completed = True
+        step.outcome = "skipped"
+        return StepSubmissionResult(
+            correct=False,
+            step_completed=True,
+            session_completed=all(s.completed for s in session.steps),
+            coach_feedback_zh="这张先放一放，想玩时再试。",
+        )
+
     child = repo.get_child(user_id, session.child_id)
     correct = False
     feedback_zh = ""
@@ -64,20 +81,23 @@ def grade_step(
             replay_en = act.answer_word_id
             if act.kind == "cvc_blend":
                 skill_id = "cvc_word_family"
-            feedback_zh = (
-                f"Bingo! Awesome {act.answer_word_id}!"
-                if correct
-                else "再点一下喇叭听听发音，找找对应的图画朋友吧！"
-            )
+            if correct:
+                feedback_zh = "找对啦！" if act.kind == "listen_pick" else "拼出来啦！"
+            elif attempt_number >= 3:
+                feedback_zh = (
+                    "看看这张图，一起跟着读一遍吧。"
+                    if act.kind == "listen_pick"
+                    else "听听这个词，想跟读就跟着读。"
+                )
+            elif act.kind == "cvc_blend":
+                feedback_zh = "点一点字母，听听每个音，再连起来试试。"
+            else:
+                feedback_zh = "再听一遍，找找对应的图画吧。"
     elif step.kind == "director_card" and step.director_card is not None:
         card = step.director_card
         domain, skill_id = card.domain, card.skill_id
-        correct = answer.strip().lower() == "done"
-        feedback_zh = (
-            f"已记录{child.display_name}完成实景互动！一起击个掌吧！"
-            if correct
-            else "没关系，明天换个玩具再试一次！"
-        )
+        correct = True
+        feedback_zh = f"已记录{child.display_name}完成实景互动！一起击个掌吧！"
 
     mastery = repo.record_attempt(
         user_id,
@@ -89,8 +109,10 @@ def grade_step(
             attempt_number=attempt_number,
         ),
     )
-    if correct or attempt_number >= 3 or step.kind == "director_card":
+    step.attempt_count = attempt_number
+    if correct or attempt_number >= 3:
         step.completed = True
+        step.outcome = "correct" if correct else "guided"
 
     all_done = all(s.completed for s in session.steps)
     return StepSubmissionResult(

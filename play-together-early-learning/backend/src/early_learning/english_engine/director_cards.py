@@ -66,7 +66,7 @@ def build_director_cards(
             card_id=f"dir-tpr-{uuid.uuid4().hex[:6]}",
             domain="english",
             skill_id="living_room_en_tpr",
-            title_zh="第 1 关：TPR 全身英语律动操（弟弟零看屏）",
+            title_zh="第 1 关：听口令做动作",
             spoken_english_cue=tpr_samples[0][0],
             parent_script_zh=f"手机揣手里点播放语音：{tpr_samples[0][1]}",
             props_needed_zh="客厅空地即可，无需道具",
@@ -80,8 +80,8 @@ def build_director_cards(
             title_zh=f"第 2 关：{MATH_SKILL_TITLES_ZH['count_1_5']}寻宝",
             spoken_english_cue=f"Let's find {count_n} toys and count them together!",
             parent_script_zh=(
-                f"请弟弟去家里找 **{count_n} 个积木或小勺子**排成一排，"
-                f"握着他的手指点一个数一个（1 到 {count_n}）。"
+                f"请孩子去家里找 **{count_n} 个积木或小勺子**排成一排，"
+                f"大人先示范点一个数一个（1 到 {count_n}）。"
             ),
             props_needed_zh=f"{count_n} 块积木或安全餐勺",
             icon_key="star",
@@ -93,7 +93,7 @@ def build_director_cards(
             skill_id=target_w.id,
             title_zh=f"第 3 关：声音寻物 · 认识 {target_w.word.upper()}",
             spoken_english_cue=f"Where is {target_w.word}? Look, {target_w.word}!",
-            parent_script_zh=f"指着家里实物愉快说三次 **{target_w.word}**，弟弟拍对即击掌！",
+            parent_script_zh=f"指着家里实物轻声说 **{target_w.word}**，孩子可以指一指，也可以跟读！",
             props_needed_zh="家中对应颜色玩具或水果",
             icon_key=target_w.icon_key,
             duration_minutes=3,

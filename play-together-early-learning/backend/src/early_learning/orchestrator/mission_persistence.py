@@ -72,6 +72,13 @@ def persist_mission_snapshot(
             if completed
             else f"进行中 · 第 {min(step_idx + 1, total)}/{total} 关"
         )
+        skipped = sum(s.outcome == "skipped" for s in session.steps)
+        if skipped:
+            played = sum(s.completed and s.outcome != "skipped" for s in session.steps)
+            subtitle_zh = f"已玩 {played}/{total} 张 · 跳过 {skipped} 张"
+        guided = sum(s.outcome == "guided" for s in session.steps)
+        if guided:
+            subtitle_zh = f"已练习 {step_idx}/{total} 题 · 示范 {guided} 题"
         progress_store.upsert_resume_state(
             user_id,
             session.child_id,
@@ -110,6 +117,10 @@ def try_restore_active_mission(
         return None
     session = payload.session
     if session.mode != child.mode or all(s.completed for s in session.steps):
+        return None
+    if track in ("math", "mixed") and session.math_stage != child.math_stage:
+        return None
+    if track in ("english", "mixed", "storybook") and session.english_stage != child.english_stage:
         return None
     session.time_gate = gate
     session.current_step_idx = compute_current_step_idx(session.steps)
@@ -161,14 +172,14 @@ def award_mission_stars(
             reason_zh=f"完成{track_label}闯关第 {step.index + 1} 关",
         )
         total_earned += step_res.delta_applied
-    if result.session_completed:
+    if result.session_completed and not any(s.outcome == "skipped" for s in session.steps):
         done_res = stars_store.award_stars(
             user_id,
             session.child_id,
             delta=2,
             source="mission_complete",
             source_key=f"mission:{session.session_id}:complete",
-            reason_zh=f"完成整套{track_label}闯关奖励",
+            reason_zh=f"参与整组{track_label}活动奖励",
         )
         total_earned += done_res.delta_applied
     return total_earned

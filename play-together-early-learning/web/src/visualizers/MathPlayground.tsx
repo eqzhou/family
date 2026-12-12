@@ -10,7 +10,7 @@ export { BuggyRobotBoard } from "./BuggyRobotBoard";
 interface MathStageProps {
   problem: MathProblem;
   disabled: boolean;
-  feedbackStatus: "idle" | "correct" | "retry";
+  feedbackStatus: "idle" | "correct" | "retry" | "guided";
   onSubmitAnswer: (answer: string) => void;
 }
 
@@ -39,6 +39,8 @@ export function MathProblemBoard({
   }, [problem.problem_id]);
 
   const spec = problem.visual_spec;
+  const guided = feedbackStatus === "guided";
+  const highlighted = guided ? problem.expected_answer : lastTappedAns;
   const stageMax = problem.stage === "M0" ? 6 : problem.stage === "M1" ? 10 : 20;
   const maxKeypad = Math.max(stageMax, Number(problem.expected_answer) || 0);
   const keypadNumbers = Array.from({ length: maxKeypad + 1 }, (_, i) => i);
@@ -68,7 +70,7 @@ export function MathProblemBoard({
     filledSecondary: number,
   ): ReactElement => {
     return (
-      <div className="grid grid-cols-5 gap-2 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-3 shadow-sm sm:gap-2.5 sm:p-3.5">
+      <div className="grid grid-cols-5 gap-1 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-1.5 shadow-sm sm:gap-2.5 sm:p-3.5">
         {Array.from({ length: cells }, (_, idx) => {
           const isPrimary = idx < filledPrimary;
           const isSecondary = !isPrimary && idx < filledPrimary + filledSecondary;
@@ -82,7 +84,7 @@ export function MathProblemBoard({
               type="button"
               disabled={!hasItem}
               onClick={() => handleTapCounterCell(cellKey)}
-              className={`relative flex h-13 w-13 items-center justify-center rounded-xl border-2 transition sm:h-15 sm:w-15 ${
+              className={`relative flex size-[min(13vw,52px)] items-center justify-center rounded-xl border-2 transition sm:h-15 sm:w-15 ${
                 hasItem
                   ? countIdx >= 0
                     ? "border-[#388660] bg-[#EBF7F0] scale-105"
@@ -112,7 +114,7 @@ export function MathProblemBoard({
 
   const renderVisual = (): ReactElement => {
     if (NUMBER_SENSE_KINDS.has(spec.kind)) {
-      return <NumberSenseVisualRenderer spec={spec} problemId={problem.problem_id} />;
+      return <NumberSenseVisualRenderer spec={spec} problemId={problem.problem_id} keepVisible={guided || feedbackStatus === "retry"} />;
     }
 
     if (spec.kind === "ten_frame" && spec.frame_cells === 20) {
@@ -203,14 +205,14 @@ export function MathProblemBoard({
 
     if (spec.kind === "compare_groups") {
       return (
-        <div className="grid w-full max-w-lg grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid w-full max-w-lg grid-cols-2 gap-2 sm:gap-4">
           {[
             { label: "左边", count: spec.left_count, icon: spec.icon_key },
             { label: "右边", count: spec.right_count, icon: spec.secondary_icon_key },
           ].map((grp) => {
-            const isPicked = lastTappedAns === grp.label;
+            const isPicked = highlighted === grp.label;
             const ringStyle =
-              isPicked && feedbackStatus === "correct"
+              isPicked && (guided || feedbackStatus === "correct")
                 ? "scale-103 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
                 : isPicked && feedbackStatus === "retry"
                   ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
@@ -221,7 +223,7 @@ export function MathProblemBoard({
                 type="button"
                 disabled={disabled}
                 onClick={() => handleChoose(grp.label)}
-                className={`flex flex-col items-center gap-3 rounded-2xl border-2 p-5 transition ${ringStyle}`}
+                className={`flex flex-col items-center gap-3 rounded-2xl border-2 p-2 transition sm:p-5 ${ringStyle}`}
               >
                 <span className="rounded-full bg-[#F3EAD8] px-3.5 py-1 text-sm font-extrabold text-[#2B241E]">
                   选{grp.label}
@@ -256,9 +258,9 @@ export function MathProblemBoard({
           </div>
           <div className="flex items-center gap-4">
             {spec.choice_options.map((opt) => {
-              const isPicked = lastTappedAns === opt;
+              const isPicked = highlighted === opt;
               const optStyle =
-                isPicked && feedbackStatus === "correct"
+                isPicked && (guided || feedbackStatus === "correct")
                   ? "scale-110 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
                   : isPicked && feedbackStatus === "retry"
                     ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
@@ -320,9 +322,9 @@ export function MathProblemBoard({
         <div className="grid w-full max-w-md grid-cols-5 gap-2 pt-2 sm:max-w-xl sm:grid-cols-7 sm:gap-2.5">
           {keypadNumbers.map((num) => {
             const valStr = String(num);
-            const isSelected = lastTappedAns === valStr;
+            const isSelected = highlighted === valStr;
             const stateStyle =
-              isSelected && feedbackStatus === "correct"
+              isSelected && (guided || feedbackStatus === "correct")
                 ? "bg-[#388660] text-white scale-105"
                 : isSelected && feedbackStatus === "retry"
                   ? "animate-shake bg-[#FFF5EE] border-[#D96B43] text-[#D96B43]"
@@ -334,7 +336,7 @@ export function MathProblemBoard({
                 type="button"
                 disabled={disabled}
                 onClick={() => handleChoose(valStr)}
-                className={`flex h-13 w-full items-center justify-center rounded-2xl border-2 border-[#2B241E] text-xl font-extrabold shadow-[0_3px_8px_rgba(43,36,30,0.07)] transition active:translate-y-0.5 disabled:opacity-50 ${stateStyle}`}
+                className={`flex h-13 w-full items-center justify-center rounded-2xl border-2 border-[#2B241E] text-xl font-extrabold shadow-[0_3px_8px_rgba(43,36,30,0.07)] transition active:translate-y-0.5 ${guided ? "" : "disabled:opacity-50"} ${stateStyle}`}
               >
                 {num}
               </button>

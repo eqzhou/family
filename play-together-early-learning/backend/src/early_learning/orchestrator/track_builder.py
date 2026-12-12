@@ -63,14 +63,19 @@ def build_steps_for_track(
         practiced_en = [c.skill_id for c in cards if c.domain == "english"]
         return steps, practiced_en
 
-    # Sister Explorer mode: Dedicated MATH track (3 progressive math + 1 Buggy Robot AI audit)
+    # Introduce multi-step arithmetic audits only after picture-based M0 practice.
     if track == "math":
-        math_skills = planner.select_today_math_skills(child.math_stage, mastery, count=3)
+        math_skills = planner.select_today_math_skills(
+            child.math_stage, mastery, count=4 if child.math_stage == "M0" else 3
+        )
         for idx, m_skill in enumerate(math_skills):
-            prob = build_problem(skill_id=m_skill, difficulty=1 if idx < 2 else 2)
+            difficulty = 1 if child.math_stage == "M0" or idx < 2 else 2
+            prob = build_problem(skill_id=m_skill, difficulty=difficulty)
             steps.append(
                 MissionStep(step_id=f"step-{idx}", index=idx, kind="math", math_problem=prob)
             )
+        if child.math_stage == "M0":
+            return steps, []
         buggy = build_buggy_robot_case(skill_id=math_skills[0])
         steps.append(MissionStep(step_id="step-3", index=3, kind="buggy_robot", buggy_robot=buggy))
         return steps, []
@@ -93,13 +98,16 @@ def build_steps_for_track(
         return steps, list(dict.fromkeys(s.english_activity.answer_word_id for s in steps))
 
     # Legacy Mixed 5-step track
-    math_skills = planner.select_today_math_skills(child.math_stage, mastery, count=2)
+    math_skills = planner.select_today_math_skills(
+        child.math_stage, mastery, count=3 if child.math_stage == "M0" else 2
+    )
     for idx, m_skill in enumerate(math_skills):
         prob = build_problem(skill_id=m_skill, difficulty=1)
         steps.append(MissionStep(step_id=f"step-{idx}", index=idx, kind="math", math_problem=prob))
 
-    buggy = build_buggy_robot_case(skill_id=math_skills[0])
-    steps.append(MissionStep(step_id="step-2", index=2, kind="buggy_robot", buggy_robot=buggy))
+    if child.math_stage != "M0":
+        buggy = build_buggy_robot_case(skill_id=math_skills[0])
+        steps.append(MissionStep(step_id="step-2", index=2, kind="buggy_robot", buggy_robot=buggy))
 
     word_sel = select_i_plus_one_words(
         known_words, stage=child.english_stage, count=4, due_word_ids=due_words

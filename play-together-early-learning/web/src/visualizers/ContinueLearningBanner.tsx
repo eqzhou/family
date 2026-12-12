@@ -56,7 +56,7 @@ export function ContinueLearningBanner({
         }}
         className="tactile-btn inline-flex shrink-0 items-center gap-2 rounded-full border-[#2B241E] bg-[#388660] px-5 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-[#2F7251]"
       >
-        <Play className="h-4 w-4 fill-white" /> 继续上次学习 →
+        <Play className="h-4 w-4 fill-white" /> {resume.cursor.completed === true ? "开始新一组" : "接着玩"} →
       </button>
     </section>
   );
