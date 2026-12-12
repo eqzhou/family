@@ -19,6 +19,14 @@ export interface FlashRoundSummary {
 export const FLASH_ROUND_DONE_VOICE_ZH =
   "这一轮五题快闪完成啦！让小眼睛眨一眨、望望窗外，再决定要不要继续玩吧。";
 
+export function flashQuestionNumber(completed: number, solved: boolean): number {
+  return Math.min(FLASH_ROUND_SIZE, Math.max(1, completed + (solved ? 0 : 1)));
+}
+
+export function isFirstLook(wrongCount: number, replayed: boolean): boolean {
+  return wrongCount === 0 && !replayed;
+}
+
 export function recordFlashSolved(
   current: readonly FlashRoundItem[],
   item: FlashRoundItem,
@@ -49,7 +57,7 @@ export function summarizeFlashRound(
       ? `整轮 ${totalCount} 题全都一次看准，眼睛像小鹰一样敏锐！`
       : firstTryCount > 0
         ? `有 ${firstTryCount} 题一眼就看准，没看清的也有认真再闪再数，真稳！`
-        : "每一题都有耐心地用手指点着数清楚，数感就是这样一点点长出来的！";
+        : "多看几次，慢慢数，你把这一轮都完成了！";
 
   return {
     totalCount,

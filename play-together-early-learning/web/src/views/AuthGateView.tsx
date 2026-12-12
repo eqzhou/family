@@ -238,7 +238,7 @@ export function AuthGateView(): ReactElement {
           </button>
         </form>
         <p className="text-[11px] font-semibold leading-relaxed text-[#7E6D5D]">
-          支持 iPhone Safari「添加到主屏幕」长期免登（从桌面图标首次打开需单独登录一次）。
+          用 iPhone Safari「添加到主屏幕」后，首次打开可能需要登录。登录有效期内可直接进入。
         </p>
       </div>
     </div>

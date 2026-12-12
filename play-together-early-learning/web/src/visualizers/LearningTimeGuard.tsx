@@ -2,6 +2,7 @@ import { Clock, Eye, Sparkles } from "lucide-react";
 import { type FormEvent, type ReactElement, useEffect, useState } from "react";
 import { apiClient, setLockedGateHandler } from "../services/apiClient";
 import { isWindDownGate } from "../services/missionUi";
+import { useCountdown } from "../services/useCountdown";
 import { useChildHeartbeat } from "../services/useChildHeartbeat";
 import { playSuccessChime, playTapPop } from "../speech/soundEffects";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
@@ -23,18 +24,20 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
   const [busy, setBusy] = useState(false);
   const [unlockError, setUnlockError] = useState("");
   const [graceUsed, setGraceUsed] = useState(false);
-  const [graceLeftSec, setGraceLeftSec] = useState(0);
+  const [graceLeftSec, startGrace] = useCountdown();
   const [hadActivePlay, setHadActivePlay] = useState(false);
-  const [eyeRestLeftSec, setEyeRestLeftSec] = useState(0);
-  const [eyeRestDone, setEyeRestDone] = useState(false);
+  const [eyeRestLeftSec, startEyeRest] = useCountdown();
+  const [eyeRestStarted, setEyeRestStarted] = useState(false);
 
   useEffect(() => {
     setGraceUsed(false);
-    setGraceLeftSec(0);
+    startGrace(0);
     setHadActivePlay(false);
-    setEyeRestLeftSec(0);
-    setEyeRestDone(false);
-  }, [childId]);
+    startEyeRest(0);
+    setEyeRestStarted(false);
+    setPin("");
+    setUnlockError("");
+  }, [childId, startGrace, startEyeRest]);
 
   useEffect(() => {
     if (gate && !gate.locked) setHadActivePlay(true);
@@ -49,31 +52,15 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
   const showLockModal = locked && !inGrace;
 
   useEffect(() => {
-    if (showLockModal) stopSpeaking();
-  }, [showLockModal]);
-
-  useEffect(() => {
-    if (graceLeftSec <= 0) return;
-    const id = window.setInterval(() => {
-      setGraceLeftSec((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [graceLeftSec]);
-
-  useEffect(() => {
-    if (eyeRestLeftSec <= 0) return;
-    const id = window.setInterval(() => {
-      setEyeRestLeftSec((prev) => {
-        if (prev <= 1) {
-          playSuccessChime();
-          setEyeRestDone(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [eyeRestLeftSec]);
+    if (showLockModal) {
+      stopSpeaking();
+      return;
+    }
+    startEyeRest(0);
+    setEyeRestStarted(false);
+    setPin("");
+    setUnlockError("");
+  }, [showLockModal, startEyeRest]);
 
   const unlock = async (event: FormEvent) => {
     event.preventDefault();
@@ -83,10 +70,11 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
     try {
       const result = await apiClient.unlockBonusTime(childId, pin);
       if (!result.unlocked) throw new Error("解锁未成功，请确认家长 PIN");
+      stopSpeaking();
       updateGate(result.time_gate);
       setPin("");
       setGraceUsed(false);
-      setGraceLeftSec(0);
+      startGrace(0);
     } catch (error: unknown) {
       setUnlockError(error instanceof Error ? error.message : "解锁失败，请稍后重试");
     } finally {
@@ -94,6 +82,10 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
     }
   };
 
+  const eyeRestDone = eyeRestStarted && eyeRestLeftSec === 0;
+  useEffect(() => {
+    if (eyeRestDone && showLockModal) playSuccessChime();
+  }, [eyeRestDone, showLockModal]);
   const windDown = !locked && isWindDownGate(gate);
 
   return (
@@ -131,10 +123,12 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
           {hadActivePlay && !graceUsed && (
             <button
               type="button"
+              disabled={busy}
               onClick={() => {
                 playTapPop();
+                stopSpeaking();
                 setGraceUsed(true);
-                setGraceLeftSec(GRACE_SECONDS);
+                startGrace(GRACE_SECONDS);
               }}
               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D89216] bg-[#FEF6E0] px-4 py-2.5 text-sm font-extrabold text-[#7D520A] hover:bg-[#FCE8B2]"
             >
@@ -161,8 +155,8 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
               disabled={eyeRestLeftSec > 0}
               onClick={() => {
                 playTapPop();
-                setEyeRestDone(false);
-                setEyeRestLeftSec(EYE_EXERCISE_SECONDS);
+                setEyeRestStarted(true);
+                startEyeRest(EYE_EXERCISE_SECONDS);
                 void speakText(
                   "小眼睛真棒，现在慢慢眨眨眼，看向窗外远远的地方，放松二十秒吧。",
                   "zh-CN",

@@ -14,8 +14,8 @@ const DICE_POSITIONS: Record<number, number[]> = {
 };
 
 const SCATTER_SLOTS: Array<[number, number]> = [
-  [18, 22], [50, 18], [82, 24], [30, 46], [68, 44],
-  [16, 70], [48, 72], [80, 70], [34, 82], [66, 82],
+  [18, 14], [50, 12], [82, 15], [30, 40], [68, 39],
+  [16, 68], [48, 65], [80, 69], [32, 89], [68, 89],
 ];
 
 interface Props {
@@ -49,7 +49,7 @@ export function FlashCardStage({
   const iconKey = spec?.icon_key ?? "strawberry";
 
   return (
-    <div className="relative flex min-h-[230px] w-full max-w-lg flex-col items-center justify-center overflow-hidden rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-6 shadow-sm">
+    <div className="relative flex min-h-[230px] w-full max-w-lg flex-col items-center justify-center overflow-hidden rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] px-2 py-5 shadow-sm sm:px-6">
       {loadError ? (
         <InlineRetryCard message={loadError} onRetry={onRetryLoad} />
       ) : !problem ? (
@@ -67,7 +67,7 @@ export function FlashCardStage({
               ))}
             </div>
           ) : layout === "scattered" ? (
-            <div className="relative h-48 w-full max-w-sm rounded-2xl bg-[#FAF6EE]/80">
+            <div className="relative h-56 w-full max-w-sm rounded-2xl bg-[#FAF6EE]/80">
               {SCATTER_SLOTS.slice(0, total).map(([x, y], idx) => (
                 <div
                   key={idx}
@@ -79,9 +79,9 @@ export function FlashCardStage({
               ))}
             </div>
           ) : (
-            <div className="flex flex-wrap items-center justify-center gap-5">
+            <div className="grid w-full max-w-sm grid-cols-2 items-center gap-2 sm:gap-5">
               <div
-                className={`flex max-w-[175px] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 p-3 ${
+                className={`flex flex-wrap items-center justify-center gap-1 rounded-2xl border-2 p-1 [container-type:inline-size] [&>img]:max-h-[30cqw] [&>img]:max-w-[30cqw] ${
                   solved ? "border-[#388660] bg-[#EBF7F0]" : "border-dashed border-[#D96B43]/35 bg-[#FFF9EB]"
                 }`}
               >
@@ -96,7 +96,7 @@ export function FlashCardStage({
               </div>
               {groupB > 0 && (
                 <div
-                  className={`flex max-w-[175px] flex-wrap items-center justify-center gap-2 rounded-2xl border-2 p-3 ${
+                  className={`flex flex-wrap items-center justify-center gap-1 rounded-2xl border-2 p-1 [container-type:inline-size] [&>img]:max-h-[30cqw] [&>img]:max-w-[30cqw] ${
                     solved ? "border-[#2F72B0] bg-[#EBF3FA]" : "border-dashed border-[#2F72B0]/35 bg-[#F4F9FE]"
                   }`}
                 >

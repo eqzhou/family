@@ -10,6 +10,8 @@ import {
   FLASH_ROUND_DONE_VOICE_ZH,
   FLASH_ROUND_SIZE,
   type FlashRoundItem,
+  flashQuestionNumber,
+  isFirstLook,
   isFlashRoundComplete,
   recordFlashSolved,
   summarizeFlashRound,
@@ -26,6 +28,7 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
   const [problem, setProblem] = useState<MathProblem | null>(null);
   const [visible, setVisible] = useState(true);
   const [solved, setSolved] = useState(false);
+  const [replayed, setReplayed] = useState(false);
   const [wrongCount, setWrongCount] = useState(0);
   const [feedback, setFeedback] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -46,6 +49,7 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
       setLoadError("");
       setSolved(false);
       setWrongCount(0);
+      setReplayed(false);
       setWrongAns(null);
       setFeedback("");
       setVisible(true);
@@ -96,6 +100,7 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
   const handleFlashAgain = () => {
     playTapPop();
     setVisible(true);
+    setReplayed(true);
     setWrongAns(null);
     setFlashNonce((n) => n + 1);
   };
@@ -113,18 +118,17 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
       const gA = spec.flash_group_a ?? 0;
       const gB = spec.flash_group_b ?? 0;
       const isDice = spec.flash_layout === "dice" && spec.primary_count <= 6;
+      const firstTry = isFirstLook(wrongCount, replayed);
       const explain = isDice
-        ? `火眼金睛！一眼认出骰子点阵，正好是 ${expected} 个！`
-        : gA > 0 && gB > 0
-          ? `火眼金睛！你看：${gA} 个和 ${gB} 个合起来，正好是 ${expected} 个！`
-          : `一眼就看出来啦！一共有 ${expected} 个！`;
+        ? `骰子点阵上正好有 ${expected} 个！`
+        : `${gA} 个和 ${gB} 个合起来，正好是 ${expected} 个！`;
       setFeedback(explain);
       setRoundItems((prev) =>
         recordFlashSolved(prev, {
           problemId: problem.problem_id,
           answer: expected,
           iconKey: spec.icon_key,
-          firstTry: wrongCount === 0,
+          firstTry,
         }),
       );
       onStarEarned();
@@ -144,9 +148,7 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
       const isDice = problem.visual_spec.flash_layout === "dice" && problem.visual_spec.primary_count <= 6;
       const nudge =
         nextWrong >= 2
-          ? isDice
-            ? "这次让骰子点阵一直亮着，我们慢慢点一点数清楚！"
-            : "这次让卡牌一直亮着，我们把左右两小堆合在一起慢慢数数看！"
+          ? "这次让图案一直亮着，我们慢慢点一点，数清楚。"
           : isDice
             ? "差点就对啦！再闪一次给你看，记住骰子点阵的样子！"
             : "差点就对啦！再闪一次给你看，试着分成两小堆一眼认出来！";
@@ -175,7 +177,8 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
     );
   }
 
-  const maxKey = difficulty === 1 ? 6 : 10;
+  const questionNumber = flashQuestionNumber(roundItems.length, solved);
+  const firstKey = difficulty === 1 ? 1 : 5;
   const remainingInRound = Math.max(0, FLASH_ROUND_SIZE - roundItems.length);
 
   return (
@@ -187,12 +190,13 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
         ] as const).map(([level, label]) => (
           <button
             key={level}
+            aria-pressed={difficulty === level}
             type="button"
             onClick={() => {
               playTapPop();
               setDifficulty(level);
             }}
-            className={`rounded-full border-2 border-[#2B241E] px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
+            className={`min-h-11 rounded-full border-2 border-[#2B241E] px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
               difficulty === level ? "bg-[#F6D58E]" : "bg-[#FFFDF8]"
             }`}
           >
@@ -201,9 +205,9 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
         ))}
         <button
           type="button"
-          aria-label="听题目"
+          aria-label="听玩法"
           onClick={() => void speakText("睁大眼睛看清楚，刚才一闪而过有几个图案？", "zh-CN")}
-          className="inline-flex items-center gap-1 rounded-full border-2 border-[#2B241E] bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold"
+          className="inline-flex min-h-11 items-center gap-1 rounded-full border-2 border-[#2B241E] bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold"
         >
           <Volume2 className="h-4 w-4 text-[#D96B43]" /> 听玩法
         </button>
@@ -213,12 +217,12 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
         <span>
           {roundDone
             ? `本轮 ${FLASH_ROUND_SIZE}/${FLASH_ROUND_SIZE} 题完成！`
-            : `本轮第 ${Math.min(roundItems.length + 1, FLASH_ROUND_SIZE)} / ${FLASH_ROUND_SIZE} 题`}
+            : `本轮第 ${questionNumber} / ${FLASH_ROUND_SIZE} 题`}
         </span>
         <ol aria-label="本轮 5 题进度" className="flex items-center gap-1.5">
           {Array.from({ length: FLASH_ROUND_SIZE }, (_, i) => {
             const done = i < roundItems.length;
-            const current = !roundDone && i === roundItems.length;
+            const current = !roundDone && i + 1 === questionNumber;
             return (
               <li
                 key={i}
@@ -266,8 +270,8 @@ export function FlashSubitizeLab({ childId, onStarEarned, onRestBack }: Props): 
         </div>
       )}
 
-      <div className={`grid w-full max-w-md gap-2.5 ${maxKey === 6 ? "grid-cols-3" : "grid-cols-5"}`}>
-        {Array.from({ length: maxKey }, (_, i) => i + 1).map((num) => {
+      <div className="grid w-full max-w-md grid-cols-3 gap-2.5">
+        {Array.from({ length: 6 }, (_, i) => i + firstKey).map((num) => {
           const val = String(num);
           const isRight = solved && problem?.expected_answer === val;
           const isWrong = wrongAns === val;
