@@ -92,6 +92,7 @@ function requestJsonHeaders(init?: RequestInit): HeadersInit {
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const onLockedGate = lockedGateHandler;
   const response = await fetch(url, {
+    credentials: "same-origin",
     ...init,
     headers: requestJsonHeaders(init),
   });

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { afterEach, test } from "node:test";
 import { apiClient } from "../src/services/apiClient.ts";
 import { AuthRequiredError, LockedGateError, RateLimitError, requestJson, setAuthRequiredHandler, setLockedGateHandler, setRateLimitHandler } from "../src/services/httpCore.ts";
@@ -111,12 +113,27 @@ test("423 exposes the complete time gate and 429 exposes retry/quota without log
 
 test("custom Headers never remove the required CSRF marker", async (t) => {
   t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.credentials, "same-origin");
     const headers = new Headers(options.headers);
     assert.equal(headers.get("X-Requested-With"), "fetch");
     assert.equal(headers.get("X-Test"), "yes");
     return Response.json({ ok: true });
   });
   await requestJson("/api/test", { method: "POST", headers: new Headers({ "X-Test": "yes", "X-Requested-With": "" }), body: "{}" });
+});
+
+test("PWA home-screen metadata points to real opaque PNG apple-touch-icon and manifest icons", () => {
+  const webRoot = path.resolve(import.meta.dirname, "..");
+  const html = readFileSync(path.join(webRoot, "index.html"), "utf8");
+  assert.match(html, /rel="apple-touch-icon"[^>]*href="\/apple-touch-icon\.png"/);
+  assert.match(html, /name="apple-mobile-web-app-capable"\s+content="yes"/);
+  assert.match(html, /rel="manifest"\s+href="\/manifest\.webmanifest"/);
+  const manifest = JSON.parse(readFileSync(path.join(webRoot, "public", "manifest.webmanifest"), "utf8"));
+  assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.theme_color, "#FAF5EB");
+  for (const file of ["apple-touch-icon.png", "icon-192.png", "icon-512.png"]) {
+    assert.ok(statSync(path.join(webRoot, "public", file)).size > 1000);
+  }
 });
 
 test("a delayed 423 stays bound to its original learning view rather than locking a newly opened child", async (t) => {

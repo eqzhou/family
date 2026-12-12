@@ -1,6 +1,6 @@
 /** Fetch a blob so download works for images rather than navigating away on iPad. */
 export async function downloadImage(url: string, name: string): Promise<void> {
-  const response = await fetch(url);
+  const response = await fetch(url, { credentials: "same-origin" });
   if (!response.ok) throw new Error(`原图下载失败 (${response.status})`);
   const blob = await response.blob();
   const extension = blob.type.includes("jpeg") ? "jpg" : blob.type.includes("webp") ? "webp" : "png";

@@ -31,6 +31,7 @@
 
   body {
     min-height: 100vh;
+    min-height: 100dvh;
     background-color: var(--paper-bg);
     background-image:
       radial-gradient(ellipse 85% 48% at 50% -6%, rgba(252, 232, 178, 0.34), transparent 72%),
@@ -42,7 +43,11 @@
       sans-serif;
     font-variant-numeric: tabular-nums;
     -webkit-tap-highlight-color: transparent;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
+    padding:
+      env(safe-area-inset-top, 0px)
+      env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
   }
 
   h1,

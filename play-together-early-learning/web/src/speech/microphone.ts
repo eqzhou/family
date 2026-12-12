@@ -138,6 +138,7 @@ export async function captureAndTranscribe(
 
     const res = await fetch("/api/speech/stt", {
       method: "POST",
+      credentials: "same-origin",
       body: form,
       signal,
       headers: { "X-Requested-With": "fetch" },

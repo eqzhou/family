@@ -223,6 +223,7 @@ export async function fetchTtsBlob(
   try {
     const res = await fetch("/api/speech/tts", {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         "X-Requested-With": "fetch",
