@@ -7,18 +7,24 @@ dependencies = [
     "qinzi-hub",
     "early-learning",
     "story-nest",
+    "tiny-steps",
+    "family-moments",
 ]
 
 [tool.uv.sources]
 qinzi-hub = { workspace = true }
 early-learning = { workspace = true }
 story-nest = { workspace = true }
+tiny-steps = { workspace = true }
+family-moments = { workspace = true }
 
 [tool.uv.workspace]
 members = [
     "qinzi-hub-internal-platform",
     "play-together-early-learning/backend",
     "story-nest-bedtime-tales/backend",
+    "tiny-steps-growth-album/backend",
+    "family-moments-companion/backend",
 ]
 
 [dependency-groups]
@@ -33,6 +39,8 @@ testpaths = [
     "qinzi-hub-internal-platform/tests",
     "play-together-early-learning/backend/tests",
     "story-nest-bedtime-tales/backend/tests",
+    "tiny-steps-growth-album/backend/tests",
+    "family-moments-companion/backend/tests",
 ]
 
 [tool.ruff]

@@ -13,6 +13,8 @@ export const loadDrawingChunk = () => import("../views/MagicDrawingBookView");
 export const loadPhonicsChunk = () => import("../views/PhonicsLabView");
 export const loadTheaterChunk = () => import("../views/ForestTheaterView");
 export const loadToddlerEnglishChunk = () => import("../views/ToddlerEnglishView");
+export const loadGrowthAlbumChunk = () => import("../views/GrowthAlbumView");
+export const loadFamilyMomentsChunk = () => import("../views/FamilyMomentsView");
 export const loadParentChunk = () => import("../views/ParentConsoleView");
 export const loadPrintableChunk = () => import("../views/PrintableWorksheet");
 
@@ -54,6 +56,12 @@ export const ForestTheaterView = lazy(() =>
 );
 export const ToddlerEnglishView = lazy(() =>
   loadToddlerEnglishChunk().then((m) => ({ default: m.ToddlerEnglishView })),
+);
+export const GrowthAlbumView = lazy(() =>
+  loadGrowthAlbumChunk().then((m) => ({ default: m.GrowthAlbumView })),
+);
+export const FamilyMomentsView = lazy(() =>
+  loadFamilyMomentsChunk().then((m) => ({ default: m.FamilyMomentsView })),
 );
 export const ParentConsoleView = lazy(() =>
   loadParentChunk().then((m) => ({ default: m.ParentConsoleView })),

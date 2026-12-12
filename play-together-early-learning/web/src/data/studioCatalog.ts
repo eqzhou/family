@@ -12,7 +12,9 @@ export type StudioChoice =
   | "vocab_wall"
   | "storybook"
   | "bedtime_nest"
-  | "drawing_book";
+  | "drawing_book"
+  | "growth_album"
+  | "family_moments";
 
 export interface StudioCardDef {
   id: StudioChoice;
@@ -137,7 +139,7 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       id: "vocab_wall",
       title: "有声单词墙",
       voiceLabel: "有声单词墙！点任意彩色图画，听好听的英语发音！",
-      subtitle: "48 张水彩图卡 · 点图直接听纯正发音",
+      subtitle: "72 张水彩图卡 · 点读连播与听音找卡",
       badge: "听图认词",
       artIcon: "apple",
       cardBg: "bg-[#FFFBF0] hover:bg-[#FEF3D5]",
@@ -176,6 +178,28 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       cardBg: "bg-[#F7F4FE] hover:bg-[#EDE6FD]",
       badgeBg: "bg-[#E5DCFA] text-[#4C328A]",
       ctaColor: "text-[#583CA0]",
+    },
+    family_moments: {
+      id: "family_moments",
+      title: "家庭时光",
+      voiceLabel: "家庭时光陪伴卡！和爸爸妈妈一起共读、散步、收玩具，打卡收获温暖小星星！",
+      subtitle: "全家陪伴微习惯打卡 · 7 天阳光足迹连星星罐",
+      badge: "亲子打卡",
+      artIcon: "rabbit",
+      cardBg: "bg-gradient-to-br from-[#FFF9EB] to-[#F3FBF6] hover:bg-[#F7F6E8]",
+      badgeBg: "bg-[#DDF2E5] text-[#225C3E]",
+      ctaColor: "text-[#225C3E]",
+    },
+    growth_album: {
+      id: "growth_album",
+      title: "小脚印成长册",
+      voiceLabel: "小脚印成长相册！翻开看看你的水彩画、故事书和每一次长高突破的闪光脚印吧！",
+      subtitle: "自动汇总画作绘本勋章 · 记录成长里程碑与身高体重",
+      badge: "成长时间轴",
+      artIcon: "trophy_crown",
+      cardBg: "bg-gradient-to-br from-[#FFF7F0] to-[#FFFDF8] hover:bg-[#FEEFE2]",
+      badgeBg: "bg-[#FDE6D4] text-[#9C441F]",
+      ctaColor: "text-[#B74D29]",
     },
   };
 }

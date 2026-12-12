@@ -14,12 +14,15 @@ StarSource = Literal[
     "spatial_time",
     "toddler_play",
     "toddler_english",
+    "vocab_wall",
     "forest_theater",
     "storybook_read",
     "storybook_create",
     "bedtime_read",
     "bedtime_create",
     "drawing_create",
+    "growth_milestone",
+    "family_habit",
     "parent_bonus",
     "starter_backfill",
     "wish_redeem",
@@ -31,6 +34,7 @@ ClientAwardSource = Literal[
     "spatial_time",
     "toddler_play",
     "toddler_english",
+    "vocab_wall",
     "storybook_read",
     "bedtime_read",
 ]
@@ -42,6 +46,7 @@ CLIENT_AWARD_SOURCES: frozenset[str] = frozenset(
         "spatial_time",
         "toddler_play",
         "toddler_english",
+        "vocab_wall",
         "storybook_read",
         "bedtime_read",
     }
@@ -54,6 +59,7 @@ DAILY_SOURCE_CAPS: dict[str, int] = {
     "spatial_time": 15,
     "toddler_play": 15,
     "toddler_english": 15,
+    "vocab_wall": 10,
     "storybook_read": 6,
     "bedtime_read": 6,
 }
@@ -64,6 +70,7 @@ MAX_CLIENT_DELTA_BY_SOURCE: dict[str, int] = {
     "spatial_time": 1,
     "toddler_play": 1,
     "toddler_english": 1,
+    "vocab_wall": 1,
     "storybook_read": 2,
     "bedtime_read": 2,
 }

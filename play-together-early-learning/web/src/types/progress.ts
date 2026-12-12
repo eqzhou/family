@@ -6,6 +6,7 @@ export type ClientAwardSource =
   | "spatial_time"
   | "toddler_play"
   | "toddler_english"
+  | "vocab_wall"
   | "storybook_read"
   | "bedtime_read";
 

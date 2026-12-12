@@ -1,4 +1,4 @@
-import type { AgeInteractionMode, PublicUser, UserDailyQuota } from "./auth";
+import type { AgeInteractionMode, ParentPinStatus, PublicUser, UserDailyQuota } from "./auth";
 import type {
   ChildStarSummary,
   ResumeState,
@@ -37,6 +37,7 @@ export type {
   InviteCode,
   LoginReq,
   MathStageCode,
+  ParentPinStatus,
   PublicUser,
   QuotaErrorBody,
   RegisterReq,
@@ -152,6 +153,7 @@ export interface BootstrapDTO {
   review_queues?: Record<string, ReviewQueueSummary>;
   star_summaries?: Record<string, ChildStarSummary>;
   resume_states?: Record<string, ResumeState | null>;
+  parent_pin_status?: ParentPinStatus;
   budget: BudgetSummary;
   user: PublicUser;
   quota: UserDailyQuota;
@@ -166,6 +168,7 @@ export interface ParentDashboardDTO {
   wishes_by_child?: Record<string, StarWish[]>;
   reports: Record<string, ParentReport | null>;
   stickers_by_child: Record<string, EarnedSticker[]>;
+  parent_pin_status?: ParentPinStatus;
   budget: BudgetSummary;
   user?: PublicUser;
   quota: UserDailyQuota;
@@ -202,3 +205,18 @@ export type {
   TheaterCategory,
   TheaterStageTheme,
 } from "./theater";
+
+export type {
+  BodyGrowthSnapshot,
+  CheckinHabitResult,
+  CreateHabitReq,
+  CreateMilestoneReq,
+  DailyCompanionCell,
+  FamilyHabitItem,
+  FamilyMomentsOverview,
+  GrowthAlbumResponse,
+  GrowthMilestone,
+  MilestoneCategory,
+  TimelineEntry,
+  TimelineEntryKind,
+} from "./companion";

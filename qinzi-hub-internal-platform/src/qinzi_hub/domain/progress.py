@@ -20,6 +20,8 @@ StudioId = Literal[
     "storybook",
     "bedtime_nest",
     "drawing_book",
+    "growth_album",
+    "family_moments",
 ]
 
 STUDIO_TITLES_ZH: dict[str, str] = {
@@ -35,6 +37,8 @@ STUDIO_TITLES_ZH: dict[str, str] = {
     "storybook": "短篇绘本屋",
     "bedtime_nest": "故事窝·晚安伴睡",
     "drawing_book": "神笔涂色板",
+    "growth_album": "小脚印·成长册",
+    "family_moments": "家庭时光·陪伴卡",
 }
 
 ALLOWED_STUDIO_IDS: frozenset[str] = frozenset(STUDIO_TITLES_ZH.keys())

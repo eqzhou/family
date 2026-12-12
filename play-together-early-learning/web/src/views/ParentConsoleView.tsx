@@ -2,7 +2,7 @@ import { ArrowLeft, RefreshCcw, Settings2, ShieldCheck, Users } from "lucide-rea
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { useAuth } from "../services/authContext";
-import type { ParentDashboardDTO, UpdateChildReq } from "../types/api";
+import type { ParentDashboardDTO, ParentPinStatus, UpdateChildReq } from "../types/api";
 import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { InviteManagerPanel } from "../visualizers/InviteManagerPanel";
@@ -15,9 +15,14 @@ import { AdminUserGovernancePanel } from "../visualizers/AdminUserGovernancePane
 interface Props {
   onExit: () => void;
   onOpenPrintable: (childId: string) => void;
+  onPinStatusChanged?: (next: ParentPinStatus) => void;
 }
 
-export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElement {
+export function ParentConsoleView({
+  onExit,
+  onOpenPrintable,
+  onPinStatusChanged,
+}: Props): ReactElement {
   const [dash, setDash] = useState<ParentDashboardDTO | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -126,7 +131,7 @@ export function ParentConsoleView({ onExit, onOpenPrintable }: Props): ReactElem
           </button>
         ))}
       </nav>
-      {tab === "security" && <AccountSecurityPanel />}
+      {tab === "security" && <AccountSecurityPanel onPinStatusChanged={onPinStatusChanged} />}
       {tab === "admin" && user?.role === "admin" && <><AdminUserGovernancePanel /><InviteManagerPanel /></>}
 
       {tab === "children" && actionError && (

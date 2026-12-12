@@ -20,6 +20,10 @@ COPY play-together-early-learning/backend/pyproject.toml ./play-together-early-l
 COPY play-together-early-learning/backend/src ./play-together-early-learning/backend/src
 COPY story-nest-bedtime-tales/backend/pyproject.toml ./story-nest-bedtime-tales/backend/pyproject.toml
 COPY story-nest-bedtime-tales/backend/src ./story-nest-bedtime-tales/backend/src
+COPY tiny-steps-growth-album/backend/pyproject.toml ./tiny-steps-growth-album/backend/pyproject.toml
+COPY tiny-steps-growth-album/backend/src ./tiny-steps-growth-album/backend/src
+COPY family-moments-companion/backend/pyproject.toml ./family-moments-companion/backend/pyproject.toml
+COPY family-moments-companion/backend/src ./family-moments-companion/backend/src
 COPY play-together-early-learning/web/dist ./play-together-early-learning/web/dist
 
 RUN uv sync --frozen --no-dev \

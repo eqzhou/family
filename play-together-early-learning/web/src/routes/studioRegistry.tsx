@@ -4,7 +4,9 @@ import type { ChildProfile, ChildStarSummary, HeartbeatSource, ResumeCursor } fr
 import {
   BedtimeNestView,
   BrotherDirectorView,
+  FamilyMomentsView,
   ForestTheaterView,
+  GrowthAlbumView,
   MagicDrawingBookView,
   NumberSenseLabView,
   PhonicsLabView,
@@ -21,7 +23,7 @@ export interface StudioRenderContext {
   initialCursor?: ResumeCursor;
   starSummary?: ChildStarSummary | null;
   onBack: () => void;
-  onSelectStudio: (studio: StudioChoice) => void;
+  onSelectStudio: (studio: StudioChoice, cursor?: ResumeCursor) => void;
 }
 
 interface StudioRegistration {
@@ -98,10 +100,11 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   vocab_wall: {
     heartbeatSource: "vocab",
-    render: ({ child, initialCursor, onBack, onSelectStudio }) => (
+    render: ({ child, initialCursor, starSummary, onBack, onSelectStudio }) => (
       <VocabWallView
         child={child}
         initialCursor={initialCursor}
+        starSummary={starSummary}
         onBack={onBack}
         onStartEnglishQuiz={() => onSelectStudio("english")}
       />
@@ -131,8 +134,36 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   drawing_book: {
     heartbeatSource: "canvas",
-    render: ({ child, initialCursor, onBack }) => (
-      <MagicDrawingBookView child={child} initialCursor={initialCursor} onBack={onBack} />
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <MagicDrawingBookView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
+    ),
+  },
+  growth_album: {
+    heartbeatSource: "general",
+    render: ({ child, initialCursor, starSummary, onBack, onSelectStudio }) => (
+      <GrowthAlbumView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+        onOpenStorybook={(bookId) => onSelectStudio("storybook", { book_id: bookId, page_idx: 0 })}
+      />
+    ),
+  },
+  family_moments: {
+    heartbeatSource: "general",
+    render: ({ child, initialCursor, starSummary, onBack }) => (
+      <FamilyMomentsView
+        child={child}
+        initialCursor={initialCursor}
+        starSummary={starSummary}
+        onBack={onBack}
+      />
     ),
   },
   math: {

@@ -20,6 +20,7 @@ import type {
 import { adminApi } from "./adminApi.ts";
 import { authApi } from "./authApi.ts";
 import { bedtimeApi } from "./bedtimeApi.ts";
+import { companionApi } from "./companionApi.ts";
 import { growthApi } from "./growthApi.ts";
 import { requestJson } from "./httpCore.ts";
 import { progressApi } from "./progressApi.ts";
@@ -39,6 +40,7 @@ export const apiClient = {
   ...authApi,
   ...adminApi,
   ...bedtimeApi,
+  ...companionApi,
   ...growthApi,
   ...progressApi,
 

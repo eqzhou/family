@@ -46,6 +46,7 @@ from qinzi_hub.gateway.env_slots import AuthRuntimeConfig
 from qinzi_hub.gateway.tts_cache import CachedTTSService
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.parent_settings import ParentPinStatus, ParentSettingsRepository
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.safety.guardrails import evaluate_time_gate
 from qinzi_hub.safety.quota import sanitize_budget_summary_for_principal
@@ -61,6 +62,7 @@ def build_learning_router(
     auth_repo: AuthRepository,
     usage: AiUsageRepository,
     config: AuthRuntimeConfig,
+    parent_settings: ParentSettingsRepository | None = None,
 ) -> APIRouter:
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
 
@@ -72,10 +74,16 @@ def build_learning_router(
         user = auth_repo.get_user_by_id(principal.user_id)
         if user is None:
             raise HTTPException(401, detail="请先登录账号")
+        pin_status = (
+            parent_settings.get_status(principal.user_id)
+            if parent_settings is not None
+            else ParentPinStatus()
+        )
         data = dto.model_dump()
         data.update(
             user=user.to_public(),
             quota=quota,
+            parent_pin_status=pin_status,
             budget=sanitize_budget_summary_for_principal(
                 dto.budget, principal=principal, user_quota=quota
             ),

@@ -1,9 +1,15 @@
 import { ShieldCheck } from "lucide-react";
 import { type ReactElement, useState } from "react";
+import type { ParentPinStatus } from "../types/api";
 import { AccountProfileCard } from "./AccountProfileCard";
+import { ParentPinSettingsCard } from "./ParentPinSettingsCard";
 import { SessionDevicesPanel } from "./SessionDevicesPanel";
 
-export function AccountSecurityPanel(): ReactElement {
+export function AccountSecurityPanel({
+  onPinStatusChanged,
+}: {
+  onPinStatusChanged?: (next: ParentPinStatus) => void;
+} = {}): ReactElement {
   const [sessionRefreshKey, setSessionRefreshKey] = useState(0);
 
   return (
@@ -15,6 +21,7 @@ export function AccountSecurityPanel(): ReactElement {
           所有登录用户可见
         </span>
       </div>
+      <ParentPinSettingsCard onPinStatusChanged={onPinStatusChanged} />
       <AccountProfileCard onPasswordChanged={() => setSessionRefreshKey((n) => n + 1)} />
       <SessionDevicesPanel refreshKey={sessionRefreshKey} />
     </section>

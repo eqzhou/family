@@ -8,6 +8,7 @@ import type {
   CreateInviteReq,
   InviteCode,
   LoginReq,
+  ParentPinStatus,
   PublicUser,
   RegisterReq,
   RevokeOtherSessionsResult,
@@ -119,5 +120,38 @@ export const authApi = {
       `/api/parent/children/${encodeURIComponent(childId)}`,
       { method: "DELETE" },
     );
+  },
+
+  getParentPinStatus(): Promise<ParentPinStatus> {
+    return requestJson<ParentPinStatus>("/api/parent/pin/status");
+  },
+
+  verifyParentPin(pin: string): Promise<{ verified: boolean; status: ParentPinStatus }> {
+    return requestJson<{ verified: boolean; status: ParentPinStatus }>("/api/parent/pin/verify", {
+      method: "POST",
+      body: JSON.stringify({ pin }),
+    });
+  },
+
+  updateParentPin(payload: {
+    newPin: string;
+    currentPin?: string;
+    accountPassword?: string;
+  }): Promise<ParentPinStatus> {
+    return requestJson<ParentPinStatus>("/api/parent/pin", {
+      method: "PUT",
+      body: JSON.stringify({
+        new_pin: payload.newPin,
+        current_pin: payload.currentPin ?? "",
+        account_password: payload.accountPassword ?? "",
+      }),
+    });
+  },
+
+  toggleParentConsoleLock(enabled: boolean, pin: string): Promise<ParentPinStatus> {
+    return requestJson<ParentPinStatus>("/api/parent/pin/lock", {
+      method: "PATCH",
+      body: JSON.stringify({ enabled, pin }),
+    });
   },
 };

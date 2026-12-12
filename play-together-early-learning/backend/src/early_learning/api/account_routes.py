@@ -5,8 +5,18 @@ from early_learning.api.auth_routes import PrincipalDep
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.parent_settings import (
+    InvalidParentPinError,
+    ParentPinStatus,
+    ParentSettingsRepository,
+)
 from qinzi_hub.safety.password import hash_password, validate_password, verify_password
-from qinzi_hub.safety.session_auth import clear_session_cookie, is_secure_request
+from qinzi_hub.safety.session_auth import (
+    DualDimensionRateLimiter,
+    clear_session_cookie,
+    extract_client_ip,
+    is_secure_request,
+)
 
 
 class DisplayNameReq(BaseModel):
@@ -16,6 +26,21 @@ class DisplayNameReq(BaseModel):
 class ChangePasswordReq(BaseModel):
     current_password: str = Field(max_length=128)
     new_password: str = Field(max_length=128)
+
+
+class VerifyParentPinReq(BaseModel):
+    pin: str = Field(min_length=1, max_length=16)
+
+
+class UpdateParentPinReq(BaseModel):
+    new_pin: str = Field(min_length=1, max_length=16)
+    current_pin: str = Field(default="", max_length=16)
+    account_password: str = Field(default="", max_length=128)
+
+
+class ToggleParentConsoleLockReq(BaseModel):
+    enabled: bool
+    pin: str = Field(min_length=1, max_length=16)
 
 
 def clear_request_cookie(request: Request, response: Response) -> None:
@@ -28,7 +53,11 @@ def clear_request_cookie(request: Request, response: Response) -> None:
     )
 
 
-def build_account_router(repo: AuthRepository) -> APIRouter:
+def build_account_router(
+    repo: AuthRepository,
+    parent_settings: ParentSettingsRepository | None = None,
+    trusted_proxy_ips: tuple[str, ...] = (),
+) -> APIRouter:
     router = APIRouter(dependencies=[Depends(verify_csrf)])
 
     @router.patch("/api/auth/me")
@@ -83,5 +112,87 @@ def build_account_router(repo: AuthRepository) -> APIRouter:
                 principal.user_id, keep_session_id=principal.session_id
             )
         }
+
+    if parent_settings is not None:
+        pin_limiter = DualDimensionRateLimiter(
+            ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
+        )
+
+        def _pin_ip(request: Request) -> str:
+            return extract_client_ip(
+                request.client.host if request.client else None,
+                request.headers.get("x-forwarded-for"),
+                trusted_proxies=trusted_proxy_ips,
+            )
+
+        def _check_pin_rate(request: Request, user_id: str) -> None:
+            allowed, retry = pin_limiter.check(_pin_ip(request), f"pin:{user_id}")
+            if not allowed:
+                raise HTTPException(
+                    status_code=429,
+                    detail="家长 PIN 尝试次数过多，请稍后再试",
+                    headers={"Retry-After": str(retry)},
+                )
+
+        @router.get("/api/parent/pin/status")
+        def get_parent_pin_status(principal: PrincipalDep) -> ParentPinStatus:
+            return parent_settings.get_status(principal.user_id)
+
+        @router.post("/api/parent/pin/verify")
+        def verify_parent_pin(
+            req: VerifyParentPinReq, principal: PrincipalDep, request: Request
+        ) -> dict[str, object]:
+            _check_pin_rate(request, principal.user_id)
+            ok = parent_settings.verify_pin(principal.user_id, req.pin)
+            if ok:
+                pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+            else:
+                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+            return {
+                "verified": ok,
+                "status": parent_settings.get_status(principal.user_id),
+            }
+
+        @router.put("/api/parent/pin")
+        def update_parent_pin(
+            req: UpdateParentPinReq, principal: PrincipalDep, request: Request
+        ) -> ParentPinStatus:
+            _check_pin_rate(request, principal.user_id)
+            pw_ok = False
+            if req.account_password:
+                user = repo.get_user_by_id(principal.user_id)
+                if user is None or not verify_password(req.account_password, user.password_hash):
+                    pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                    raise HTTPException(status_code=400, detail="登录密码不正确")
+                pw_ok = True
+            try:
+                updated = parent_settings.update_pin(
+                    principal.user_id,
+                    new_pin=req.new_pin,
+                    current_pin=req.current_pin,
+                    password_verified=pw_ok,
+                )
+            except InvalidParentPinError as exc:
+                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+            return updated
+
+        @router.patch("/api/parent/pin/lock")
+        def toggle_parent_console_lock(
+            req: ToggleParentConsoleLockReq, principal: PrincipalDep, request: Request
+        ) -> ParentPinStatus:
+            _check_pin_rate(request, principal.user_id)
+            try:
+                updated = parent_settings.set_console_lock(
+                    principal.user_id, enabled=req.enabled, pin=req.pin
+                )
+            except InvalidParentPinError as exc:
+                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+            pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+            return updated
 
     return router

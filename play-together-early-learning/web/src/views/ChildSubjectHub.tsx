@@ -12,6 +12,7 @@ import type {
   ReviewQueueSummary,
 } from "../types/api";
 import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
+import { type CompanionGroupRow, HubCompanionSection } from "../visualizers/HubCompanionSection";
 import { StarJarModal } from "../visualizers/StarJarModal";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 import { TodayReviewBanner } from "../visualizers/TodayReviewBanner";
@@ -57,7 +58,7 @@ export function ChildSubjectHub({
     ? ["toddler_play", "toddler_english"]
     : ["math_lab", "phonics_lab"];
 
-  const groupRows: Array<{ heading: string; ids: StudioChoice[] }> = [];
+  const groupRows: CompanionGroupRow[] = [];
   if (isDirector) {
     groupRows.push({
       heading: "亲子互动工坊",
@@ -73,6 +74,10 @@ export function ChildSubjectHub({
   groupRows.push({
     heading: "绘本共读、故事窝与涂鸦创作",
     ids: ["storybook", "bedtime_nest", "drawing_book", "vocab_wall"],
+  });
+  groupRows.push({
+    heading: "家庭时光陪伴与小脚印成长册",
+    ids: ["family_moments", "growth_album"],
   });
 
   return (
@@ -273,71 +278,12 @@ export function ChildSubjectHub({
       )}
 
       {/* Clean Domain-Grouped Companion Studios */}
-      <div className="flex flex-col gap-5">
-        {groupRows.map((row) => (
-          <section key={row.heading} className="flex flex-col gap-2.5">
-            <h2 className="px-1 text-sm font-extrabold text-[#68594B]">{row.heading}</h2>
-            <div
-              className={`grid grid-cols-1 gap-3.5 ${
-                row.ids.length === 4 ? "sm:grid-cols-2" : row.ids.length >= 3 ? "sm:grid-cols-3" : "sm:grid-cols-2"
-              }`}
-            >
-              {row.ids.map((id) => {
-                const st = allCards[id];
-                const isLastStudio = resumeState?.studio === st.id;
-                return (
-                  <div
-                    key={st.id}
-                    className={`paper-card paper-card-hover group relative rounded-3xl p-4 ${st.cardBg}`}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`听一听${st.title}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        playTapPop();
-                        void speakText(st.voiceLabel, "zh-CN", { style: "story_zh" });
-                      }}
-                      className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full border border-[#2B241E]/15 bg-white/90 text-[#68594B] transition hover:bg-[#F6D58E] hover:text-[#2B241E]"
-                    >
-                      <Volume2 className="h-3.5 w-3.5" />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playTapPop();
-                        onSelectStudio(st.id);
-                      }}
-                      className="flex w-full items-center gap-3.5 pr-11 text-left"
-                    >
-                      <TokenIllustration iconKey={st.artIcon} size={62} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-lg font-extrabold text-[#2B241E]">{st.title}</span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${st.badgeBg}`}
-                          >
-                            {st.badge}
-                          </span>
-                          {isLastStudio && (
-                            <span className="rounded-full bg-[#DDF2E5] px-2 py-0.5 text-[10px] font-extrabold text-[#225C3E]">
-                              上次
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 line-clamp-2 text-xs font-semibold text-[#68594B]">
-                          {st.subtitle}
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-      </div>
+      <HubCompanionSection
+        rows={groupRows}
+        allCards={allCards}
+        lastStudio={resumeState?.studio}
+        onSelectStudio={onSelectStudio}
+      />
       {starJarOpen && (
         <StarJarModal
           child={child}

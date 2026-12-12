@@ -5,9 +5,11 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "early-learning",
+    "family-moments",
     "family-workspace",
     "qinzi-hub",
     "story-nest",
+    "tiny-steps",
 ]
 
 [[package]]
@@ -73,19 +75,40 @@ name = "early-learning"
 version = "0.1.0"
 source = { editable = "play-together-early-learning/backend" }
 dependencies = [
+    { name = "family-moments" },
     { name = "fastapi" },
     { name = "python-multipart" },
     { name = "qinzi-hub" },
     { name = "story-nest" },
+    { name = "tiny-steps" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "family-moments", editable = "family-moments-companion/backend" },
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "python-multipart", specifier = ">=0.0.20" },
+    { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
+    { name = "story-nest", editable = "story-nest-bedtime-tales/backend" },
+    { name = "tiny-steps", editable = "tiny-steps-growth-album/backend" },
+    { name = "uvicorn", specifier = ">=0.34.0" },
+]
+
+[[package]]
+name = "family-moments"
+version = "0.1.0"
+source = { editable = "family-moments-companion/backend" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "qinzi-hub" },
     { name = "uvicorn" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115.0" },
-    { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
-    { name = "story-nest", editable = "story-nest-bedtime-tales/backend" },
     { name = "uvicorn", specifier = ">=0.34.0" },
 ]
 
@@ -95,8 +118,10 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "early-learning" },
+    { name = "family-moments" },
     { name = "qinzi-hub" },
     { name = "story-nest" },
+    { name = "tiny-steps" },
 ]
 
 [package.dev-dependencies]
@@ -109,8 +134,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "early-learning", editable = "play-together-early-learning/backend" },
+    { name = "family-moments", editable = "family-moments-companion/backend" },
     { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
     { name = "story-nest", editable = "story-nest-bedtime-tales/backend" },
+    { name = "tiny-steps", editable = "tiny-steps-growth-album/backend" },
 ]
 
 [package.metadata.requires-dev]
@@ -612,6 +639,23 @@ wheels = [
 name = "story-nest"
 version = "0.1.0"
 source = { editable = "story-nest-bedtime-tales/backend" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "qinzi-hub" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
+    { name = "uvicorn", specifier = ">=0.34.0" },
+]
+
+[[package]]
+name = "tiny-steps"
+version = "0.1.0"
+source = { editable = "tiny-steps-growth-album/backend" }
 dependencies = [
     { name = "fastapi" },
     { name = "qinzi-hub" },

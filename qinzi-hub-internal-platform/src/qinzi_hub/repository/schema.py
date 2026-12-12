@@ -211,12 +211,63 @@ CREATE INDEX IF NOT EXISTS idx_active_missions_lookup
     ON active_missions(user_id, child_id, track, completed, updated_at DESC);
 """
 
+COMPANION_SCHEMA_SQL = """
+CREATE TABLE IF NOT EXISTS growth_milestones (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    category TEXT NOT NULL
+        CHECK (category IN ('first_time', 'quote', 'body_growth', 'outing', 'proud_moment')),
+    title_zh TEXT NOT NULL,
+    note_zh TEXT NOT NULL DEFAULT '',
+    happened_date TEXT NOT NULL,
+    icon_key TEXT NOT NULL DEFAULT 'star',
+    height_cm REAL,
+    weight_kg REAL,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_growth_milestones_child_date
+    ON growth_milestones(user_id, child_id, happened_date DESC, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS family_habits (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    title_zh TEXT NOT NULL,
+    subtitle_zh TEXT NOT NULL DEFAULT '',
+    icon_key TEXT NOT NULL DEFAULT 'star',
+    reward_stars INTEGER NOT NULL DEFAULT 1 CHECK (reward_stars BETWEEN 1 AND 3),
+    is_active INTEGER NOT NULL DEFAULT 1,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_family_habits_child
+    ON family_habits(user_id, child_id, is_active, sort_order, created_at);
+
+CREATE TABLE IF NOT EXISTS family_habit_checkins (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    child_id TEXT NOT NULL,
+    habit_id TEXT NOT NULL,
+    checkin_date TEXT NOT NULL,
+    note_zh TEXT NOT NULL DEFAULT '',
+    stars_awarded INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE (user_id, child_id, habit_id, checkin_date)
+);
+CREATE INDEX IF NOT EXISTS idx_family_habit_checkins_date
+    ON family_habit_checkins(user_id, child_id, checkin_date DESC);
+"""
+
 CHILD_OWNED_TABLES = (
     *TENANT_TABLES,
     "star_events",
     "star_wishes",
     "learning_resume_state",
     "active_missions",
+    "growth_milestones",
+    "family_habits",
+    "family_habit_checkins",
 )
 
 
@@ -225,6 +276,7 @@ def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> 
     conn.executescript(SCHEMA_SQL)
     conn.executescript(AUTH_SCHEMA_SQL)
     conn.executescript(PROGRESS_SCHEMA_SQL)
+    conn.executescript(COMPANION_SCHEMA_SQL)
     conn.execute("BEGIN IMMEDIATE")
     for table, index_columns in TENANT_TABLES.items():
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}

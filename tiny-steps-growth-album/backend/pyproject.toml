@@ -1,0 +1,17 @@
+[project]
+name = "tiny-steps"
+version = "0.1.0"
+description = "Tiny Steps (小脚印) child growth timeline, milestones & creative portfolio album on qinzi-hub"
+requires-python = ">=3.12"
+dependencies = [
+    "qinzi-hub",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+]
+
+[tool.uv.sources]
+qinzi-hub = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.7.0,<0.12.0"]
+build-backend = "uv_build"

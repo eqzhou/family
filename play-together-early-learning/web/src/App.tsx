@@ -17,6 +17,7 @@ import { InlineRetryCard } from "./visualizers/InlineRetryCard";
 import { LogoutGuardCard } from "./visualizers/LogoutGuardCard";
 import { ChunkErrorBoundary } from "./visualizers/ChunkErrorBoundary";
 import { PageLoadingCard } from "./visualizers/PageLoadingCard";
+import { ParentPinGateModal } from "./visualizers/ParentPinGateModal";
 
 const chunkFallback = <PageLoadingCard label="正在打开工坊..." hint="马上铺开绘本与互动教具" />;
 
@@ -34,6 +35,7 @@ function AppShell(): ReactElement {
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
   const { route, navigateTo } = useAppNavigation(user?.id ?? "", boot?.children ?? []);
   const [switchingMode, setSwitchingMode] = useState(false);
+  const [parentPinVerified, setParentPinVerified] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const bootSeqRef = useRef(0);
   const prevRouteKindRef = useRef(route.kind);
@@ -70,6 +72,7 @@ function AppShell(): ReactElement {
   useEffect(() => {
     bootSeqRef.current += 1;
     setBoot(null);
+    setParentPinVerified(false);
     setErrorMsg("");
     if (activeUserId) {
       void loadBootstrap();
@@ -88,6 +91,9 @@ function AppShell(): ReactElement {
   useEffect(() => {
     const prev = prevRouteKindRef.current;
     prevRouteKindRef.current = route.kind;
+    if (route.kind !== "parent" && route.kind !== "printable") {
+      setParentPinVerified(false);
+    }
     if (!activeUserId) return;
     if ((prev === "studio" || prev === "parent") && (route.kind === "hub" || route.kind === "home")) {
       void loadBootstrap();
@@ -215,8 +221,13 @@ function AppShell(): ReactElement {
                 initialCursor: route.initialCursor,
                 starSummary: boot.star_summaries?.[child.id] ?? null,
                 onBack: backToHub,
-                onSelectStudio: (nextStudio) =>
-                  navigateTo({ kind: "studio", child, studio: nextStudio }),
+                onSelectStudio: (nextStudio, nextCursor) =>
+                  navigateTo({
+                    kind: "studio",
+                    child,
+                    studio: nextStudio,
+                    initialCursor: nextCursor,
+                  }),
               })}
             </LearningTimeGuard>
           </Suspense>
@@ -226,6 +237,18 @@ function AppShell(): ReactElement {
   }
 
   if (route.kind === "parent") {
+    const needsPin = Boolean(boot.parent_pin_status?.console_lock_enabled) && !parentPinVerified;
+    if (needsPin) {
+      return (
+        <>
+          {rateLimitBanner}
+          <ParentPinGateModal
+            onVerified={() => setParentPinVerified(true)}
+            onCancel={() => navigateTo({ kind: "home" }, true)}
+          />
+        </>
+      );
+    }
     return (
       <>
         {rateLimitBanner}
@@ -234,6 +257,10 @@ function AppShell(): ReactElement {
             <ParentConsoleView
               onExit={() => navigateTo({ kind: "home" }, true)}
               onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
+              onPinStatusChanged={(next) => {
+                setParentPinVerified(true);
+                setBoot((prev) => (prev ? { ...prev, parent_pin_status: next } : prev));
+              }}
             />
           </Suspense>
         </ChunkErrorBoundary>

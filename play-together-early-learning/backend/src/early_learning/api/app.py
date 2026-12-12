@@ -25,6 +25,8 @@ from early_learning.api.learning_routes import build_learning_router
 from early_learning.api.progress_routes import build_progress_router
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.quota_gateway import QuotaGateway
+from family_moments.api.routes import build_family_moments_router
+from family_moments.store import FamilyMomentsStore
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
@@ -36,6 +38,7 @@ from qinzi_hub.gateway.env_slots import AuthRuntimeConfig, load_auth_runtime_con
 from qinzi_hub.gateway.llm_gateway import LLMGateway, OpenAIAdapter
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.parent_settings import ParentSettingsRepository
 from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
@@ -45,6 +48,8 @@ from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 from story_nest.api.routes import build_bedtime_router
+from tiny_steps.api.routes import build_growth_album_router
+from tiny_steps.service import GrowthMilestoneStore
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -66,14 +71,16 @@ def create_app(
     config = auth_config or load_auth_runtime_config(env_map)
     resolved_db = db_path or (repo_root / "data" / "family_learning.db")
     resolved_gateway = gateway or OpenAIAdapter()
-    repo = SQLiteLearnerRepository(
-        resolved_db, default_pin=env_map.get("PARENT_DEFAULT_PIN", "1234")
-    )
+    default_pin = env_map.get("PARENT_DEFAULT_PIN", "1234")
+    repo = SQLiteLearnerRepository(resolved_db, default_pin=default_pin)
+    parent_settings = ParentSettingsRepository(resolved_db, default_pin=default_pin)
     auth_repo = AuthRepository(resolved_db)
     usage = AiUsageRepository(resolved_db)
     book_store = StorybookRepository(resolved_db)
     stars_store = StarsRepository(resolved_db)
     progress_store = ProgressRepository(resolved_db)
+    milestone_store = GrowthMilestoneStore(resolved_db)
+    moments_store = FamilyMomentsStore(resolved_db)
     drawings_dir = resolved_db.parent / "drawings"
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
@@ -193,7 +200,9 @@ def create_app(
         return {"ok": True}
 
     app.include_router(build_auth_router(auth_repo, usage, config))
-    app.include_router(build_account_router(auth_repo))
+    app.include_router(
+        build_account_router(auth_repo, parent_settings, config.trusted_proxy_ips)
+    )
     app.include_router(build_admin_router(auth_repo, usage, config))
     app.include_router(
         build_learning_router(
@@ -205,6 +214,7 @@ def create_app(
             auth_repo=auth_repo,
             usage=usage,
             config=config,
+            parent_settings=parent_settings,
         )
     )
     app.include_router(
@@ -230,6 +240,25 @@ def create_app(
             repo=repo,
             book_store=book_store,
             gateway_for_user=gateway_for_user,
+            require_principal_dep=require_principal,
+            verify_csrf_dep=verify_csrf,
+            stars_store=stars_store,
+        )
+    )
+    app.include_router(
+        build_growth_album_router(
+            repo=repo,
+            milestone_store=milestone_store,
+            book_store=book_store,
+            require_principal_dep=require_principal,
+            verify_csrf_dep=verify_csrf,
+            stars_store=stars_store,
+        )
+    )
+    app.include_router(
+        build_family_moments_router(
+            repo=repo,
+            moments_store=moments_store,
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
             stars_store=stars_store,

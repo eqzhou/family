@@ -21,7 +21,8 @@ export interface ViewHistoryState {
 
 export const STUDIO_CHOICES: readonly StudioChoice[] = [
   "math", "math_lab", "spatial_time", "toddler_play", "toddler_english",
-  "phonics_lab", "forest_theater", "english", "vocab_wall", "storybook", "bedtime_nest", "drawing_book",
+  "phonics_lab", "forest_theater", "english", "vocab_wall", "storybook",
+  "bedtime_nest", "drawing_book", "growth_album", "family_moments",
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -21,13 +21,13 @@ jobs:
       - name: Install Python 3.12 and dependencies
         run: uv sync --frozen
       - name: Lint with Ruff
-        run: uv run ruff check qinzi-hub-internal-platform play-together-early-learning/backend story-nest-bedtime-tales/backend scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py
+        run: uv run ruff check qinzi-hub-internal-platform play-together-early-learning/backend story-nest-bedtime-tales/backend tiny-steps-growth-album/backend family-moments-companion/backend scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py
       - name: Run pytest under UTC container timezone
         env:
           TZ: UTC
         run: uv run pytest -q
       - name: Verify clean app import
-        run: uv run python -c "import early_learning.api.app, story_nest.api.app; print('ok')"
+        run: uv run python -c "import early_learning.api.app, story_nest.api.app, tiny_steps.api.app, family_moments.api.app; print('ok')"
 
   web:
     name: Web Tests, Typecheck & Build

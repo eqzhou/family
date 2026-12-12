@@ -1,26 +1,32 @@
-import { ArrowLeft, Brush, Mic, Sparkles, Volume2, Wand2 } from "lucide-react";
+import { ArrowLeft, Brush, Sparkles, Star, Wand2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { useChildStars } from "../services/useChildStars";
 import { useStudioResumeTab } from "../services/useStudioResumeTab";
-import { canUseMicrophone, recordAndTranscribe, speakText } from "../speech/speechBridge";
-import type { ChildProfile, EarnedSticker, ResumeCursor } from "../types/api";
+import { recordAndTranscribe, speakText, stopSpeaking } from "../speech/speechBridge";
+import { playSuccessChime, playTapPop } from "../speech/soundEffects";
+import type { ChildProfile, ChildStarSummary, EarnedSticker, ResumeCursor } from "../types/api";
+import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { DrawingCanvas, type DrawingCanvasHandle } from "../visualizers/DrawingCanvas";
 import { DrawingGalleryGrid } from "../visualizers/DrawingGalleryGrid";
+import { DrawingIdeaComposer } from "../visualizers/DrawingIdeaComposer";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 
 interface Props {
   child: ChildProfile;
   initialCursor?: ResumeCursor;
+  starSummary?: ChildStarSummary | null;
   onBack: () => void;
 }
 
-const NUMBERS = ["one", "two", "three", "four"] as const;
-const COLORS = ["yellow", "red", "blue", "green", "pink", "purple"] as const;
-const NOUNS = ["duck", "rabbit", "cat", "bear", "dog", "frog", "star"] as const;
-const SCENES = ["by a sunny pond", "in a flower garden", "under a rainbow", "on a soft cloud"] as const;
-
-export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): ReactElement {
+export function MagicDrawingBookView({
+  child,
+  initialCursor,
+  starSummary,
+  onBack,
+}: Props): ReactElement {
   const canvasRef = useRef<DrawingCanvasHandle | null>(null);
+  const starState = useChildStars(child.id, starSummary);
   const [studioMode, setStudioMode] = useStudioResumeTab<"sketch" | "prompt">({
     childId: child.id,
     studio: "drawing_book",
@@ -51,6 +57,7 @@ export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): R
     return () => {
       mountedRef.current = false;
       recordAbortRef.current?.abort();
+      stopSpeaking();
     };
   }, []);
 
@@ -131,8 +138,10 @@ export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): R
         sketchDataUrl,
       });
       if (!mountedRef.current) return;
+      playSuccessChime();
+      starState.applyServerEarned(2);
       setGallery((prev) => [created, ...prev]);
-      setStatusMsg(`绘本画作完成！来听听这句英文：“${created.english_phrase}”`);
+      setStatusMsg(`✨ 绘本画作完成（+2 ⭐）！来听听这句英文：“${created.english_phrase}”`);
       void speakText(created.english_phrase, "en-US");
     } catch (err: unknown) {
       if (!mountedRef.current) return;
@@ -155,38 +164,60 @@ export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): R
   };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-6 px-4 py-6 sm:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex min-h-screen max-w-4xl flex-col gap-5 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
+      <CelebrationBurst burstKey={starState.burstKey} />
+
+      <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/92 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
         <button
           type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] px-4 py-2 text-sm font-bold text-[#2B241E] hover:bg-[#F3EAD8]"
+          onClick={() => {
+            playTapPop();
+            stopSpeaking();
+            onBack();
+          }}
+          className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
         >
-          <ArrowLeft className="h-4 w-4" /> 返回分科工坊
+          <ArrowLeft className="h-4 w-4" /> 工坊
         </button>
-        <div className="flex rounded-2xl border-2 border-[#2B241E] bg-[#FAF6EE] p-1 text-xs font-extrabold sm:text-sm">
-          <button
-            type="button"
-            onClick={() => setStudioMode("sketch")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
-              studioMode === "sketch" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-2xl border-2 border-[#2B241E] bg-[#FAF6EE] p-1 text-xs font-extrabold">
+            <button
+              type="button"
+              aria-pressed={studioMode === "sketch"}
+              onClick={() => setStudioMode("sketch")}
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 transition ${
+                studioMode === "sketch" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
+              }`}
+            >
+              <Brush className="h-3.5 w-3.5" /> 手绘变绘本
+            </button>
+            <button
+              type="button"
+              aria-pressed={studioMode === "prompt"}
+              onClick={() => setStudioMode("prompt")}
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 transition ${
+                studioMode === "prompt" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
+              }`}
+            >
+              <Wand2 className="h-3.5 w-3.5" /> 词块直接画
+            </button>
+          </div>
+
+          <div
+            key={`star-${starState.burstKey}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#D89216]/45 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] sm:text-sm ${
+              starState.burstKey > 0 ? "animate-star-bump" : ""
             }`}
           >
-            <Brush className="h-4 w-4" /> 神笔手绘变绘本
-          </button>
-          <button
-            type="button"
-            onClick={() => setStudioMode("prompt")}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 transition ${
-              studioMode === "prompt" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
-            }`}
-          >
-            <Wand2 className="h-4 w-4" /> 英文咒语直接画
-          </button>
+            <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
+            星罐 {starState.availableStars}
+            {starState.sessionStars > 0 ? `（本次 +${starState.sessionStars}）` : ""}
+          </div>
         </div>
       </header>
 
-      <section className="flex flex-col gap-5 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6 shadow-[0_8px_24px_rgba(43,36,30,0.08)]">
+      <section className="flex flex-col gap-5 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 shadow-[0_8px_24px_rgba(43,36,30,0.08)] sm:p-6">
         <div className={studioMode === "sketch" ? "" : "hidden"}>
           <h1 className="mb-2 text-xl font-extrabold text-[#2B241E] sm:text-2xl">
             第 1 步：用手指或画笔自由涂鸦（保留宝贝构图变水彩绘本）
@@ -197,74 +228,24 @@ export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): R
           />
         </div>
 
-        <div className="space-y-3 rounded-2xl bg-[#FAF6EE] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-extrabold text-[#2B241E]">
-              {studioMode === "sketch" ? "第 2 步：给你的画配一句英文或中文奇思妙想" : "点选英文词块或输入任意画面想法"}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                void speakText(
-                  activeSentence,
-                  /[\u4e00-\u9fff]/.test(activeSentence) ? "zh-CN" : "en-US",
-                )
-              }
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E] bg-[#F6D58E] px-3.5 py-1 text-xs font-extrabold"
-            >
-              <Volume2 className="h-4 w-4" /> 朗读想法
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                [NUMBERS, numWord, setNumWord],
-                [COLORS, colorWord, setColorWord],
-                [NOUNS, nounWord, setNounWord],
-                [SCENES, scenePhrase, setScenePhrase],
-              ] as const
-            ).map(([options, current, setter]) =>
-              options.map((opt) => (
-                <button
-                  key={opt}
-                  type="button"
-                  onClick={() => {
-                    setCustomIdea("");
-                    setter(opt);
-                    void speakText(opt, "en-US");
-                  }}
-                  className={`rounded-lg border border-[#2B241E] px-2.5 py-1 text-xs font-extrabold ${
-                    !customIdea && current === opt ? "bg-[#F6D58E]" : "bg-white"
-                  }`}
-                >
-                  {opt}
-                </button>
-              )),
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-1">
-            <input
-              type="text"
-              value={customIdea}
-              onChange={(e) => setCustomIdea(e.target.value)}
-              placeholder={`也可自由输入中/英文想法（默认：${blockSentence}）`}
-              className="min-w-[220px] flex-1 rounded-xl border-2 border-[#2B241E]/30 bg-white px-3.5 py-2 text-sm font-semibold"
-            />
-            {canUseMicrophone() && (
-              <button
-                type="button"
-                disabled={recording || painting}
-                onClick={() => void handleVoiceDescribe()}
-                className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#EBF3FA] px-3.5 py-2 text-xs font-extrabold"
-              >
-                <Mic className="h-4 w-4 text-[#2F72B0]" />
-                {recording ? "聆听中..." : "语音说想法"}
-              </button>
-            )}
-          </div>
-        </div>
+        <DrawingIdeaComposer
+          studioMode={studioMode}
+          numWord={numWord}
+          colorWord={colorWord}
+          nounWord={nounWord}
+          scenePhrase={scenePhrase}
+          customIdea={customIdea}
+          blockSentence={blockSentence}
+          activeSentence={activeSentence}
+          recording={recording}
+          painting={painting}
+          onChangeNum={setNumWord}
+          onChangeColor={setColorWord}
+          onChangeNoun={setNounWord}
+          onChangeScene={setScenePhrase}
+          onChangeCustomIdea={setCustomIdea}
+          onVoiceDescribe={() => void handleVoiceDescribe()}
+        />
 
         {errorMsg && (
           <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
@@ -287,8 +268,8 @@ export function MagicDrawingBookView({ child, initialCursor, onBack }: Props): R
           {painting
             ? "水彩绘本画师绘制中（约 10–25 秒）..."
             : studioMode === "sketch"
-              ? "把我的涂鸦变成水彩绘本画！"
-              : "施展魔法绘制水彩绘本画！"}
+              ? "把我的涂鸦变成水彩绘本画（+2 ⭐）！"
+              : "施展魔法绘制水彩绘本画（+2 ⭐）！"}
         </button>
       </section>
 

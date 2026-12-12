@@ -195,3 +195,8 @@ export interface ResetUserPasswordResult {
   user_id: string;
   revoked_sessions: number;
 }
+
+export interface ParentPinStatus {
+  is_custom_pin: boolean;
+  console_lock_enabled: boolean;
+}
