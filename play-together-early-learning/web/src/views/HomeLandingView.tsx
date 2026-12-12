@@ -1,19 +1,17 @@
 import {
   BookOpenCheck,
-  Clock3,
   Compass,
   Gift,
   LogOut,
   MoonStar,
-  Play,
   Sparkles,
   Star,
   SunMedium,
-  Volume2,
 } from "lucide-react";
 import { type ReactElement } from "react";
-import type { StudioChoice } from "../data/studioCatalog";
-import { computeWishProgress, formatRelativeResumeTime } from "../services/resumeUi";
+import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
+import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
+import { computeWishProgress } from "../services/resumeUi";
 import type { BootstrapDTO, ChildProfile, PublicUser, ResumeCursor } from "../types/api";
 import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
@@ -97,16 +95,16 @@ export function HomeLandingView({
           </div>
         </div>
 
-        <section className="paper-card flex flex-col-reverse items-center justify-between gap-5 rounded-3xl px-6 py-6 sm:flex-row sm:px-9 sm:py-7">
-          <div className="text-center sm:text-left">
-            <h1 className="text-3xl font-extrabold tracking-tight text-[#2B241E] sm:text-4xl">
-              一起玩 · 家庭启蒙绘本工坊
+        <section className="paper-card flex items-center justify-between gap-2 rounded-3xl px-4 py-4 sm:gap-5 sm:px-9 sm:py-7">
+          <div className="min-w-0 text-left">
+            <h1 className="text-2xl font-extrabold tracking-tight text-[#2B241E] sm:text-4xl">
+              一起玩
             </h1>
             <p className="mt-2.5 max-w-xl text-sm leading-relaxed font-semibold text-[#68594B] sm:text-base">
-              科学数感与空间时钟 · 自然拼读与森林情景对话 · 宝宝双语磨耳朵 · AI 水彩绘本画室
+              选自己的小天地，数一数、听英语，或一起读故事。
             </p>
           </div>
-          <div className="animate-float-slow shrink-0">
+          <div className="animate-float-slow shrink-0 max-sm:[&>img]:max-w-24 max-sm:[&>img]:max-h-24">
             <TokenIllustration iconKey="hero_family_banner" size={146} />
           </div>
         </section>
@@ -141,6 +139,7 @@ export function HomeLandingView({
           const sceneIcon = isToddler ? "hero_brother_scene" : "hero_sister_scene";
           const starSummary = boot?.star_summaries?.[child.id] ?? null;
           const resumeState = boot?.resume_states?.[child.id] ?? null;
+          const resumeCard = resumeState && buildStudioCatalog(child)[resumeState.studio];
           const nextWish = starSummary?.next_wish ?? null;
           const wishProg =
             starSummary && nextWish
@@ -149,7 +148,7 @@ export function HomeLandingView({
           return (
             <div
               key={child.id}
-              className={`paper-card paper-card-hover group flex flex-col items-start justify-between gap-4 rounded-3xl p-6 text-left sm:p-7 ${
+              className={`paper-card paper-card-hover group flex min-w-0 flex-col items-start justify-between gap-4 rounded-3xl p-4 text-left sm:p-6 ${
                 isToddler
                   ? "bg-gradient-to-br from-[#F4FBF6] to-[#FFFDF8] hover:border-[#388660]/45"
                   : "bg-gradient-to-br from-[#FFFBF1] to-[#FFFDF8] hover:border-[#D96B43]/45"
@@ -161,10 +160,10 @@ export function HomeLandingView({
                 className="flex w-full flex-col items-start gap-4 text-left"
               >
                 <div className="flex w-full items-start justify-between gap-3">
-                  <div className="transition duration-300 group-hover:scale-105">
+                  <div className="shrink-0 transition duration-300 group-hover:scale-105 max-md:[&>img]:max-w-20 max-md:[&>img]:max-h-20">
                     <TokenIllustration iconKey={sceneIcon} size={112} />
                   </div>
-                  <div className="flex flex-col items-end gap-1.5">
+                  <div className="flex min-w-0 flex-col items-end gap-1.5 [overflow-wrap:anywhere]">
                     <span
                       className={`rounded-full px-3.5 py-1 text-xs font-extrabold ${
                         isToddler
@@ -175,7 +174,7 @@ export function HomeLandingView({
                       {child.mode === "director" ? "家长实景陪玩" : "自主探索"}
                     </span>
                     {starSummary && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-[#D89216]/35 bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
+                      <span className="inline-flex flex-wrap items-center justify-end gap-1 rounded-2xl border border-[#D89216]/35 bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
                         <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" />
                         {starSummary.available_stars} 颗星
                         {starSummary.today_earned > 0 && (
@@ -195,58 +194,34 @@ export function HomeLandingView({
                 </div>
 
                 <div>
-                  <h2 className="text-2xl font-extrabold text-[#2B241E]">
+                  <h2 className="text-2xl font-extrabold text-[#2B241E] [overflow-wrap:anywhere]">
                     {child.display_name}（{child.age_years} 岁）
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#68594B]">
-                    {isToddler
-                      ? `宝宝数学角 · 零字母英语磨耳朵 · 数学/英语各 18 张客厅实景卡（${child.math_stage} / ${child.english_stage}）`
-                      : `数感空间 ${child.math_stage} · 26 字母自然拼读 · 高频词造句 · AI 森林对话（${child.english_stage}）`}
+                    {child.mode === "director" ? "大人拿着游戏卡，一起玩数学、听英语。"
+                      : isToddler ? "喂小恐龙，听音找图，拍拍手唱歌。"
+                      : "玩数学、听英语，也可以画自己的故事。"}
                   </p>
                 </div>
               </button>
 
-              {resumeState && (
-                <button
-                  type="button"
-                  onClick={() => onResumeChildStudio(child, resumeState.studio, resumeState.cursor)}
-                  className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[#388660]/30 bg-[#EDF9F2]/90 px-3.5 py-2.5 text-left transition hover:bg-[#DDF2E5]"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-[11px] font-extrabold text-[#225C3E]">
-                      <Clock3 className="h-3.5 w-3.5 shrink-0" />
-                      <span>继续上次学习 · {formatRelativeResumeTime(resumeState.updated_at)}</span>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs font-bold text-[#2B241E]">
-                      {resumeState.title_zh}
-                      {resumeState.subtitle_zh ? ` · ${resumeState.subtitle_zh}` : ""}
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#388660] px-3 py-1 text-xs font-extrabold text-white">
-                    <Play className="h-3 w-3 fill-white" /> 继续
-                  </span>
-                </button>
+              {resumeState && resumeCard && (
+                <ContinueLearningBanner
+                  compact childName={child.display_name} resume={resumeState} studioCard={resumeCard}
+                  onResume={(studio, cursor) => onResumeChildStudio(child, studio, cursor)}
+                />
               )}
 
               <div className="flex w-full items-center justify-between border-t border-[#2B241E]/8 pt-4">
                 <button
                   type="button"
                   onClick={() => onSelectChild(child)}
-                  className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-extrabold text-white shadow-xs transition hover:scale-103 ${
-                    isToddler ? "bg-[#388660]" : "bg-[#D96B43]"
+                  className={`inline-flex min-h-12 min-w-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-extrabold text-white shadow-xs transition [overflow-wrap:anywhere] hover:scale-103 ${
+                    isToddler ? "bg-[#327451]" : "bg-[#B74D29]"
                   }`}
                 >
-                  {isToddler ? (
-                    <>
-                      <Volume2 className="h-4 w-4" />
-                      进入{child.display_name}乐园 →
-                    </>
-                  ) : (
-                    <>
-                      <Compass className="h-4 w-4" />
-                      进入{child.display_name}工坊 →
-                    </>
-                  )}
+                  <Compass className="size-5 shrink-0" />
+                  进入{child.display_name}{isToddler ? "乐园" : "工坊"} →
                 </button>
                 <Sparkles className="h-5 w-5 text-[#D89216] transition group-hover:rotate-12" />
               </div>
@@ -258,11 +233,11 @@ export function HomeLandingView({
       )}
 
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-[#2B241E]/10 pt-4 text-xs font-semibold text-[#68594B]">
-        <span>数学英语分开专注 · 绘本与 AI 绘画本随时自由畅玩 · 不限时无锁屏</span>
+        <span>家长可在学习档案里调整玩法和每日时长。</span>
         <span>
           {boot?.budget?.ai_live
-            ? "OpenAI 四槽位智能体与生图引擎在线"
-            : "本地确定性引擎就绪"}
+            ? "AI 创作已连接"
+            : "本地练习可用"}
         </span>
       </footer>
     </div>

@@ -1,154 +1,127 @@
-import { ArrowLeft, RefreshCw, Sparkles, Star, Volume2 } from "lucide-react";
-import type { ReactElement } from "react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, Lightbulb, RefreshCw, Star, Volume2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { MissionStep, StepSubmissionResult } from "../types/api";
-import { CelebrationBurst } from "./CelebrationBurst";
+import { ChangeGroupButton } from "./ChangeGroupButton";
 import { TokenIllustration } from "./SvgIcons";
 
-export function MissionHeaderBar({
-  trackLabel,
-  steps,
-  stepIdx,
-  resumed,
-  availableStars,
-  sessionStars,
-  onExit,
-  onRestartNew,
-}: {
+interface HeaderProps {
   trackLabel: string;
   steps?: MissionStep[];
   stepIdx: number;
   resumed?: boolean;
   availableStars: number;
-  sessionStars: number;
+  earned: number;
+  busy: boolean;
   onExit: () => void;
   onRestartNew: () => void;
-}): ReactElement {
+}
+
+export function MissionHeaderBar({
+  trackLabel, steps, stepIdx, resumed, availableStars, earned, busy, onExit, onRestartNew,
+}: HeaderProps) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#2B241E]/15 bg-[#FFFDF8] px-5 py-3.5">
-      <button
-        type="button"
-        onClick={onExit}
-        className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-[#68594B] hover:bg-[#F3EAD8]"
-      >
-        <ArrowLeft className="h-4 w-4" /> 返回 · {trackLabel}
-      </button>
-
-      {steps && (
-        <div className="flex items-center gap-2">
-          {steps.map((s, idx) => (
-            <div
-              key={s.step_id}
-              className={`h-3.5 w-8 rounded-full border border-[#2B241E]/40 transition ${
-                idx < stepIdx
-                  ? "bg-[#388660]"
-                  : idx === stepIdx
-                    ? "bg-[#F6D58E]"
-                    : "bg-[#FAF6EE]"
-              }`}
-            />
-          ))}
-        </div>
-      )}
-
-      <div className="flex items-center gap-2">
-        {resumed && (
-          <button
-            type="button"
-            onClick={onRestartNew}
-            className="inline-flex items-center gap-1 rounded-full border border-[#388660]/35 bg-[#EDF9F2] px-2.5 py-1 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5]"
-          >
-            <RefreshCw className="h-3 w-3" /> 已续学 · 换新题
-          </button>
-        )}
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF6E0] px-3 py-1 text-xs font-extrabold text-[#7D520A]">
-          <Star className="h-3.5 w-3.5 fill-[#D89216] text-[#D89216]" /> 星罐 {availableStars}
-          {sessionStars > 0 ? ` (+${sessionStars})` : ""}
+    <header className="paper-card rounded-3xl px-3 py-2 sm:px-5 sm:py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-1">
+        <button type="button" onClick={onExit} aria-label={`返回工坊，离开${trackLabel}`}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 font-extrabold hover:bg-[#F3EAD8]">
+          <ArrowLeft className="size-5" /> {trackLabel}
+        </button>
+        <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF1CB] px-3 py-1.5 text-sm font-extrabold text-[#754A09]">
+          <Star className="size-4 fill-[#E8AC25]" aria-hidden="true" /> 星罐 {availableStars}
+          {earned > 0 && <span className="text-xs">（这次 +{earned}）</span>}
         </span>
       </div>
+      {steps && steps.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-2 border-t border-[#68594B]/10 pt-1.5">
+          <div className="flex min-h-11 grow items-center justify-between gap-2">
+            <span className="text-sm font-bold text-[#68594B]">
+              {resumed && <span className="mr-2 text-[#225C3E]">接着玩</span>}
+              第 {stepIdx + 1} / {steps.length} 题
+            </span>
+            <ol aria-label="本组进度" className="flex items-center gap-1.5 sm:gap-3">
+              {steps.map((step, i) => {
+                const current = i === stepIdx;
+                const guided = step.outcome === "guided";
+                const status = guided ? "看示范" : step.completed ? "已完成" : current ? "正在玩" : "未开始";
+                const color = guided ? "bg-[#DFEDFC] text-[#235783]" : step.completed
+                  ? "bg-[#327451] text-white" : current ? "bg-[#F6D58E]" : "bg-[#F3EAD8] text-[#68594B]";
+                return (
+                  <li key={step.step_id} aria-current={current ? "step" : undefined}
+                    className={`grid size-7 place-items-center rounded-full text-sm font-bold sm:size-8 ${color} ${current ? "ring-2 ring-[#68594B] ring-offset-2" : ""}`}>
+                    <span className="sr-only">第 {i + 1} 题，{status}</span>
+                    <span aria-hidden="true">{guided ? <BookOpen className="size-4" /> : step.completed ? <Check className="size-4" /> : i + 1}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          {resumed && <ChangeGroupButton disabled={busy} onChange={onRestartNew} />}
+        </div>
+      )}
     </header>
   );
 }
 
-export function MissionFinishedCard({
-  trackLabel,
-  burstKey,
-  onReplayNew,
-  onOpenDrawingBook,
-  onExit,
-}: {
-  trackLabel: string;
-  burstKey: number;
-  onReplayNew: () => void;
-  onOpenDrawingBook: () => void;
-  onExit: () => void;
-}): ReactElement {
-  return (
-    <div className="mx-auto flex min-h-screen max-w-2xl flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-      <CelebrationBurst burstKey={burstKey} />
-      <div className="animate-float-slow">
-        <TokenIllustration iconKey="trophy_crown" size={124} />
-      </div>
-      <div className="inline-flex items-center gap-2 rounded-full bg-[#FEF6E0] px-5 py-2 text-base font-extrabold text-[#7D520A]">
-        <Sparkles className="h-5 w-5 text-[#D89216]" /> {trackLabel} · 这一组结束啦
-      </div>
-      <h1 className="text-2xl font-extrabold text-[#2B241E] sm:text-3xl">
-        伸个懒腰，让眼睛休息一下吧！
-      </h1>
-      <div className="flex flex-wrap items-center justify-center gap-3.5 pt-2">
-        <button
-          type="button"
-          onClick={onReplayNew}
-          className="tactile-btn rounded-full border-[#225C3E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
-        >
-          再玩一组
-        </button>
-        <button
-          type="button"
-          onClick={onOpenDrawingBook}
-          className="tactile-btn rounded-full border-[#2B241E] bg-[#F6D58E] px-7 py-3 text-base font-extrabold text-[#2B241E]"
-        >
-          去画画
-        </button>
-        <button
-          type="button"
-          onClick={onExit}
-          className="tactile-btn rounded-full border-[#2B241E]/25 bg-[#FFFDF8] px-7 py-3 text-base font-bold text-[#2B241E]"
-        >
-          休息一下
-        </button>
-      </div>
-    </div>
-  );
+interface CoachProps {
+  caption: string;
+  speaking: boolean;
+  feedback: StepSubmissionResult | null;
+  onQuestion: () => void;
+  onFeedback: () => void;
+  onContinue: () => void;
+  onRetry?: () => void;
 }
 
-export function MissionDemoBar({
-  demo,
-  onReplayDemo,
-  onContinue,
-}: {
-  demo: StepSubmissionResult;
-  onReplayDemo: () => void;
-  onContinue: () => void;
-}): ReactElement {
+export function MissionCoach({ caption, speaking, feedback, onQuestion, onFeedback, onContinue, onRetry }: CoachProps) {
+  const demo = feedback?.step_completed && !feedback.correct;
+  const prompt = useRef<HTMLButtonElement>(null);
+  const forward = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const retryNeeded = !!onRetry;
+  useEffect(() => {
+    if (retryNeeded) retry.current?.focus({ preventScroll: true });
+    else if (demo) forward.current?.focus({ preventScroll: true });
+    else prompt.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [demo, retryNeeded]);
+
   return (
-    <div className="flex flex-wrap items-center justify-center gap-3">
-      {(demo.stars_earned ?? 0) > 0 && (
-        <span className="font-bold text-[#7D520A]">坚持玩完一组 +{demo.stars_earned} ⭐</span>
+    <section className="paper-card overflow-hidden rounded-3xl">
+      <div className="flex items-center gap-3 px-3 py-3 sm:gap-4 sm:px-5">
+        <span className="hidden sm:block"><TokenIllustration iconKey="rabbit" size={54} /></span>
+        <p className="min-w-0 flex-1 text-base font-bold leading-relaxed sm:text-xl">{caption}</p>
+        <button type="button" ref={prompt} aria-label="听题，再听一遍题目" onClick={onQuestion}
+          className={`tactile-btn inline-flex min-h-12 shrink-0 items-center gap-1 rounded-full border-[#A47523] px-3 font-extrabold ${speaking ? "bg-[#FFEAB6]" : "bg-[#F6D58E]"}`}>
+          <Volume2 className="size-5" /><span className="text-sm">听题</span>
+        </button>
+      </div>
+      {onRetry ? (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 bg-[#FFF1E5] px-4 py-2 text-[#853F21]">
+          <span className="text-sm font-bold">刚才没收到结果，可以再送一次。</span>
+          <button type="button" ref={retry} onClick={onRetry} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-white px-4 font-bold">
+            <RefreshCw className="size-4" /> 重新提交
+          </button>
+        </div>
+      ) : feedback && (
+        <div className={`flex flex-wrap items-center gap-2 px-3 py-2 sm:px-5 ${feedback.correct ? "bg-[#E7F5E9]" : "bg-[#E9F3FD]"}`}>
+          <p role="status" className="flex grow basis-64 items-start gap-2 text-base font-bold leading-relaxed">
+            {feedback.correct ? <Check className="mt-0.5 size-5 shrink-0 text-[#225C3E]" /> : <Lightbulb className="mt-0.5 size-5 shrink-0 text-[#235783]" />}
+            {feedback.coach_feedback_zh}
+          </p>
+          {!feedback.correct && (
+            <button type="button" onClick={onFeedback}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#235783]/30 bg-white px-3 text-sm font-bold text-[#235783]">
+              <Volume2 className="size-4" /> {demo ? "再听示范" : "听提示"}
+            </button>
+          )}
+          {demo && (
+            <button type="button" ref={forward} onClick={onContinue}
+              className="inline-flex min-h-12 items-center gap-1 rounded-full bg-[#327451] px-4 font-bold text-white">
+              {feedback.session_completed ? "结束这一组" : "下一题"} <ArrowRight className="size-4" />
+            </button>
+          )}
+        </div>
       )}
-      <button
-        type="button"
-        onClick={onReplayDemo}
-        className="inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#FEF6E0] px-5 font-bold"
-      >
-        <Volume2 className="size-5" /> 再听示范
-      </button>
-      <button
-        type="button"
-        onClick={onContinue}
-        className="min-h-12 rounded-full border-2 border-[#225C3E] bg-[#327451] px-6 font-bold text-white"
-      >
-        {demo.session_completed ? "结束这一组" : "下一题 →"}
-      </button>
-    </div>
+    </section>
   );
 }

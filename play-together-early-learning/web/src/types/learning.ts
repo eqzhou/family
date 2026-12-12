@@ -76,6 +76,7 @@ export interface MathProblem {
   input_mode: "keypad" | "choice";
   choices: string[];
   expected_answer: string;
+  socratic_hints?: string[];
   visual_spec: MathVisualSpec;
 }
 

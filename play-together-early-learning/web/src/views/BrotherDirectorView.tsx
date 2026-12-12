@@ -4,6 +4,7 @@ import { apiClient } from "../services/apiClient";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playSuccessChime, playTapPop } from "../speech/soundEffects";
 import type { ChildProfile, MissionSession } from "../types/api";
+import { ChangeGroupButton } from "../visualizers/ChangeGroupButton";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 
@@ -164,18 +165,16 @@ export function BrotherDirectorView({ child, track, onExit }: Props): ReactEleme
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-[#68594B] hover:bg-[#F3EAD8]"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold text-[#68594B] hover:bg-[#F3EAD8]"
         >
           <ArrowLeft className="h-4 w-4" /> 返回
         </button>
-        <button
-          type="button"
-          disabled={submitting}
-          onClick={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/25 bg-[#EBF3FA] px-3.5 py-1 text-xs font-extrabold text-[#2F72B0] hover:bg-[#DCEAF7] sm:text-sm"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> 换一组
-        </button>
+        {session && (
+          <ChangeGroupButton
+            disabled={submitting}
+            onChange={() => setReloadReq((r) => ({ seq: r.seq + 1, resume: false }))}
+          />
+        )}
       </header>
 
       {loadError ? (

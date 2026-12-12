@@ -28,6 +28,13 @@ export interface StudioCardDef {
 
 export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, StudioCardDef> {
   const isDirector = child.mode === "director";
+  const mathTopics = {
+    M0: "看图数数 · 比多少 · 找规律",
+    M1: "分一分 · 合一合 · 10 以内加减",
+    M2: "凑十法 · 跳数轴 · 逛商店",
+    M3: "分水果 · 解生活小难题",
+  };
+  const blending = child.english_stage === "E2" || child.english_stage === "E3";
 
   return {
     toddler_play: {
@@ -93,7 +100,7 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
         : "数学闯关屋！看图数一数，找一找规律。",
       subtitle: isDirector
         ? "18 张轮换家庭实景卡 · 分类/容量/点数"
-        : `十格阵 · 凑十破十 · 逆向题 · 抓波波（${child.math_stage}）`,
+        : mathTopics[child.math_stage],
       badge: isDirector ? "18 张实景库" : `数学 ${child.math_stage}`,
       artIcon: "num_10",
       cardBg: "bg-[#FFF8F0] hover:bg-[#FFEFDF]",
@@ -115,11 +122,11 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       id: "english",
       title: isDirector ? "律动英语卡" : "英语听音玩",
       voiceLabel: isDirector
-        ? "18 张客厅日常英语卡！起床、吃水果、学动物跳跳还有睡前歌谣，随时换 3 张！"
-        : "听英文整句拍图画，还有自然拼读积木，竖起小耳朵来闯关吧！",
+        ? "和大人一起听英语，指一指水果，学小动物，唱歌谣。"
+        : blending ? "听英文整句拍图画，还有自然拼读积木，竖起小耳朵来闯关吧！" : "听一听，点一点你听到的那张图。",
       subtitle: isDirector
         ? "18 张轮换日常英语卡 · 起床/餐桌/律动/歌谣"
-        : `听整句拍图 · 纯正音素积木（${child.english_stage}）`,
+        : blending ? "听句子找图 · 拼读小单词" : "听英文，找出对应的图片",
       badge: isDirector ? "18 张日常库" : `英语 ${child.english_stage}`,
       artIcon: "cat",
       cardBg: "bg-[#F2F8FE] hover:bg-[#E4F0FC]",

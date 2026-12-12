@@ -49,6 +49,7 @@ export function ChildSubjectHub({
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
+  const showReview = !isDirector && (!isToddler || showMore) && reviewQueue && reviewQueue.due_total > 0;
 
   const featuredIds: [StudioChoice, StudioChoice] = isDirector
     ? ["math", "english"]
@@ -83,7 +84,7 @@ export function ChildSubjectHub({
             playTapPop();
             onBackHome();
           }}
-          className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+          className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
         >
           <ArrowLeft className="h-4 w-4" /> 返回门厅
         </button>
@@ -141,17 +142,17 @@ export function ChildSubjectHub({
       )}
 
       <section className="paper-card flex items-center justify-between gap-4 rounded-3xl px-5 py-4 sm:px-7">
-        <div className="flex items-center gap-4">
+        <div className="flex min-w-0 items-center gap-3 [overflow-wrap:anywhere] max-sm:[&>img]:max-w-14 max-sm:[&>img]:max-h-14">
           <TokenIllustration
             iconKey={isToddler ? "hero_brother_scene" : "hero_sister_scene"}
             size={84}
           />
           <div>
-            <h1 className="text-2xl font-extrabold text-[#2B241E] sm:text-3xl">
+            <h1 className="text-xl font-extrabold text-[#2B241E] sm:text-3xl">
               {child.display_name}想先玩哪一个呀？
             </h1>
             <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
-              点大卡片马上开始 · 点卡片右上角小喇叭可以听听里面怎么玩
+              点卡片开始，点喇叭听玩法。
             </p>
           </div>
         </div>
@@ -171,10 +172,10 @@ export function ChildSubjectHub({
         </button>
       </section>
 
-      {(resumeState && allCards[resumeState.studio]) || (reviewQueue && reviewQueue.due_total > 0) ? (
+      {(resumeState && allCards[resumeState.studio]) || showReview ? (
         <div
           className={`grid grid-cols-1 gap-4 ${
-            resumeState && allCards[resumeState.studio] && reviewQueue && reviewQueue.due_total > 0
+            resumeState && allCards[resumeState.studio] && showReview
               ? "lg:grid-cols-2"
               : ""
           }`}
@@ -191,7 +192,7 @@ export function ChildSubjectHub({
             />
           )}
 
-          {reviewQueue && reviewQueue.due_total > 0 && (
+          {showReview && (
             <TodayReviewBanner
               childName={child.display_name}
               reviewQueue={reviewQueue}
