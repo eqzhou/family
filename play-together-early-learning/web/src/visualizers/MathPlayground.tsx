@@ -3,6 +3,7 @@ import { type ReactElement, useEffect, useState } from "react";
 import { speakText } from "../speech/speechBridge";
 import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
 import type { MathProblem } from "../types/api";
+import { MathCpaVisualBoard } from "./MathCpaScaffolds";
 import { NumberSenseVisualRenderer } from "./NumberSenseVisuals";
 import { TokenIllustration } from "./SvgIcons";
 export { BuggyRobotBoard } from "./BuggyRobotBoard";
@@ -114,7 +115,13 @@ export function MathProblemBoard({
 
   const renderVisual = (): ReactElement => {
     if (NUMBER_SENSE_KINDS.has(spec.kind)) {
-      return <NumberSenseVisualRenderer spec={spec} problemId={problem.problem_id} keepVisible={guided || feedbackStatus === "retry"} />;
+      return (
+        <NumberSenseVisualRenderer
+          spec={spec}
+          problemId={problem.problem_id}
+          keepVisible={guided || feedbackStatus === "retry"}
+        />
+      );
     }
 
     if (spec.kind === "ten_frame" && spec.frame_cells === 20) {
@@ -181,132 +188,15 @@ export function MathProblemBoard({
       );
     }
 
-    if (spec.kind === "number_bond") {
-      return (
-        <div className="flex flex-col items-center gap-3 py-2">
-          <div className="flex h-18 w-24 items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#F6D58E] text-3xl font-extrabold">
-            {spec.whole}
-          </div>
-          <div className="flex items-center gap-12">
-            <div className="h-6 w-0.5 -rotate-25 bg-[#2B241E]" />
-            <div className="h-6 w-0.5 rotate-25 bg-[#2B241E]" />
-          </div>
-          <div className="flex items-center gap-8">
-            <div className="flex h-18 w-22 items-center justify-center rounded-2xl border-2 border-[#2B241E] bg-[#FFFDF8] text-3xl font-bold">
-              {spec.part_a}
-            </div>
-            <div className="flex h-18 w-22 items-center justify-center rounded-2xl border-2 border-dashed border-[#D96B43] bg-[#FFF5EE] text-3xl font-extrabold text-[#D96B43]">
-              ?
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (spec.kind === "compare_groups") {
-      return (
-        <div className="grid w-full max-w-lg grid-cols-2 gap-2 sm:gap-4">
-          {[
-            { label: "左边", count: spec.left_count, icon: spec.icon_key },
-            { label: "右边", count: spec.right_count, icon: spec.secondary_icon_key },
-          ].map((grp) => {
-            const isPicked = highlighted === grp.label;
-            const ringStyle =
-              isPicked && (guided || feedbackStatus === "correct")
-                ? "scale-103 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
-                : isPicked && feedbackStatus === "retry"
-                  ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
-                  : "border-[#2B241E] bg-[#FFFDF8] hover:-translate-y-0.5 hover:bg-[#FFF9EB]";
-            return (
-              <button
-                key={grp.label}
-                type="button"
-                disabled={disabled}
-                onClick={() => handleChoose(grp.label)}
-                className={`flex flex-col items-center gap-3 rounded-2xl border-2 p-2 transition sm:p-5 ${ringStyle}`}
-              >
-                <span className="rounded-full bg-[#F3EAD8] px-3.5 py-1 text-sm font-extrabold text-[#2B241E]">
-                  选{grp.label}
-                </span>
-                <div className="flex flex-wrap justify-center gap-2">
-                  {Array.from({ length: grp.count }, (_, idx) => (
-                    <TokenIllustration key={idx} iconKey={grp.icon} size={40} />
-                  ))}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      );
-    }
-
-    if (spec.kind === "pattern_train") {
-      return (
-        <div className="flex flex-col items-center gap-5">
-          <div className="flex flex-wrap items-center justify-center gap-2 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] p-3.5">
-            {spec.sequence_icons.map((ic, idx) => (
-              <div
-                key={idx}
-                className="flex h-14 w-14 items-center justify-center rounded-xl border border-[#2B241E]/20 bg-[#FAF6EE]"
-              >
-                <TokenIllustration iconKey={ic} size={40} />
-              </div>
-            ))}
-            <div className="flex h-14 w-14 items-center justify-center rounded-xl border-2 border-dashed border-[#D96B43] bg-[#FFF5EE] text-2xl font-extrabold text-[#D96B43]">
-              ?
-            </div>
-          </div>
-          <div className="flex items-center gap-4">
-            {spec.choice_options.map((opt) => {
-              const isPicked = highlighted === opt;
-              const optStyle =
-                isPicked && (guided || feedbackStatus === "correct")
-                  ? "scale-110 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
-                  : isPicked && feedbackStatus === "retry"
-                    ? "animate-shake border-[#D96B43] bg-[#FFF5EE]"
-                    : "border-[#2B241E] bg-[#FFFDF8] hover:scale-105 hover:bg-[#F6D58E]/40";
-              return (
-                <button
-                  key={opt}
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => handleChoose(opt)}
-                  className={`flex h-18 w-18 items-center justify-center rounded-2xl border-2 shadow-sm transition ${optStyle}`}
-                >
-                  <TokenIllustration iconKey={opt} size={48} />
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      );
-    }
-
     return (
-      <div className="flex flex-col items-center gap-3 py-2">
-        <div className="flex flex-wrap items-center justify-center gap-6 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] px-6 py-5 sm:gap-10">
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-xs font-bold text-[#68594B]">左盘重量</span>
-            <div className="flex h-15 w-20 items-center justify-center rounded-xl bg-[#DCEAF7] text-2xl font-extrabold">
-              {spec.left_total}
-            </div>
-          </div>
-          <div className="text-2xl font-bold text-[#388660]">＝</div>
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-xs font-bold text-[#68594B]">右盘重量</span>
-            <div className="flex items-center gap-2">
-              <div className="flex h-15 w-15 items-center justify-center rounded-xl bg-[#DCEAF7] text-2xl font-extrabold">
-                {spec.right_known}
-              </div>
-              <span className="text-xl font-bold">+</span>
-              <div className="flex h-15 w-15 items-center justify-center rounded-xl border-2 border-dashed border-[#D96B43] bg-[#FFF5EE] text-2xl font-extrabold text-[#D96B43]">
-                ?
-              </div>
-            </div>
-          </div>
-        </div>
-        <div className="h-2.5 w-48 rounded-full bg-[#2B241E]" />
-      </div>
+      <MathCpaVisualBoard
+        spec={spec}
+        problemId={problem.problem_id}
+        disabled={disabled}
+        feedbackStatus={feedbackStatus}
+        highlighted={highlighted}
+        onChoose={handleChoose}
+      />
     );
   };
 

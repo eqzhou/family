@@ -7,6 +7,7 @@ import uuid
 from typing import Literal
 
 from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
+from early_learning.curriculum.pedagogy import pick_stage_aligned_cvc_vocab
 from early_learning.english_engine.director_cards import DirectorCard, build_director_cards
 from early_learning.english_engine.phonics_data import (
     build_contextual_listen_sentence,
@@ -100,14 +101,19 @@ def build_english_activity(
     child_name: str = "宝贝",
     focus_index: int = 0,
     seed: int | None = None,
+    *,
+    known_word_ids: set[str] | None = None,
 ) -> EnglishActivity:
     """Build a zero-Chinese-translation English interactive step."""
     rng = random.Random(seed)
     aid = f"eng-{kind}-{uuid.uuid4().hex[:8]}"
 
     if kind == "cvc_blend":
-        cvc_candidates = [w for w in CORE_VOCAB if w.cvc_letters is not None]
-        picked_vocab = rng.choice(cvc_candidates)
+        picked_vocab = pick_stage_aligned_cvc_vocab(
+            [w.id for w in words.target_words],
+            known_word_ids or set(words.review_word_ids),
+            rng.choice,
+        )
         dto = to_vocab_dto(picked_vocab)
         letters = picked_vocab.cvc_letters or ("c", "a", "t")
         return EnglishActivity(

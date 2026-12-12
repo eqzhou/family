@@ -8,6 +8,8 @@ from contextlib import AbstractContextManager
 from datetime import date, timedelta
 
 from qinzi_hub.domain.models import ParentReport, SessionStats
+from qinzi_hub.domain.spaced_repetition import parse_practiced_date
+from qinzi_hub.domain.weekly_summary import WeeklyWholeChildSignals
 from qinzi_hub.repository.child_profiles import ChildProfiles
 from qinzi_hub.time_utils import app_today
 
@@ -102,3 +104,67 @@ class LearnerHistoryStore:
                 (user_id, child_id, limit),
             ).fetchall()
             return [ParentReport.model_validate_json(r["payload_json"]) for r in rows]
+
+    def get_weekly_whole_child_signals(
+        self,
+        user_id: str,
+        child_id: str,
+        *,
+        end_date: date | None = None,
+    ) -> WeeklyWholeChildSignals:
+        anchor = end_date or app_today()
+        start = anchor - timedelta(days=6)
+        start_iso, end_iso = start.isoformat(), anchor.isoformat()
+        with self._connect() as conn:
+            ChildProfiles._require_child(conn, user_id, child_id)
+            sticker_rows = conn.execute(
+                "SELECT created_at FROM stickers WHERE user_id = ? AND child_id = ? ORDER BY created_at DESC LIMIT 200",
+                (user_id, child_id),
+            ).fetchall()
+            book_rows = conn.execute(
+                "SELECT created_at FROM storybooks WHERE user_id = ? AND child_id = ? ORDER BY created_at DESC LIMIT 200",
+                (user_id, child_id),
+            ).fetchall()
+            read_stars = conn.execute(
+                """SELECT COUNT(*) AS cnt FROM star_events
+                WHERE user_id = ? AND child_id = ? AND event_date >= ? AND event_date <= ?
+                  AND source IN ('storybook_read', 'bedtime_read', 'bedtime_create')""",
+                (user_id, child_id, start_iso, end_iso),
+            ).fetchone()
+            habit_rows = conn.execute(
+                """SELECT c.id, h.title_zh, h.icon_key
+                FROM family_habit_checkins c
+                LEFT JOIN family_habits h ON h.id = c.habit_id AND h.user_id = c.user_id
+                WHERE c.user_id = ? AND c.child_id = ?
+                  AND c.checkin_date >= ? AND c.checkin_date <= ?""",
+                (user_id, child_id, start_iso, end_iso),
+            ).fetchall()
+            milestone_cnt = conn.execute(
+                """SELECT COUNT(*) AS cnt FROM growth_milestones
+                WHERE user_id = ? AND child_id = ?
+                  AND happened_date >= ? AND happened_date <= ?
+                  AND category IN ('outing', 'body_growth', 'first_time')""",
+                (user_id, child_id, start_iso, end_iso),
+            ).fetchone()
+
+        artworks_7d = sum(
+            1
+            for r in sticker_rows
+            if (d := parse_practiced_date(r["created_at"])) is not None and start <= d <= anchor
+        )
+        books_created_7d = sum(
+            1
+            for r in book_rows
+            if (d := parse_practiced_date(r["created_at"])) is not None and start <= d <= anchor
+        )
+        outdoor_habits_7d = sum(
+            1
+            for r in habit_rows
+            if ("户外" in (r["title_zh"] or "") or "散步" in (r["title_zh"] or "") or r["icon_key"] == "frog")
+        )
+        return WeeklyWholeChildSignals(
+            artworks_created_7d=artworks_7d,
+            storybooks_activity_7d=books_created_7d + int(read_stars["cnt"] if read_stars else 0),
+            habit_checkins_7d=len(habit_rows),
+            outdoor_or_milestones_7d=outdoor_habits_7d + int(milestone_cnt["cnt"] if milestone_cnt else 0),
+        )

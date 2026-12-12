@@ -90,7 +90,11 @@ def build_steps_for_track(
         for idx in range(4):
             kind = "cvc_blend" if blend and idx == 3 else "listen_pick"
             act = build_english_activity(
-                kind, word_sel, child_name=child.display_name, focus_index=idx
+                kind,
+                word_sel,
+                child_name=child.display_name,
+                focus_index=idx,
+                known_word_ids=known_words,
             )
             steps.append(
                 MissionStep(step_id=f"step-{idx}", index=idx, kind="english", english_activity=act)
@@ -113,7 +117,9 @@ def build_steps_for_track(
         known_words, stage=child.english_stage, count=4, due_word_ids=due_words
     )
     eng_kind = "cvc_blend" if child.english_stage in ("E2", "E3") else "listen_pick"
-    act1 = build_english_activity(eng_kind, word_sel, child_name=child.display_name)
+    act1 = build_english_activity(
+        eng_kind, word_sel, child_name=child.display_name, known_word_ids=known_words
+    )
     steps.append(MissionStep(step_id="step-3", index=3, kind="english", english_activity=act1))
 
     story_act = build_english_activity("micro_story", word_sel, child_name=child.display_name)

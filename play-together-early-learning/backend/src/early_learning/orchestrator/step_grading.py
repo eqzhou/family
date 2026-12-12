@@ -3,6 +3,7 @@
 import re
 
 from early_learning.agents.tutor_agents import MathCoachAgent
+from early_learning.curriculum.pedagogy import build_growth_mindset_praise
 from early_learning.math_engine.generator import grade_math
 from early_learning.orchestrator.models import (
     InvalidDirectorOutcome,
@@ -50,12 +51,18 @@ def grade_step(
         outcome = grade_math(prob, answer)
         correct = outcome.correct
         if correct:
-            feedback_zh = f"太棒啦！{outcome.default_hint_zh}"
+            feedback_zh = build_growth_mindset_praise(
+                "math", prob.skill_id, attempt_number, outcome.default_hint_zh
+            )
         else:
             if skill_id not in struggles:
                 struggles.append(skill_id)
             feedback_zh = MathCoachAgent(gateway).generate_socratic_hint(
-                prob, answer, attempt_number, child
+                prob,
+                answer,
+                attempt_number,
+                child,
+                misconception_tag=outcome.misconception_tag,
             )
     elif step.kind == "buggy_robot" and step.buggy_robot is not None:
         buggy = step.buggy_robot
@@ -82,7 +89,7 @@ def grade_step(
             if act.kind == "cvc_blend":
                 skill_id = "cvc_word_family"
             if correct:
-                feedback_zh = "找对啦！" if act.kind == "listen_pick" else "拼出来啦！"
+                feedback_zh = build_growth_mindset_praise("english", act.kind, attempt_number)
             elif attempt_number >= 3:
                 feedback_zh = (
                     "看看这张图，一起跟着读一遍吧。"

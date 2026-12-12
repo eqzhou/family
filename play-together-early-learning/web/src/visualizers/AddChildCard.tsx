@@ -1,6 +1,7 @@
 import { Plus } from "lucide-react";
 import { type FormEvent, type ReactElement, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { recommendEyeCareSeconds } from "../services/missionUi";
 import type { AgeInteractionMode, ChildProfile, CreateChildReq } from "../types/api";
 
 interface Props {
@@ -69,6 +70,9 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
     }
   };
 
+  const parsedAge = Number(ageText);
+  const recSeconds = recommendEyeCareSeconds(Number.isFinite(parsedAge) ? parsedAge : 5);
+
   return (
     <section className="paper-card flex flex-col gap-4 rounded-3xl px-6 py-5">
       <div>
@@ -125,11 +129,20 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
             className="rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2.5 py-2"
           >
             <option value={0}>不限时（0，默认）</option>
-            <option value={900}>15 分钟（900）</option>
-            <option value={1200}>20 分钟（1200）</option>
-            <option value={1800}>30 分钟（1800）</option>
+            <option value={900}>15 分钟（3–4.5 岁推荐）</option>
+            <option value={1200}>20 分钟（4.5–7 岁推荐）</option>
+            <option value={1800}>30 分钟（7 岁+ 推荐）</option>
           </select>
         </label>
+        {dailyLimit !== recSeconds && (
+          <button
+            type="button"
+            onClick={() => setDailyLimit(recSeconds)}
+            className="rounded-xl border border-[#388660]/40 bg-[#F4FBF7] px-3 py-2 text-xs font-extrabold text-[#225C3E] hover:bg-[#E5F6EC]"
+          >
+            按年龄填入护眼建议（{recSeconds / 60} 分钟）
+          </button>
+        )}
         <button
           type="submit"
           disabled={submitting}

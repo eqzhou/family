@@ -1,7 +1,7 @@
-import { ArrowLeft, Paintbrush, RefreshCw, Square, Star, Volume2 } from "lucide-react";
+import { ArrowLeft, Paintbrush, RefreshCw, Sparkles, Square, Star, Volume2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { getReviewItem, type ReviewItem } from "../services/missionUi";
-import { speakSequence, stopSpeaking } from "../speech/speechBridge";
+import { buildRealWorldTransferTip, getReviewItem, type ReviewItem } from "../services/missionUi";
+import { speakSequence, speakText, stopSpeaking } from "../speech/speechBridge";
 import type { MissionStep } from "../types/api";
 import { TokenIllustration } from "./SvgIcons";
 
@@ -16,6 +16,7 @@ interface Props {
 
 export function MissionRecap({ trackLabel, steps, earned, onReplayNew, onOpenDrawingBook, onExit }: Props) {
   const items = steps.map(getReviewItem).filter((item) => item !== null);
+  const transferTip = buildRealWorldTransferTip(steps);
   const [playing, setPlaying] = useState("");
   const [audioError, setAudioError] = useState(false);
   const playback = useRef(0);
@@ -87,6 +88,24 @@ export function MissionRecap({ trackLabel, steps, earned, onReplayNew, onOpenDra
             {audioError && <p role="status" className="text-sm text-[#903D21]">声音没播完，点一下可以再听。</p>}
           </div>
         )}
+        <div className="mx-4 mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#388660]/30 bg-[#F4FBF7] px-4 py-3 sm:mx-7">
+          <div className="min-w-0 flex-1">
+            <p className="inline-flex items-center gap-1 text-xs font-extrabold text-[#225C3E]">
+              <Sparkles className="size-3.5" /> {transferTip.title}
+            </p>
+            <p className="mt-1 text-sm font-semibold leading-relaxed text-[#2B241E]">
+              {transferTip.promptZh}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="听生活延伸小挑战"
+            onClick={() => void speakText(transferTip.promptZh, "zh-CN")}
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-[#388660]/40 bg-white text-[#225C3E] hover:bg-[#E6F4EC]"
+          >
+            <Volume2 className="size-5" />
+          </button>
+        </div>
         <div className="grid grid-cols-2 gap-3 p-4 sm:p-7">
           <button type="button" onClick={onExit}
             className="tactile-btn col-span-2 inline-flex min-h-13 items-center justify-center gap-2 rounded-full border-[#225C3E] bg-[#327451] text-lg font-extrabold text-white">

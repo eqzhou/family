@@ -248,6 +248,20 @@ export interface ReviewQueueSummary {
   recommended_track: "math" | "english" | null;
 }
 
+export type DevelopmentalDomainKey =
+  | "science_math"
+  | "language_story"
+  | "art_creation"
+  | "social_habits"
+  | "health_outdoor";
+
+export interface DevelopmentalDomainItem {
+  domain_key: DevelopmentalDomainKey;
+  title_zh: string;
+  active: boolean;
+  summary_zh: string;
+}
+
 export interface WeeklyGrowthSummary {
   child_id: string;
   child_name: string;
@@ -263,6 +277,8 @@ export interface WeeklyGrowthSummary {
   mastered_english_words: number;
   due_review_count: number;
   practiced_this_week_skills: string[];
+  developmental_domains?: DevelopmentalDomainItem[];
+  balance_tip_zh?: string;
   highlights_zh: string[];
   next_week_focus_zh: string[];
   dinner_table_prompt_zh: string;

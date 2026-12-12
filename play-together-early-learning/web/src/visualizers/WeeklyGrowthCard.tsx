@@ -149,6 +149,43 @@ export function WeeklyGrowthCard({ childId }: Props): ReactElement {
         </ul>
       </div>
 
+      {summary.developmental_domains && summary.developmental_domains.length > 0 && (
+        <div className="rounded-xl border border-[#388660]/25 bg-white/95 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <p className="text-xs font-extrabold text-[#225C3E]">
+              全人五维发展均衡度（参照 3–6 岁儿童发展指南）
+            </p>
+            <span className="text-[11px] font-bold text-[#68594B]">
+              已点亮 {summary.developmental_domains.filter((d) => d.active).length} /{" "}
+              {summary.developmental_domains.length} 维
+            </span>
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+            {summary.developmental_domains.map((dom) => (
+              <div
+                key={dom.domain_key}
+                className={`rounded-lg border px-2 py-1.5 ${
+                  dom.active
+                    ? "border-[#388660]/40 bg-[#EDF9F2] text-[#225C3E]"
+                    : "border-[#2B241E]/10 bg-[#FAF6EE]/70 text-[#68594B]"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1 text-[11px] font-extrabold">
+                  <span>{dom.title_zh}</span>
+                  <span>{dom.active ? "●" : "○"}</span>
+                </div>
+                <p className="mt-0.5 text-[10px] font-semibold leading-snug">{dom.summary_zh}</p>
+              </div>
+            ))}
+          </div>
+          {summary.balance_tip_zh && (
+            <p className="mt-2 rounded-lg bg-[#F4FBF7] px-2.5 py-1.5 text-xs font-semibold leading-relaxed text-[#225C3E]">
+              🌿 {summary.balance_tip_zh}
+            </p>
+          )}
+        </div>
+      )}
+
       <div className="rounded-xl border border-[#D96B43]/25 bg-[#FFF9F4] p-3">
         <p className="text-xs font-extrabold text-[#9C441F]">下周巩固建议</p>
         <ul className="mt-1 list-disc space-y-1 pl-4 text-xs font-semibold leading-relaxed text-[#43372C]">

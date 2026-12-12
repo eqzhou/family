@@ -1,4 +1,4 @@
-import type { MissionStep, StepSubmissionResult } from "../types/api";
+import type { MissionStep, StepSubmissionResult, TimeGateState } from "../types/api";
 
 export interface MissionAudio {
   text: string;
@@ -84,5 +84,69 @@ export function getReviewItem(step: MissionStep): ReviewItem | null {
     ...base, title: problem.skill_title_zh,
     icon: pattern ? problem.expected_answer : problem.visual_spec.icon_key,
     detail, audio: [{ text: detail, lang: "zh-CN" }],
+  };
+}
+
+export function isWindDownGate(gate: TimeGateState | null): boolean {
+  if (!gate || gate.locked || gate.effective_limit_seconds <= 0) return false;
+  return gate.remaining_seconds > 0 && gate.remaining_seconds <= 120;
+}
+
+export function recommendEyeCareSeconds(ageYears: number): number {
+  if (!Number.isFinite(ageYears) || ageYears < 4.5) return 900;
+  if (ageYears <= 7) return 1200;
+  return 1800;
+}
+
+export interface RealWorldTransferTip {
+  title: string;
+  promptZh: string;
+}
+
+export function buildRealWorldTransferTip(steps: MissionStep[]): RealWorldTransferTip {
+  const completed = steps.filter((s) => s.completed && s.outcome !== "skipped");
+  const firstEnglish = completed.find((s) => s.english_activity);
+  if (firstEnglish?.english_activity) {
+    const act = firstEnglish.english_activity;
+    if (act.kind === "micro_story") {
+      return {
+        title: "离开屏幕 · 1 分钟小故事家",
+        promptZh: "合上屏幕，把刚才小绘本里最喜欢的一幕用自己的话讲给爸爸妈妈听吧！",
+      };
+    }
+    const word =
+      act.cvc_target?.word ??
+      act.options.find((o) => o.id === act.answer_word_id)?.word ??
+      act.answer_word_id;
+    return {
+      title: "离开屏幕 · 生活寻宝小挑战",
+      promptZh: `去房间里找一找和「${word}」有关的物品或动作，指给家人看并大声念出来吧！`,
+    };
+  }
+
+  const hasRobot = completed.some((s) => s.buggy_robot);
+  if (hasRobot) {
+    return {
+      title: "离开屏幕 · 费曼小老师时间",
+      promptZh: "去考考爸爸妈妈一道小算式，给他们讲讲刚才迷糊机器人波波错在哪里啦！",
+    };
+  }
+
+  const firstMath = completed.find((s) => s.math_problem)?.math_problem;
+  if (firstMath?.visual_spec.kind === "number_bond") {
+    return {
+      title: "离开屏幕 · 实物分一分",
+      promptZh: `拿 ${firstMath.visual_spec.whole} 块积木或水果分进左右两只手，考考家人一只手藏了几个吧！`,
+    };
+  }
+  if (firstMath?.visual_spec.kind === "pattern_train") {
+    return {
+      title: "离开屏幕 · 餐桌排规律",
+      promptZh: "用家里的勺子和筷子（或两种颜色积木）交替排一列规律小火车给爸妈猜吧！",
+    };
+  }
+  return {
+    title: "离开屏幕 · 护眼与生活小延伸",
+    promptZh: "走到窗边看看远处的绿树，再拿身边的玩具或水果和家人数一数、击个掌吧！",
   };
 }

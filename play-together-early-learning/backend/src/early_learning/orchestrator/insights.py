@@ -50,6 +50,7 @@ def build_child_weekly_summary(
     sessions_14d = repo.list_session_history(user_id, child_id, days=14, end_date=as_of)
     mastery = repo.list_mastery(user_id, child_id)
     reports = repo.list_reports(user_id, child_id, limit=7)
+    whole_child = repo.get_weekly_whole_child_signals(user_id, child_id, end_date=as_of)
     review_queue = build_child_review_queue(child.id, mastery, as_of=as_of)
     return build_weekly_growth_summary(
         child=child,
@@ -59,5 +60,6 @@ def build_child_weekly_summary(
         review_queue=review_queue,
         math_skill_titles=MATH_SKILL_TITLES_ZH,
         vocab_words=VOCAB_WORD_LABELS,
+        whole_child=whole_child,
         as_of=as_of,
     )

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getQuestion, feedbackAudio, getReviewItem, withCompletedStep } from "../src/services/missionUi.ts";
+import {
+  buildRealWorldTransferTip,
+  feedbackAudio,
+  getQuestion,
+  getReviewItem,
+  isWindDownGate,
+  recommendEyeCareSeconds,
+  withCompletedStep,
+} from "../src/services/missionUi.ts";
 import { describeResume } from "../src/services/resumeUi.ts";
 import { buildStudioCatalog } from "../src/data/studioCatalog.ts";
 
@@ -94,4 +102,35 @@ test("introductory studios only advertise activities available at that stage", (
   assert.doesNotMatch(entry.math.subtitle, /凑十|波波/);
   assert.doesNotMatch(entry.english.voiceLabel, /拼读/);
   assert.match(buildStudioCatalog({ mode: "explorer", english_stage: "E2" }).english.subtitle, /拼读/);
+});
+
+test("gentle eye-care wind-down, age-calibrated limits, and real-world Feynman transfer prompts", () => {
+  assert.equal(recommendEyeCareSeconds(3.5), 900);
+  assert.equal(recommendEyeCareSeconds(6.0), 1200);
+  assert.equal(recommendEyeCareSeconds(8.0), 1800);
+
+  assert.equal(isWindDownGate(null), false);
+  assert.equal(isWindDownGate({ locked: false, elapsed_seconds: 100, effective_limit_seconds: 0, remaining_seconds: 0, message: "" }), false);
+  assert.equal(isWindDownGate({ locked: false, elapsed_seconds: 600, effective_limit_seconds: 900, remaining_seconds: 300, message: "" }), false);
+  assert.equal(isWindDownGate({ locked: false, elapsed_seconds: 800, effective_limit_seconds: 900, remaining_seconds: 100, message: "" }), true);
+  assert.equal(isWindDownGate({ locked: true, elapsed_seconds: 900, effective_limit_seconds: 900, remaining_seconds: 0, message: "" }), false);
+
+  const enTip = buildRealWorldTransferTip([english]);
+  assert.match(enTip.promptZh, /cat/);
+
+  const bondStep = {
+    step_id: "b1",
+    completed: true,
+    outcome: "correct",
+    math_problem: { visual_spec: { kind: "number_bond", whole: 8 } },
+  };
+  assert.match(buildRealWorldTransferTip([bondStep]).promptZh, /8 块积木/);
+
+  const robotStep = {
+    step_id: "r1",
+    completed: true,
+    outcome: "correct",
+    buggy_robot: { explain_fix_zh: "凑十" },
+  };
+  assert.match(buildRealWorldTransferTip([robotStep]).title, /费曼小老师/);
 });

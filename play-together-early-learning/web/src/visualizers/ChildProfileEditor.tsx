@@ -1,5 +1,6 @@
 import { Save } from "lucide-react";
 import { type FormEvent, type ReactElement, useEffect, useState } from "react";
+import { recommendEyeCareSeconds } from "../services/missionUi";
 import type { ChildProfile, UpdateChildReq } from "../types/api";
 
 interface Props {
@@ -12,9 +13,9 @@ const AVATAR_CHOICES = ["🐣", "🌟", "🦊", "🐻", "🐰", "🦁", "🐼", 
 
 const LIMIT_CHOICES: Array<{ value: number; label: string }> = [
   { value: 0, label: "不限时（0）" },
-  { value: 900, label: "15 分钟（900）" },
-  { value: 1200, label: "20 分钟（1200）" },
-  { value: 1800, label: "30 分钟（1800）" },
+  { value: 900, label: "15 分钟（3–4.5 岁推荐）" },
+  { value: 1200, label: "20 分钟（4.5–7 岁推荐）" },
+  { value: 1800, label: "30 分钟（7 岁+ 推荐）" },
 ];
 
 function formatLimit(seconds: number): string {
@@ -114,26 +115,43 @@ export function ChildProfileEditor({ child, saving, onUpdateProfile }: Props): R
           <Save className="h-3.5 w-3.5" /> {saving ? "保存中..." : "保存资料"}
         </button>
       </form>
-      <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#2B241E]">
-        {formatLimit(child.daily_limit_seconds)}：
-        <select
-          value={child.daily_limit_seconds}
-          disabled={saving}
-          onChange={(e) =>
-            onUpdateProfile(
-              { daily_limit_seconds: Number(e.target.value) },
-              "护眼限时保存失败，请稍后重试",
-            )
-          }
-          className="rounded-lg border border-[#2B241E]/25 bg-white px-2 py-1 text-xs font-semibold disabled:opacity-50"
-        >
-          {limitOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#2B241E]">
+        <label className="flex flex-wrap items-center gap-2">
+          {formatLimit(child.daily_limit_seconds)}：
+          <select
+            value={child.daily_limit_seconds}
+            disabled={saving}
+            onChange={(e) =>
+              onUpdateProfile(
+                { daily_limit_seconds: Number(e.target.value) },
+                "护眼限时保存失败，请稍后重试",
+              )
+            }
+            className="rounded-lg border border-[#2B241E]/25 bg-white px-2 py-1 text-xs font-semibold disabled:opacity-50"
+          >
+            {limitOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {child.daily_limit_seconds !== recommendEyeCareSeconds(child.age_years) && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() =>
+              onUpdateProfile(
+                { daily_limit_seconds: recommendEyeCareSeconds(child.age_years) },
+                "护眼限时保存失败，请稍后重试",
+              )
+            }
+            className="rounded-full border border-[#388660]/40 bg-[#EDF9F2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#225C3E] hover:bg-[#DDF2E5] disabled:opacity-50"
+          >
+            设为分龄推荐 {recommendEyeCareSeconds(child.age_years) / 60} 分钟
+          </button>
+        )}
+      </div>
       {error && <p className="text-xs font-bold text-[#D96B43]">{error}</p>}
     </div>
   );

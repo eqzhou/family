@@ -15,6 +15,7 @@ from qinzi_hub.domain.models import (
     ParentReport,
     SessionStats,
 )
+from qinzi_hub.domain.weekly_summary import WeeklyWholeChildSignals
 from qinzi_hub.repository.child_profiles import ChildProfiles
 from qinzi_hub.repository.learner_history import LearnerHistoryStore
 from qinzi_hub.repository.learner_port import LearnerRepository as LearnerRepository
@@ -92,9 +93,10 @@ class SQLiteLearnerRepository(ChildProfiles):
 
             if attempt.correct:
                 wrong_streak = 0
+                if attempt.attempt_number <= 2:
+                    needs_review = False
                 if attempt.attempt_number == 1:
                     streak += 1
-                    needs_review = False
                     if streak >= 3 and level < 3:
                         level += 1
                         streak = 0
@@ -300,3 +302,8 @@ class SQLiteLearnerRepository(ChildProfiles):
         self, user_id: str, child_id: str, *, limit: int = 14
     ) -> list[ParentReport]:
         return self._history.list_reports(user_id, child_id, limit=limit)
+
+    def get_weekly_whole_child_signals(
+        self, user_id: str, child_id: str, *, end_date: date | None = None
+    ) -> WeeklyWholeChildSignals:
+        return self._history.get_weekly_whole_child_signals(user_id, child_id, end_date=end_date)

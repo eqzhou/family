@@ -12,6 +12,13 @@ from early_learning.curriculum.catalog import (
     STAGE_UNLOCK_ORDER_MATH,
     VOCAB_BY_ID,
 )
+from early_learning.curriculum.pedagogy import (
+    age_stage_ceilings,
+    build_misconception_scaffold_zh,
+    can_auto_advance_stage,
+    has_unconsolidated_stage_struggle,
+    select_zpd_math_skills,
+)
 from early_learning.english_engine.generator import (
     StoryPageDTO,
     WordSelection,
@@ -20,7 +27,6 @@ from early_learning.english_engine.generator import (
 from early_learning.math_engine.models import MathProblem
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.models import ChildProfile, MasteryRecord, ParentReport
-from qinzi_hub.domain.spaced_repetition import prioritized_math_review_ids
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.safety.guardrails import sanitize_tutor_hint
 from qinzi_hub.time_utils import app_today
@@ -61,23 +67,37 @@ class PlannerAgent:
         self, child: ChildProfile, mastery: list[MasteryRecord]
     ) -> tuple[str, str]:
         math_map = {m.skill_id: m for m in mastery if m.domain == "math"}
-        mastered_words = {
-            m.skill_id for m in mastery
-            if m.domain == "english" and m.level >= 1 and m.skill_id in VOCAB_BY_ID
+        eng_map = {
+            m.skill_id: m for m in mastery if m.domain == "english" and m.skill_id in VOCAB_BY_ID
         }
+        mastered_words = {sid for sid, m in eng_map.items() if m.level >= 1}
+        math_ceiling, eng_ceiling = age_stage_ceilings(child.age_years)
 
         cur_math = child.math_stage
         stage_skills = MATH_SKILLS_BY_STAGE.get(cur_math, [])
         mastered_in_stage = sum(
             1 for sid in stage_skills if sid in math_map and math_map[sid].level >= 1
         )
-        if stage_skills and mastered_in_stage >= max(2, len(stage_skills) - 1):
-            cur_math = _NEXT_MATH_STAGE.get(cur_math, cur_math)
+        next_math = _NEXT_MATH_STAGE.get(cur_math, cur_math)
+        if (
+            stage_skills
+            and mastered_in_stage >= max(2, len(stage_skills) - 1)
+            and not has_unconsolidated_stage_struggle(stage_skills, math_map)
+            and can_auto_advance_stage(cur_math, next_math, math_ceiling, STAGE_UNLOCK_ORDER_MATH)
+        ):
+            cur_math = next_math
 
         cur_eng = child.english_stage
         thresholds = {"E0": 6, "E1": 14, "E2": 24}
-        if cur_eng in thresholds and len(mastered_words) >= thresholds[cur_eng]:
-            cur_eng = _NEXT_ENGLISH_STAGE.get(cur_eng, cur_eng)
+        stage_vocab = [w.id for w in CORE_VOCAB if w.stage == cur_eng]
+        next_eng = _NEXT_ENGLISH_STAGE.get(cur_eng, cur_eng)
+        if (
+            cur_eng in thresholds
+            and len(mastered_words) >= thresholds[cur_eng]
+            and not has_unconsolidated_stage_struggle(stage_vocab, eng_map)
+            and can_auto_advance_stage(cur_eng, next_eng, eng_ceiling, STAGE_UNLOCK_ORDER_ENGLISH)
+        ):
+            cur_eng = next_eng
 
         return cur_math, cur_eng
 
@@ -89,33 +109,7 @@ class PlannerAgent:
         *,
         as_of: date | None = None,
     ) -> list[str]:
-        # A parent can move the learner back to an earlier stage.
-        supported_skills: set[str] = set()
-        for stage, pool in MATH_SKILLS_BY_STAGE.items():
-            supported_skills.update(pool)
-            if stage == math_stage:
-                break
-        review_first = prioritized_math_review_ids(
-            mastery, supported_math_skills=supported_skills, as_of=as_of
-        )
-        stage_pool = MATH_SKILLS_BY_STAGE.get(math_stage, ["count_1_5", "subitize_5"])
-        # Stable ties follow curriculum order. Rotate in unpracticed and weaker skills.
-        records = {m.skill_id: m for m in mastery if m.domain == "math"}
-        stage_pool = sorted(
-            stage_pool,
-            key=lambda sid: (records[sid].level, records[sid].total_attempts)
-            if sid in records
-            else (0, 0),
-        )
-        ordered: list[str] = []
-        for sid in [*review_first, *stage_pool]:
-            if sid not in ordered:
-                ordered.append(sid)
-            if len(ordered) >= count:
-                break
-        while len(ordered) < count:
-            ordered.append(stage_pool[len(ordered) % len(stage_pool)])
-        return ordered
+        return select_zpd_math_skills(math_stage, mastery, count=count, as_of=as_of)
 
 
 class MathCoachAgent:
@@ -130,17 +124,26 @@ class MathCoachAgent:
         wrong_answer: str,
         attempt_number: int,
         child: ChildProfile,
+        *,
+        misconception_tag: str = "",
     ) -> str:
-        idx = min(max(0, attempt_number - 1), len(problem.socratic_hints) - 1)
-        fallback = problem.socratic_hints[idx]
+        fallback = build_misconception_scaffold_zh(problem, misconception_tag, attempt_number)
 
         if attempt_number >= 3:
             return fallback
 
         interest = child.interests[0] if child.interests else "小星星"
+        diag_note = (
+            "（可能漏数/多数了1个，启发ta用手指逐个点图）"
+            if misconception_tag == "off_by_one_counting"
+            else "（可能十位满十组没看清，启发ta先看满十的一组）"
+            if misconception_tag == "tens_place_value_slip"
+            else ""
+        )
         sys_prompt = (
-            "你是一位温柔的儿童苏格拉底数学启蒙导师，面对零基础的6岁孩子。"
-            "孩子答错了，请用1-2句温暖、口语化、不超38个汉字的话启发ta观察画面（十格阵/分合树/天平）。"
+            f"你是一位温柔的儿童苏格拉底数学启蒙导师，面对{child.age_years}岁的孩子。"
+            "孩子答错了，请用1-2句温暖、口语化、不超40个汉字的话启发ta观察画面（十格阵/圆点/分合树/天平）。"
+            f"{diag_note}"
             f"绝对禁止在回复中直接说出或写出正确答案（严禁出现：{', '.join(problem.forbidden_spoiler_tokens)}）！"
         )
         usr_prompt = (

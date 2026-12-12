@@ -14,6 +14,7 @@ from qinzi_hub.domain.models import (
     ParentReport,
     SessionStats,
 )
+from qinzi_hub.domain.weekly_summary import WeeklyWholeChildSignals
 
 
 class LearnerRepository(Protocol):
@@ -87,3 +88,6 @@ class LearnerRepository(Protocol):
     def list_reports(
         self, user_id: str, child_id: str, *, limit: int = 14
     ) -> list[ParentReport]: ...
+    def get_weekly_whole_child_signals(
+        self, user_id: str, child_id: str, *, end_date: date | None = None
+    ) -> WeeklyWholeChildSignals: ...

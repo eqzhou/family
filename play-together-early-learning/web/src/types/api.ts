@@ -53,6 +53,8 @@ export type {
   ChildHeartbeatResponse,
   ChildHistoryResponse,
   ChildHistorySummary,
+  DevelopmentalDomainItem,
+  DevelopmentalDomainKey,
   DirectorCard,
   EnglishActivity,
   HeartbeatSource,

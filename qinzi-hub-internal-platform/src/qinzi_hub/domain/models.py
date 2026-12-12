@@ -65,13 +65,17 @@ class SessionStats(BaseModel):
 
 
 class TimeGateState(BaseModel):
-    """Result of evaluating the 15-minute eye-care time gate."""
+    """Result of evaluating the eye-care time gate with gentle wind-down transition."""
 
     locked: bool
     elapsed_seconds: int
     effective_limit_seconds: int
     remaining_seconds: int
     message: str
+
+    @property
+    def is_wind_down(self) -> bool:
+        return not self.locked and self.effective_limit_seconds > 0 and 0 < self.remaining_seconds <= 120
 
 
 class EarnedSticker(BaseModel):
