@@ -282,3 +282,17 @@ def test_flash_subitize_covers_1_to_6_and_avoids_adjacent_repeats(tmp_path: Path
         prev_ans = prob["expected_answer"]
         prev_icon = prob["visual_spec"]["icon_key"]
 
+
+
+def test_listen_pick_always_offers_three_distinct_pictures() -> None:
+    for ids in (["goat", "ram", "kid"], ["cat", "kit", "dog"], ["apple"]):
+        words = WordSelection(
+            target_words=[to_vocab_dto(VOCAB_BY_ID[key]) for key in ids],
+            review_word_ids=[],
+            new_word_ids=ids,
+        )
+        for index, target in enumerate(ids):
+            activity = build_english_activity("listen_pick", words, focus_index=index, seed=index)
+            assert activity.answer_word_id == target
+            assert sum(card.id == target for card in activity.options) == 1
+            assert len({card.icon_key for card in activity.options}) == len(activity.options) == 3

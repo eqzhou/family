@@ -32,7 +32,8 @@ export function useBedtimeResume({
   languageMode,
   sleepMinutes,
   onRestore,
-}: UseBedtimeResumeArgs): void {
+}: UseBedtimeResumeArgs) {
+  const userChose = useRef(false);
   const [hydrated, setHydrated] = useState(false);
   const startedHydrationRef = useRef(false);
   const positionRef = useRef({ itemIdx, pageIdx });
@@ -41,17 +42,18 @@ export function useBedtimeResume({
   onRestoreRef.current = onRestore;
 
   useEffect(() => {
+    userChose.current = false;
     startedHydrationRef.current = false;
     setHydrated(false);
   }, [childId]);
 
   useEffect(() => {
-    if (!playlist || playlist.items.length === 0 || startedHydrationRef.current) return;
+    if (userChose.current || !playlist || playlist.items.length === 0 || startedHydrationRef.current) return;
     startedHydrationRef.current = true;
     let cancelled = false;
     let settled = false;
     const applyCursor = (cursor: ResumeCursor | undefined) => {
-      if (!cursor || cancelled) return;
+      if (!cursor || cancelled || userChose.current) return;
       if (positionRef.current.itemIdx !== itemIdx || positionRef.current.pageIdx !== pageIdx) return;
       const bookId = readCursorString(cursor, "book_id");
       const foundIdx = bookId ? playlist.items.findIndex((it) => it.book.id === bookId) : -1;
@@ -76,15 +78,14 @@ export function useBedtimeResume({
     }
     void apiClient
       .getChildResume(childId)
-      .then((bundle) => applyCursor(bundle.by_studio.bedtime_nest?.cursor))
-      .catch(() => {
-        if (!cancelled) console.warn("晚安故事进度读取失败，保留当前页。");
+      .then((bundle) => {
+        if (cancelled || userChose.current) return;
+        applyCursor(bundle.by_studio.bedtime_nest?.cursor);
+        settled = true;
+        setHydrated(true);
       })
-      .finally(() => {
-        if (!cancelled) {
-          settled = true;
-          setHydrated(true);
-        }
+      .catch(() => {
+        if (!cancelled) console.warn("晚安故事进度读取失败，保留上次记录。");
       });
     return () => {
       cancelled = true;
@@ -111,4 +112,9 @@ export function useBedtimeResume({
       },
     });
   }, [hydrated, childId, playlist, itemIdx, pageIdx, languageMode, sleepMinutes]);
+
+  return () => {
+    userChose.current = true;
+    setHydrated(true);
+  };
 }

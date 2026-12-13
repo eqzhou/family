@@ -10,6 +10,34 @@ import type {
   StarWish,
 } from "../types/api";
 import { requestJson } from "./httpCore.ts";
+import { getCurrentUserId } from "./userScope.ts";
+
+// Keep the latest unsent page per studio. A slow earlier PUT must finish first.
+type Save = () => Promise<ResumeState>;
+const pending = new Map<string, { next?: Save }>();
+
+async function saveInOrder(key: string, user: string, save: Save): Promise<void> {
+  const running = pending.get(key);
+  if (running) {
+    running.next = save;
+    return;
+  }
+  const slot: { next?: Save } = { next: save };
+  pending.set(key, slot);
+  try {
+    while (slot.next && user === getCurrentUserId()) {
+      const write = slot.next;
+      slot.next = undefined;
+      try {
+        await write();
+      } catch {
+        console.warn("学习进度暂时未同步，将优先保存下一次操作。");
+      }
+    }
+  } finally {
+    pending.delete(key);
+  }
+}
 
 export const progressApi = {
   getChildStars(childId: string, limit = 20): Promise<ChildStarsResponse> {
@@ -153,6 +181,9 @@ export const progressApi = {
     studio: StudioChoice,
     payload: { titleZh?: string; subtitleZh?: string; cursor?: ResumeCursor },
   ): void {
-    void this.upsertChildResume(childId, studio, payload).catch(() => undefined);
+    const user = getCurrentUserId();
+    void saveInOrder(JSON.stringify([user, childId, studio]), user, () =>
+      this.upsertChildResume(childId, studio, payload),
+    );
   },
 };

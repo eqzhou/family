@@ -70,8 +70,15 @@ export function createBedtimeLullabyPlayer(): BedtimeLullabyPlayer {
   let intervalId: number | null = null;
   let noiseSource: AudioBufferSourceNode | null = null;
   let step = 0;
+  let fadeTimer: number | null = null;
+
+  const cancelFade = () => {
+    if (fadeTimer !== null) window.clearTimeout(fadeTimer);
+    fadeTimer = null;
+  };
 
   const stopImmediate = () => {
+    cancelFade();
     if (intervalId !== null) {
       window.clearInterval(intervalId);
       intervalId = null;
@@ -170,7 +177,8 @@ export function createBedtimeLullabyPlayer(): BedtimeLullabyPlayer {
       masterGain.gain.cancelScheduledValues(now);
       masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
       masterGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.2, seconds));
-      window.setTimeout(() => stopImmediate(), Math.round(seconds * 1000) + 120);
+      cancelFade();
+      fadeTimer = window.setTimeout(stopImmediate, Math.round(seconds * 1000) + 120);
     },
   };
 }

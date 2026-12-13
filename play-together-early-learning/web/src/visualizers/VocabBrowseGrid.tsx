@@ -112,7 +112,7 @@ export function VocabBrowseGrid({ items, speakingId, onTapWord }: GridProps): Re
             key={item.id}
             type="button"
             onClick={() => onTapWord(item)}
-            className={`flex flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-4 text-center transition hover:-translate-y-1 ${
+            className={`flex min-w-0 flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-2 sm:p-4 text-center transition hover:-translate-y-1 ${
               isSpeaking
                 ? "scale-103 border-[#388660] bg-[#EBF7F0]"
                 : "border-[#2B241E] bg-[#FFFDF8] hover:bg-[#FFF9EB]"
@@ -134,8 +134,8 @@ export function VocabBrowseGrid({ items, speakingId, onTapWord }: GridProps): Re
               </div>
             </div>
             <TokenIllustration iconKey={item.icon_key} size={84} tintHex={item.color_hex} />
-            <div>
-              <div className="inline-flex items-center gap-1.5 text-xl font-extrabold text-[#2B241E]">
+            <div className="w-full [overflow-wrap:anywhere]">
+              <div className="inline-flex max-w-full items-center gap-1.5 text-base sm:text-xl font-extrabold text-[#2B241E]">
                 <span>{item.word}</span>
                 <Volume2
                   className={`h-4 w-4 ${isSpeaking ? "animate-pulse text-[#388660]" : "text-[#68594B]"}`}

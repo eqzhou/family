@@ -35,6 +35,7 @@ export function FamilyMomentsView({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [notice, setNotice] = useState("");
   const [notesByHabit, setNotesByHabit] = useState<Record<string, string>>({});
   const [busyId, setBusyId] = useState<string | null>(null);
   const [manageOpen, setManageOpen] = useState(false);
@@ -73,20 +74,29 @@ export function FamilyMomentsView({
     if (busyId) return;
     setBusyId(habit.id);
     setActionError("");
+    setNotice("");
+    const seq = loadSeqRef.current;
     try {
       const note = (notesByHabit[habit.id] ?? habit.today_note_zh).trim();
       const res = await apiClient.checkinFamilyHabit(child.id, habit.id, note);
+      if (seq !== loadSeqRef.current) return;
       setOverview(res.overview);
-      if (!res.already_checked) {
-        playSuccessChime();
-        if (res.stars_earned > 0) starState.applyServerEarned(res.stars_earned);
-        void speakText(
-          "太棒啦！今日陪伴打卡完成，收获亮晶晶的小星星！",
-          "zh-CN",
-          { style: "story_zh" },
-        );
-      } else {
+      setNotesByHabit((previous) => {
+        const next = { ...previous };
+        delete next[habit.id];
+        return next;
+      });
+      if (res.already_checked) {
         playTapPop();
+        setNotice("今天的陪伴小记已更新。");
+        return;
+      }
+      playSuccessChime();
+      const earned = res.stars_earned;
+      setNotice(earned > 0 ? `陪伴打卡完成，星罐 +${earned} ⭐` : "今天的陪伴已经记下啦。");
+      if (earned > 0) {
+        starState.applyServerEarned(earned);
+        void speakText("太棒啦！今日陪伴打卡完成，收获亮晶晶的小星星！", "zh-CN", { style: "story_zh" });
       }
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : "打卡记录失败，请稍后重试");
@@ -96,6 +106,8 @@ export function FamilyMomentsView({
   };
 
   const handleCreateHabit = async (req: CreateHabitReq): Promise<boolean> => {
+    if (busyId) return false;
+    setNotice("");
     setBusyId("create");
     setActionError("");
     try {
@@ -112,6 +124,7 @@ export function FamilyMomentsView({
 
   const handleArchiveHabit = async (habitId: string) => {
     if (busyId) return;
+    setNotice("");
     setBusyId(habitId);
     setActionError("");
     try {
@@ -210,9 +223,10 @@ export function FamilyMomentsView({
           </section>
 
           {manageOpen && (
-            <FamilyHabitComposer busy={busyId === "create"} onCreate={handleCreateHabit} />
+            <FamilyHabitComposer busy={busyId !== null} onCreate={handleCreateHabit} />
           )}
 
+          {notice && <p role="status" className="text-center font-bold text-[#225C3E]">{notice}</p>}
           {actionError && (
             <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
               {actionError}
@@ -222,6 +236,8 @@ export function FamilyMomentsView({
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {overview.habits.map((habit) => {
               const noteVal = notesByHabit[habit.id] ?? habit.today_note_zh;
+              const unchanged = habit.checked_today && noteVal.trim() === habit.today_note_zh;
+              const blankEdit = habit.checked_today && !!habit.today_note_zh && !noteVal.trim();
               return (
                 <div
                   key={habit.id}
@@ -236,7 +252,7 @@ export function FamilyMomentsView({
                       <TokenIllustration iconKey={habit.icon_key} size={58} />
                       <div>
                         <span className="rounded-full bg-[#FEF6E0] px-2.5 py-0.5 text-[11px] font-extrabold text-[#7D520A]">
-                          +{habit.reward_stars} ⭐
+                          {habit.checked_today ? "已记录" : `最多 +${habit.reward_stars} ⭐`}
                         </span>
                         <h2 className="mt-1 text-lg font-extrabold text-[#2B241E]">
                           {habit.title_zh}
@@ -246,7 +262,7 @@ export function FamilyMomentsView({
                         )}
                       </div>
                     </div>
-                    {manageOpen && (
+                    {manageOpen && !busyId && (
                       <ConfirmDeleteButton
                         ariaLabel={`移除${habit.title_zh}`}
                         onConfirmDelete={() => void handleArchiveHabit(habit.id)}
@@ -258,6 +274,8 @@ export function FamilyMomentsView({
                     <input
                       type="text"
                       maxLength={120}
+                      aria-label={`${habit.title_zh}的陪伴小记`}
+                      disabled={busyId === habit.id}
                       value={noteVal}
                       onChange={(e) =>
                         setNotesByHabit((prev) => ({ ...prev, [habit.id]: e.target.value }))
@@ -267,7 +285,7 @@ export function FamilyMomentsView({
                     />
                     <button
                       type="button"
-                      disabled={busyId === habit.id}
+                      disabled={busyId !== null || unchanged || blankEdit}
                       onClick={() => void handleCheckin(habit)}
                       className={`tactile-btn inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-extrabold transition ${
                         habit.checked_today
@@ -276,11 +294,11 @@ export function FamilyMomentsView({
                       }`}
                     >
                       <CheckCircle2 className="h-4 w-4" />
-                      {habit.checked_today
+                      {busyId === habit.id ? "正在保存…" : blankEdit ? "小记不能为空，原记录仍保留" : habit.checked_today
                         ? noteVal.trim() !== habit.today_note_zh
                           ? "更新今日小记"
                           : "今日已陪伴打卡 ✨"
-                        : `一起完成打卡（+${habit.reward_stars} ⭐）`}
+                        : `一起完成打卡（最多 +${habit.reward_stars} ⭐）`}
                     </button>
                   </div>
                 </div>

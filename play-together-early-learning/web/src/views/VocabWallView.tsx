@@ -30,19 +30,21 @@ export function VocabWallView({
 }: Props): ReactElement {
   const starState = useChildStars(child.id, starSummary);
   const [words, setWords] = useState<VocabWallItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [listenNotice, setListenNotice] = useState("");
   const [wallMode, setWallMode] = useState<WallMode>("browse");
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [autoPlaying, setAutoPlaying] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
-  const tapSeqRef = useRef(0);
   const autoSeqRef = useRef(0);
   const lastTapRef = useRef<{ id: string; at: number }>({ id: "", at: 0 });
   const mountedRef = useRef(true);
 
   const stopContinuousListen = () => {
     autoSeqRef.current += 1;
+    setListenNotice("");
     setAutoPlaying(false);
     setSpeakingId(null);
     stopSpeaking();
@@ -66,10 +68,13 @@ export function VocabWallView({
   useEffect(() => {
     let cancelled = false;
     setLoadError("");
+    setLoaded(false);
     apiClient
       .getVocabWall(child.id)
       .then((res) => {
-        if (!cancelled) setWords(res.words);
+        if (cancelled) return;
+        setWords(res.words);
+        setLoaded(true);
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -106,7 +111,9 @@ export function VocabWallView({
           ),
         );
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (mountedRef.current) setListenNotice("练习记录暂时没同步，可以继续听。");
+      });
   };
 
   const handleTapWord = async (item: VocabWallItem) => {
@@ -114,12 +121,13 @@ export function VocabWallView({
     if (lastTapRef.current.id === item.id && now - lastTapRef.current.at < 350) return;
     lastTapRef.current = { id: item.id, at: now };
     stopContinuousListen();
-    const mySeq = ++tapSeqRef.current;
+    const mySeq = autoSeqRef.current;
     playMarimbaStep(item.practiced_count % 6);
     setSpeakingId(item.id);
-    syncWordPractice(item.id);
-    await speakText(item.word, "en-US");
-    if (mountedRef.current && tapSeqRef.current === mySeq) {
+    const completed = await speakText(item.word, "en-US");
+    if (mountedRef.current && autoSeqRef.current === mySeq) {
+      if (completed) syncWordPractice(item.id);
+      else setListenNotice("声音没播完，点图卡再听一次吧。");
       setSpeakingId((cur) => (cur === item.id ? null : cur));
     }
   };
@@ -131,15 +139,19 @@ export function VocabWallView({
       return;
     }
     if (filtered.length === 0) return;
-    stopSpeaking();
-    const token = ++autoSeqRef.current;
+    stopContinuousListen();
+    const token = autoSeqRef.current;
     setAutoPlaying(true);
     for (const item of filtered) {
       if (!mountedRef.current || autoSeqRef.current !== token) break;
       setSpeakingId(item.id);
-      syncWordPractice(item.id);
       const ok = await speakText(item.word, "en-US");
-      if (!ok || !mountedRef.current || autoSeqRef.current !== token) break;
+      if (!mountedRef.current || autoSeqRef.current !== token) break;
+      if (!ok) {
+        setListenNotice("连播已暂停，点图卡可以再听一次。");
+        break;
+      }
+      syncWordPractice(item.id);
     }
     if (mountedRef.current && autoSeqRef.current === token) {
       setAutoPlaying(false);
@@ -236,10 +248,10 @@ export function VocabWallView({
       <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] px-5 py-4">
         <div>
           <h1 className="text-xl font-extrabold text-[#2B241E] sm:text-2xl">
-            {child.display_name}的有声图画词典（72 张核心图卡）
+            {child.display_name}的有声图画词典
           </h1>
           <p className="mt-0.5 text-xs font-semibold text-[#68594B] sm:text-sm">
-            当前显示 {filtered.length} / {words.length || 72} 词 · 已开口/点读 {practicedTotal} 词
+            {loaded ? `当前显示 ${filtered.length} / ${words.length} 词 · 已练习 ${practicedTotal} 词` : "听一听，找一找"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -281,17 +293,22 @@ export function VocabWallView({
         }}
       />
 
+      {listenNotice && <p role="status" className="text-center text-sm font-bold text-[#68594B]">{listenNotice}</p>}
       {loadError ? (
         <InlineRetryCard
           message={loadError}
           onRetry={() => setReloadSeq((n) => n + 1)}
           retryLabel="重新加载图画词典"
         />
+      ) : !loaded ? (
+        <p role="status" className="text-center font-bold">正在准备图卡…</p>
       ) : wallMode === "quiz" ? (
         <VocabListenQuizPanel
+          key={`${activeCat}:${activeStage}:${onlyUnmastered}`}
           pool={filtered}
           onSolvedWord={handleQuizSolved}
           onResetFilters={() => {
+            setWallMode("browse");
             setActiveCat("all");
             setActiveStage("ALL");
             setOnlyUnmastered(false);

@@ -8,6 +8,7 @@ import {
   createBedtimeLullabyPlayer,
   formatSleepCountdown,
 } from "../services/bedtimeAudio";
+import { useCountdown } from "../services/useCountdown";
 import { useReadingReward } from "../services/useReadingReward";
 import { useBedtimeResume } from "../services/useBedtimeResume";
 import { speakSequence, stopSpeaking } from "../speech/speechBridge";
@@ -38,7 +39,7 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
   const [languageMode, setLanguageMode] = useState<BedtimeLanguageMode>("zh");
   const [ambience, setAmbience] = useState<BedtimeAmbienceMode>("off");
   const [sleepMinutes, setSleepMinutes] = useState<number>(15);
-  const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [remaining, startTimer] = useCountdown();
   const [playing, setPlaying] = useState(false);
   const [dimScreen, setDimScreen] = useState(false);
   const [showComposer, setShowComposer] = useState(false);
@@ -46,12 +47,13 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
   const [createError, setCreateError] = useState("");
 
   const runTokenRef = useRef(0);
+  const playlistSeq = useRef(0);
   const lullabyRef = useRef(createBedtimeLullabyPlayer());
   const latestRef = useRef({ playlist, languageMode, itemIdx, pageIdx });
   latestRef.current = { playlist, languageMode, itemIdx, pageIdx };
 
   const { starToast, finish } = useReadingReward(child.id, "bedtime");
-  useBedtimeResume({
+  const choosePosition = useBedtimeResume({
     childId: child.id, initialCursor, playlist, itemIdx, pageIdx, languageMode, sleepMinutes,
     onRestore: (patch) => {
       setItemIdx(patch.itemIdx);
@@ -64,24 +66,27 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
   const stopPlayback = useCallback((fadeAmbience = false) => {
     runTokenRef.current += 1;
     setPlaying(false);
-    setSecondsLeft(null);
+    startTimer(0);
     stopSpeaking();
     if (fadeAmbience) lullabyRef.current.fadeOutAndStop(1.8);
     else lullabyRef.current.stop();
-  }, []);
+  }, [startTimer]);
 
   const loadPlaylist = useCallback(async () => {
+    const seq = ++playlistSeq.current;
     setLoading(true);
     setLoadError("");
     try {
       const data = await apiClient.getBedtimePlaylist(child.id);
+      if (seq !== playlistSeq.current) return;
       setPlaylist(data);
       setSleepMinutes(data.recommended_sleep_minutes);
       if (data.items.length === 0) setShowComposer(true);
     } catch (err: unknown) {
+      if (seq !== playlistSeq.current) return;
       setLoadError(err instanceof Error ? err.message : "故事窝加载失败，请重试");
     } finally {
-      setLoading(false);
+      if (seq === playlistSeq.current) setLoading(false);
     }
   }, [child.id]);
 
@@ -89,22 +94,19 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
     void loadPlaylist();
     const player = lullabyRef.current;
     return () => {
+      playlistSeq.current += 1;
       runTokenRef.current += 1;
       stopSpeaking();
       player.stop();
     };
   }, [loadPlaylist]);
 
+  const secondsLeft = playing && sleepMinutes > 0 ? remaining : null;
   useEffect(() => {
-    if (!playing || secondsLeft === null) return;
-    if (secondsLeft <= 0) {
-      stopPlayback(true);
-      setAmbience("off");
-      return;
-    }
-    const id = window.setTimeout(() => setSecondsLeft((s) => (s !== null ? s - 1 : null)), 1000);
-    return () => window.clearTimeout(id);
-  }, [playing, secondsLeft, stopPlayback]);
+    if (secondsLeft !== 0) return;
+    stopPlayback(true);
+    setAmbience("off");
+  }, [secondsLeft, stopPlayback]);
 
   const handleAmbienceChange = (next: BedtimeAmbienceMode) => {
     setAmbience(next);
@@ -118,7 +120,8 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
     stopSpeaking();
     const token = ++runTokenRef.current;
     setPlaying(true);
-    setSecondsLeft(sleepMinutes > 0 ? sleepMinutes * 60 : null);
+    choosePosition();
+    startTimer(sleepMinutes * 60);
     if (ambience !== "off") lullabyRef.current.start(ambience);
 
     let cursor: { itemIndex: number; pageIndex: number } | null = {
@@ -147,7 +150,7 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
 
     if (token === runTokenRef.current) {
       setPlaying(false);
-      setSecondsLeft(null);
+      startTimer(0);
       lullabyRef.current.fadeOutAndStop(2.0);
     }
   };
@@ -158,15 +161,20 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
     setCreateError("");
     try {
       stopPlayback(false);
-      await apiClient.createBedtimeTale(child.id, {
+      const seq = playlistSeq.current;
+      const { book } = await apiClient.createBedtimeTale(child.id, {
         series_id: seriesId,
         child_day_memory: dayMemory,
         mood,
         language_mode: languageMode,
       });
+      if (seq !== playlistSeq.current) return;
       const refreshed = await apiClient.getBedtimePlaylist(child.id);
+      if (seq !== playlistSeq.current) return;
+      choosePosition();
+      stopPlayback();
       setPlaylist(refreshed);
-      setItemIdx(0);
+      setItemIdx(Math.max(0, refreshed.items.findIndex((item) => item.book.id === book.id)));
       setPageIdx(0);
       setShowComposer(false);
     } catch (err: unknown) {
@@ -188,7 +196,7 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
         >
           <Moon className="h-14 w-14 text-[#F4C97A]/70" />
           <p className="text-lg font-extrabold text-[#F4C97A]/90">
-            {activeItem ? `正在轻声伴读《${activeItem.book.title_zh}》` : "故事窝 · 柔暗熄屏模式"}
+            {playing && activeItem ? `正在轻声伴读《${activeItem.book.title_zh}》` : "故事窝 · 已暂停伴读"}
           </p>
           {secondsLeft !== null && (
             <p className="text-sm font-bold text-[#9F9BB2]">
@@ -224,10 +232,14 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
             </button>
             <button
               type="button"
-              onClick={() => setDimScreen(true)}
+              disabled={!activeItem}
+              onClick={() => {
+                if (!playing) void startContinuousPlay();
+                setDimScreen(true);
+              }}
               className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#1E2235] px-3.5 py-1.5 text-xs font-bold text-[#D9D2C5] hover:bg-[#2A2F48]"
             >
-              <EyeOff className="h-3.5 w-3.5" /> 熄屏听故事
+              <EyeOff className="h-3.5 w-3.5" /> 暗屏听故事
             </button>
           </div>
         </header>
@@ -285,18 +297,21 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
                   sleepMinutes={sleepMinutes}
                   secondsLeft={secondsLeft}
                   onPrevPage={() => {
+                    choosePosition();
                     stopPlayback(false);
                     setPageIdx((p) => Math.max(0, p - 1));
                   }}
                   onNextPage={() => {
+                    choosePosition();
                     stopPlayback(false);
                     setPageIdx((p) => Math.min(activeItem.page_count - 1, p + 1));
                   }}
                   onTogglePlay={() => (playing ? stopPlayback(false) : void startContinuousPlay(itemIdx, pageIdx))}
-                  onChangeLanguage={setLanguageMode}
+                  onChangeLanguage={(mode) => { choosePosition(); setLanguageMode(mode); }}
                   onChangeSleepMinutes={(mins) => {
+                    choosePosition();
                     setSleepMinutes(mins);
-                    if (playing) setSecondsLeft(mins > 0 ? mins * 60 : null);
+                    if (playing && mins !== sleepMinutes) startTimer(mins * 60);
                   }}
                   onChangeAmbience={handleAmbienceChange}
                 />
@@ -307,6 +322,7 @@ export function BedtimeNestView({ child, initialCursor, onBack }: Props): ReactE
                 activeIdx={itemIdx}
                 lullabyHintZh={playlist.ambient_lullaby_hint_zh}
                 onSelectItem={(idx) => {
+                  choosePosition();
                   stopPlayback(false);
                   setItemIdx(idx);
                   setPageIdx(0);

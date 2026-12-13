@@ -1,13 +1,13 @@
 import type { ResumeCursor, RoleplayScenario, RoleplayTurnResponse } from "../types/api";
 import type { TheaterReplayLine } from "../visualizers/theater/TheaterCurtainCall";
 import type { TheaterExchangeEntry } from "../visualizers/theater/TheaterReplyDock";
-import { apiClient } from "./apiClient";
+import { apiClient } from "./apiClient.ts";
 import {
   mergeUniqueShowIds,
   readCursorNumber,
   readCursorString,
   readCursorStringArray,
-} from "./resumeUi";
+} from "./resumeUi.ts";
 import { writeCompletedShows } from "./theaterStorage.ts";
 
 export interface TheaterResumedTarget {
@@ -28,7 +28,7 @@ export function extractResumedTheaterTarget(
   const scenario = scenarios.find((s) => s.id === scenarioId);
   if (!scenario) return null;
   const rawAct = readCursorNumber(cursor, "act_number") ?? 1;
-  const actNumber = Math.max(1, Math.min(rawAct, Math.max(1, scenario.acts.length)));
+  const actNumber = Math.max(1, Math.min(Math.floor(rawAct), Math.max(1, scenario.acts.length)));
   const collectedProps = readCursorStringArray(cursor, "collected_props").slice(0, 6);
   return { scenario, actNumber, collectedProps };
 }
@@ -37,15 +37,15 @@ export function syncTheaterCompletedShows(
   userId: string,
   childId: string,
   localCompleted: string[],
-  onMerged: (merged: string[], savedCursor?: ResumeCursor) => void,
+  onMerged: (merged: string[], savedCursor?: ResumeCursor) => boolean,
 ): void {
   void apiClient
     .getChildResume(childId)
     .then((bundle) => {
       const merged = mergeUniqueShowIds(localCompleted, bundle.theater_completed_shows);
-      writeCompletedShows(userId, childId, merged);
       const existing = bundle.by_studio.forest_theater;
-      onMerged(merged, existing?.cursor);
+      if (!onMerged(merged, existing?.cursor)) return;
+      writeCompletedShows(userId, childId, merged);
       if (merged.length > bundle.theater_completed_shows.length) {
         apiClient.upsertChildResumeSafe(childId, "forest_theater", {
           titleZh: existing?.title_zh || "森林小剧场",
@@ -54,7 +54,7 @@ export function syncTheaterCompletedShows(
         });
       }
     })
-    .catch(() => undefined);
+    .catch(() => console.warn("剧场进度暂未同步，保留本机记录。"));
 }
 
 export function persistTheaterProgress(
@@ -66,25 +66,27 @@ export function persistTheaterProgress(
     collectedProps: string[];
     completedShowIds: string[];
   },
-): void {
+): ResumeCursor {
   const totalActs = Math.max(1, params.scenario.acts.length);
   const subtitleZh =
     params.phase === "finale"
       ? `《${params.scenario.title_zh}》圆满谢幕`
       : `《${params.scenario.title_zh}》第 ${Math.min(params.actNumber, totalActs)}/${totalActs} 幕`;
+  const cursor = {
+    scenario_id: params.scenario.id,
+    scenario_title: params.scenario.title_zh,
+    act_number: params.actNumber,
+    total_acts: totalActs,
+    phase: params.phase,
+    collected_props: params.collectedProps.slice(0, 6),
+    completed_show_ids: params.completedShowIds.slice(0, 24),
+  };
   apiClient.upsertChildResumeSafe(childId, "forest_theater", {
     titleZh: "森林小剧场",
     subtitleZh,
-    cursor: {
-      scenario_id: params.scenario.id,
-      scenario_title: params.scenario.title_zh,
-      act_number: params.actNumber,
-      total_acts: totalActs,
-      phase: params.phase,
-      collected_props: params.collectedProps.slice(0, 6),
-      completed_show_ids: params.completedShowIds.slice(0, 24),
-    },
+    cursor,
   });
+  return cursor;
 }
 
 export function buildTheaterSpokenTurns(

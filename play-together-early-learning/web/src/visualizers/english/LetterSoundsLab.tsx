@@ -1,5 +1,5 @@
 import { BookOpen, Sparkles, Target, Volume2 } from "lucide-react";
-import { type ReactElement, useCallback, useEffect, useState } from "react";
+import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { LETTER_PHONICS_26, type LetterPhonicsItem } from "../../data/phonicsCatalog";
 import { apiClient } from "../../services/apiClient";
 import { speakText, stopSpeaking } from "../../speech/speechBridge";
@@ -41,6 +41,7 @@ function buildQuizRound(excludeLetter?: string): QuizRound {
 export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement {
   const [subMode, setSubMode] = useState<"wall" | "quiz">("wall");
   const [activeLetter, setActiveLetter] = useState<string | null>(null);
+  const listenRun = useRef(0);
   const [explored, setExplored] = useState<string[]>([]);
   const [quiz, setQuiz] = useState<QuizRound>(() => buildQuizRound());
   const [solved, setSolved] = useState(false);
@@ -71,26 +72,22 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
       setFeedback("");
       setWrongLetter(null);
     }
-    return () => stopSpeaking();
+    return () => { listenRun.current += 1; stopSpeaking(); };
   }, [subMode, startQuiz]);
 
-  const handleTapLetterCard = (item: LetterPhonicsItem, idx: number) => {
+  const handleTapLetterCard = async (item: LetterPhonicsItem, idx: number) => {
     playMarimbaStep(idx % 8);
     setActiveLetter(item.letter);
-    void speakText(item.chantTts, "en-US", { style: "phonics_clear" });
-    setExplored((prev) => {
-      if (prev.includes(item.letter)) return prev;
-      const nextList = [...prev, item.letter];
-      if (nextList.length % 5 === 0 || nextList.length === LETTER_PHONICS_26.length) {
-        onStarEarned();
-        apiClient.recordEnglishLabPracticeSafe(childId, {
-          skillId: "phonics_letters",
-          correct: true,
-          detailNote: `explored_${nextList.length}`,
-        });
-      }
-      return nextList;
-    });
+    const token = ++listenRun.current;
+    const finished = await speakText(item.chantTts, "en-US", { style: "phonics_clear" });
+    if (token !== listenRun.current) return;
+    setFeedback(finished ? "" : "声音没播完，再点一下字母听听吧。");
+    if (!finished || explored.includes(item.letter)) return;
+    const nextList = [...explored, item.letter];
+    setExplored(nextList);
+    if (nextList.length % 5 === 0 || nextList.length === LETTER_PHONICS_26.length) {
+      onStarEarned();
+    }
   };
 
   const handleQuizPick = (picked: LetterPhonicsItem) => {
@@ -143,7 +140,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
               : "border-[#2B241E]/22 bg-[#FFFDF8] text-[#68594B]"
           }`}
         >
-          <BookOpen className="h-4 w-4 text-[#2F72B0]" /> 26 字母自然发音墙（已点 {explored.length}/26）
+          <BookOpen className="h-4 w-4 text-[#2F72B0]" /> 26 字母自然发音墙（已听完 {explored.length}/26）
         </button>
         <button
           type="button"
@@ -174,7 +171,7 @@ export function LetterSoundsLab({ childId, onStarEarned }: Props): ReactElement 
                 <button
                   key={item.letter}
                   type="button"
-                  onClick={() => handleTapLetterCard(item, idx)}
+                  onClick={() => void handleTapLetterCard(item, idx)}
                   style={{ backgroundColor: isActive ? "#EBF7F0" : item.accentBg }}
                   className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2.5 text-center transition active:scale-95 ${
                     isActive

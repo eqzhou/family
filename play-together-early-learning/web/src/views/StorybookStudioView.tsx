@@ -79,12 +79,10 @@ export function StorybookStudioView({ child, initialCursor, onBack }: Props): Re
             page: Math.max(0, Math.floor(readCursorNumber(saved, "page_idx") ?? 0)),
           });
         }
+        setResumeHydrated(true);
       })
       .catch(() => {
-        if (!cancelled) setErrorMsg("暂时无法读取上次进度，可以手动选书。");
-      })
-      .finally(() => {
-        if (!cancelled && mountedRef.current) setResumeHydrated(true);
+        if (!cancelled && !userNavigatedRef.current) setErrorMsg("暂时无法读取上次进度，可以手动选书。");
       });
     return () => {
       cancelled = true;

@@ -4,6 +4,7 @@ import test from "node:test";
 import { bedtimeApi } from "../src/services/bedtimeApi.ts";
 import {
   buildBedtimePageSegments,
+  createBedtimeLullabyPlayer,
   computeNextTrackCursor,
   formatSleepCountdown,
 } from "../src/services/bedtimeAudio.ts";
@@ -72,4 +73,36 @@ test("bedtimeAudio builds 0.8x bedtime speech segments, countdown, and multi-boo
   assert.deepEqual(computeNextTrackCursor(items, 0, 0), { itemIndex: 0, pageIndex: 1 });
   assert.deepEqual(computeNextTrackCursor(items, 0, 1), { itemIndex: 1, pageIndex: 0 });
   assert.deepEqual(computeNextTrackCursor(items, 1, 2), null);
+});
+
+test("restarting ambience cancels the previous track's pending fade", (t) => {
+  const original = globalThis.window;
+  t.after(() => {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  });
+  const fades = new Map();
+  let closed = 0;
+  const param = { value: 0.1, setValueAtTime() {}, cancelScheduledValues() {}, exponentialRampToValueAtTime() {} };
+  globalThis.window = {
+    AudioContext: class {
+      currentTime = 0;
+      createGain() { return { gain: param, connect() {} }; }
+      createOscillator() { return { frequency: param, connect() {}, start() {}, stop() {} }; }
+      async close() { closed += 1; }
+    },
+    setInterval: () => 1,
+    clearInterval() {},
+    setTimeout(fn) { fades.set(1, fn); return 1; },
+    clearTimeout(id) { fades.delete(id); },
+  };
+  const player = createBedtimeLullabyPlayer();
+  player.start("musicbox");
+  player.fadeOutAndStop();
+  assert.equal(fades.size, 1);
+  player.start("musicbox");
+  assert.equal(fades.size, 0);
+  assert.equal(closed, 1);
+  player.stop();
+  assert.equal(closed, 2);
 });

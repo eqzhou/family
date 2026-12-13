@@ -55,6 +55,7 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
     if (mode === "mission" && solved) return;
     if (tray.length >= 10) return;
     playMarimbaStep(tray.length % 7);
+    setFeedback("");
     setTray((prev) => [...prev, word]);
     void speakText(word, "en-US");
   };
@@ -62,27 +63,23 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
   const handleRemoveIndex = (idx: number) => {
     if (mode === "mission" && solved) return;
     playTapPop();
+    stopSpeaking();
+    setFeedback("");
     setTray((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleSpeakTray = () => {
+  const handleSpeakTray = async () => {
     const sentence = tray.join(" ");
     if (!sentence.trim()) return;
     playTapPop();
-    void speakText(sentence, "en-US");
-    if (mode === "free") {
-      setFeedback(`好听的英文句子：“${sentence}”！`);
-      const normalized = sentence.toLowerCase();
-      if (tray.length >= 3 && !scoredFreeRef.current.has(normalized)) {
-        scoredFreeRef.current.add(normalized);
-        onStarEarned();
-        apiClient.recordEnglishLabPracticeSafe(childId, {
-          skillId: "sight_words_build",
-          correct: true,
-          detailNote: `free:${sentence.slice(0, 60)}`,
-        });
-      }
-    }
+    const completed = await speakText(sentence, "en-US");
+    if (!completed || mode !== "free") return;
+    const normalized = sentence.toLowerCase();
+    setFeedback(`你拼出了：“${sentence}”。换一张词卡，听听有什么不同。`);
+    // Free play rewards participation. Only the guided task has a verifiable answer.
+    if (tray.length < 3 || scoredFreeRef.current.has(normalized)) return;
+    scoredFreeRef.current.add(normalized);
+    onStarEarned();
   };
 
   const handleCheckMission = () => {
@@ -200,7 +197,7 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
           <button
             type="button"
             disabled={tray.length === 0}
-            onClick={handleSpeakTray}
+            onClick={() => void handleSpeakTray()}
             className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-5 py-2 text-sm font-extrabold text-[#2B241E] disabled:opacity-40"
           >
             <Volume2 className="h-4 w-4" /> 朗读整句
@@ -235,6 +232,8 @@ export function SightWordsBuilderLab({ childId, onStarEarned }: Props): ReactEle
             disabled={tray.length === 0 || (mode === "mission" && solved)}
             onClick={() => {
               playTapPop();
+              stopSpeaking();
+              setFeedback("");
               setTray([]);
             }}
             className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 bg-[#FAF6EE] px-3.5 py-2 text-xs font-bold disabled:opacity-35"

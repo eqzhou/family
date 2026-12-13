@@ -54,10 +54,10 @@ export function useStudioResumeTab<T extends string>({
         if (validTabsRef.current.includes(saved as T)) {
           setActiveTabState(saved as T);
         }
+        setHydrated(true);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setHydrated(true);
+      .catch(() => {
+        if (!cancelled) console.warn("未能读取上次进度，手动选择前保留原记录。");
       });
     return () => {
       cancelled = true;

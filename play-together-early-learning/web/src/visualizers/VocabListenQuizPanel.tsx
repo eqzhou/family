@@ -23,21 +23,11 @@ export function VocabListenQuizPanel({
   const [missedIds, setMissedIds] = useState<string[]>([]);
   const [hintText, setHintText] = useState("");
   const playTokenRef = useRef(0);
-  const poolKey = pool.map((w) => w.id).join(",");
-
-  useEffect(() => {
-    const next = buildVocabQuizRound(pool, { firstTryStreak: 0 });
-    setRound(next);
-    setSolved(false);
-    setMissedIds([]);
-    setHintText("");
-  }, [poolKey]);
-
   const speakTarget = (target: VocabWallItem) => {
     const token = ++playTokenRef.current;
-    setHintText("");
+    if (!solved) setHintText("");
     void speakSequence([{ text: `Find: ${target.word}!`, lang: "en-US" }]).then((ok) => {
-      if (!ok && token === playTokenRef.current) {
+      if (!ok && !solved && token === playTokenRef.current) {
         setHintText(`点喇叭再听一次：${target.word}`);
       }
     });
@@ -51,11 +41,11 @@ export function VocabListenQuizPanel({
     };
   }, [round]);
 
-  if (!round || pool.length < 2) {
+  if (!round || (!solved && pool.length < 2)) {
     return (
       <section className="paper-card flex flex-col items-center gap-4 rounded-3xl p-8 text-center">
         <p className="text-base font-extrabold text-[#2B241E]">
-          当前筛选下不足 2 张单词卡，无法开始听音找卡哦
+          听音找卡需要两张不同的图。换一组看看吧！
         </p>
         <button
           type="button"
@@ -116,7 +106,7 @@ export function VocabListenQuizPanel({
         </button>
         {streak >= 2 && (
           <span className="rounded-full bg-[#DDF2E5] px-3 py-1 text-xs font-extrabold text-[#225C3E]">
-            连续一次听准 × {streak}
+            连续 {streak} 次听准
           </span>
         )}
       </div>
@@ -127,19 +117,20 @@ export function VocabListenQuizPanel({
 
       <div
         className={`grid w-full max-w-2xl gap-3.5 ${
-          round.choices.length >= 4 ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+          round.choices.length === 4 ? "grid-cols-2 sm:grid-cols-4" : round.choices.length === 2 ? "grid-cols-2" : "grid-cols-3"
         }`}
       >
-        {round.choices.map((card) => {
+        {round.choices.map((card, index) => {
           const isRight = solved && card.id === round.target.id;
           const isMissed = missedIds.includes(card.id);
           return (
             <button
               key={card.id}
               type="button"
+              aria-label={solved || isMissed ? card.word : `图画选项 ${index + 1}`}
               disabled={solved || isMissed}
               onClick={() => handlePick(card)}
-              className={`flex flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-4 text-center transition active:scale-95 ${
+              className={`flex min-w-0 flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-1.5 sm:p-4 text-center [overflow-wrap:anywhere] [&>img]:max-w-full [&>img]:h-auto! transition active:scale-95 ${
                 isRight
                   ? "scale-105 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
                   : isMissed
@@ -164,10 +155,10 @@ export function VocabListenQuizPanel({
       {solved && (
         <button
           type="button"
-          onClick={handleNextRound}
+          onClick={pool.length < 2 ? onResetFilters : handleNextRound}
           className="animate-pop inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-8 py-3.5 text-base font-extrabold text-white shadow-sm"
         >
-          <Sparkles className="h-5 w-5" /> 下一张听音卡 →
+          <Sparkles className="h-5 w-5" /> {pool.length < 2 ? "看看其他图卡" : "下一张听音卡 →"}
         </button>
       )}
     </section>

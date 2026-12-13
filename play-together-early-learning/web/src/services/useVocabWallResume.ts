@@ -55,10 +55,10 @@ export function useVocabWallResume(
         if (VOCAB_STAGES.includes(stage as VocabStageFilter)) {
           setActiveStageState(stage as VocabStageFilter);
         }
+        setResumeHydrated(true);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setResumeHydrated(true);
+      .catch(() => {
+        if (!cancelled) console.warn("未能读取上次进度，手动选择前保留原记录。");
       });
     return () => {
       cancelled = true;

@@ -28,7 +28,8 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
   const [whole, setWhole] = useState<number>(6);
   const [iconKey, setIconKey] = useState<string>("strawberry");
   const [leftCount, setLeftCount] = useState<number>(1);
-  const [foundSplits, setFoundSplits] = useState<Array<[number, number]>>([]);
+  const [collections, setCollections] = useState<Record<number, Array<[number, number]>>>({});
+  const foundSplits = collections[whole] ?? [];
   const [feedback, setFeedback] = useState<string>(
     "点一点果子把它们在左右盘子之间搬家，看看能找出多少种不同的分法！",
   );
@@ -36,11 +37,13 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
   const rightCount = whole - leftCount;
   const totalPossible = whole - 1;
   const allFound = foundSplits.length >= totalPossible;
+  const nextWhole = [...TARGET_WHOLES.filter((n) => n > whole), ...TARGET_WHOLES.filter((n) => n < whole)]
+    .find((n) => (collections[n]?.length ?? 0) < n - 1);
 
   const handleSelectWhole = (nextWhole: number) => {
+    if (nextWhole === whole) return;
     setWhole(nextWhole);
     setLeftCount(1);
-    setFoundSplits([]);
     const msg = `我们来找一找 ${nextWhole} 一共有几种不同的分盘方法吧！`;
     setFeedback(msg);
     void speakText(msg, "zh-CN");
@@ -75,7 +78,7 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
     const updated: Array<[number, number]> = [...foundSplits, nextPair].sort(
       (x, y) => x[0] - y[0],
     );
-    setFoundSplits(updated);
+    setCollections((prev) => ({ ...prev, [whole]: updated }));
     onStarEarned();
 
     const finishedNow = updated.length >= totalPossible;
@@ -106,7 +109,8 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
             key={n}
             type="button"
             onClick={() => handleSelectWhole(n)}
-            className={`h-9 w-9 rounded-full border-2 border-[#2B241E] text-sm font-extrabold transition ${
+            aria-pressed={whole === n}
+            className={`size-11 rounded-full border-2 border-[#2B241E] text-sm font-extrabold transition ${
               whole === n ? "scale-110 bg-[#F6D58E]" : "bg-[#FFFDF8] hover:bg-[#FFF9EB]"
             }`}
           >
@@ -119,7 +123,8 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
             key={ic.key}
             type="button"
             onClick={() => setIconKey(ic.key)}
-            className={`inline-flex items-center gap-1 rounded-full border border-[#2B241E]/30 px-2.5 py-1 text-xs font-bold ${
+            aria-pressed={iconKey === ic.key}
+            className={`inline-flex min-h-11 items-center gap-1 rounded-full border border-[#2B241E]/30 px-2.5 py-1 text-xs font-bold ${
               iconKey === ic.key ? "bg-[#EBF7F0] border-[#388660]" : "bg-[#FFFDF8]"
             }`}
           >
@@ -129,7 +134,7 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
         ))}
       </div>
 
-      <div className="w-full rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6">
+      <div className="w-full rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-2 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-center gap-3 text-center">
           <span className="rounded-2xl bg-[#F3EAD8] px-5 py-1.5 text-2xl font-extrabold text-[#2B241E]">
             {leftCount} + {rightCount} = {whole}
@@ -149,20 +154,20 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-2 gap-2 sm:gap-4">
           {/* Left plate */}
-          <div className="flex min-h-[168px] flex-col items-center justify-between rounded-3xl border-2 border-dashed border-[#D96B43]/50 bg-[#FFF9F2] p-4">
+          <div className="flex min-h-[168px] flex-col items-center justify-between rounded-3xl border-2 border-dashed border-[#D96B43]/50 bg-[#FFF9F2] p-1 sm:p-4">
             <div className="flex w-full items-center justify-between text-xs font-extrabold text-[#D96B43]">
-              <span>左盘子（点图案移到右边 →）</span>
+              <span>左盘</span>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-base">{leftCount}</span>
             </div>
-            <div className="my-2 flex flex-wrap items-center justify-center gap-2">
+            <div className="my-2 flex flex-wrap items-center justify-center gap-1 sm:gap-2">
               {Array.from({ length: leftCount }, (_, idx) => (
                 <button
                   key={`l-${idx}`}
                   type="button"
                   onClick={() => moveItem(-1)}
-                  className="rounded-2xl p-1 transition hover:scale-110 active:scale-95"
+                  className="rounded-2xl transition max-sm:[&>img]:size-11! hover:scale-110 active:scale-95"
                   aria-label="移到右盘"
                 >
                   <TokenIllustration iconKey={iconKey} size={46} />
@@ -176,25 +181,25 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
               type="button"
               disabled={rightCount <= 0}
               onClick={() => moveItem(1)}
-              className="rounded-full border border-[#2B241E]/30 bg-white px-3.5 py-1 text-xs font-extrabold text-[#2B241E] disabled:opacity-35"
+              className="min-h-11 rounded-full border border-[#2B241E]/30 bg-white px-1 py-1 text-xs font-extrabold text-[#2B241E] disabled:opacity-35"
             >
-              ← 从右边搬 1 个过来
+              ← 搬到左盘
             </button>
           </div>
 
           {/* Right plate */}
-          <div className="flex min-h-[168px] flex-col items-center justify-between rounded-3xl border-2 border-dashed border-[#2F72B0]/50 bg-[#F4F9FE] p-4">
+          <div className="flex min-h-[168px] flex-col items-center justify-between rounded-3xl border-2 border-dashed border-[#2F72B0]/50 bg-[#F4F9FE] p-1 sm:p-4">
             <div className="flex w-full items-center justify-between text-xs font-extrabold text-[#2F72B0]">
-              <span>右盘子（← 点图案移到左边）</span>
+              <span>右盘</span>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-base">{rightCount}</span>
             </div>
-            <div className="my-2 flex flex-wrap items-center justify-center gap-2">
+            <div className="my-2 flex flex-wrap items-center justify-center gap-1 sm:gap-2">
               {Array.from({ length: rightCount }, (_, idx) => (
                 <button
                   key={`r-${idx}`}
                   type="button"
                   onClick={() => moveItem(1)}
-                  className="rounded-2xl p-1 transition hover:scale-110 active:scale-95"
+                  className="rounded-2xl transition max-sm:[&>img]:size-11! hover:scale-110 active:scale-95"
                   aria-label="移到左盘"
                 >
                   <TokenIllustration iconKey={iconKey} size={46} />
@@ -208,24 +213,26 @@ export function PlateSplitLab({ childId, onStarEarned }: Props): ReactElement {
               type="button"
               disabled={leftCount <= 0}
               onClick={() => moveItem(-1)}
-              className="rounded-full border border-[#2B241E]/30 bg-white px-3.5 py-1 text-xs font-extrabold text-[#2B241E] disabled:opacity-35"
+              className="min-h-11 rounded-full border border-[#2B241E]/30 bg-white px-1 py-1 text-xs font-extrabold text-[#2B241E] disabled:opacity-35"
             >
-              从左边搬 1 个过来 →
+              搬到右盘 →
             </button>
           </div>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-          {allFound ? (
+          {allFound && !nextWhole ? (
+            <p role="status" className="font-bold text-[#225C3E]">4–10 的分法都找到了，休息一下吧！</p>
+          ) : allFound && nextWhole ? (
             <button
               type="button"
               onClick={() => {
                 playTapPop();
-                handleSelectWhole(whole < 10 ? whole + 1 : 4);
+                handleSelectWhole(nextWhole);
               }}
               className="animate-pop inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-8 py-3 text-base font-extrabold text-white shadow-sm transition hover:scale-105"
             >
-              {whole < 10 ? `🎉 集齐啦！挑战数字 ${whole + 1} →` : "🏆 4–10 全部集齐！再玩一轮数字 4 →"}
+              集齐啦！试试数字 {nextWhole} →
             </button>
           ) : (
             <button

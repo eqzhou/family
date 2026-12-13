@@ -2,6 +2,7 @@ import { BookOpen, Mic, Sparkles, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { getLetterPhonemeTts } from "../../data/phonicsCatalog";
 import { CVC_WORD_FAMILIES, type WordFamilyDef } from "../../data/wordFamiliesAndSight";
+import { heardTargetWord } from "../../services/vocabQuiz";
 import { apiClient } from "../../services/apiClient";
 import {
   canUseMicrophone,
@@ -88,23 +89,19 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
 
   const handleBlendPlay = async () => {
     cancelOngoingRecord();
+    const completed = await speakSequence([
+      { text: onsetPhonemeCue, lang: "en-US", style: "phonics_clear" },
+      { text: rimeTts, lang: "en-US", style: "phonics_clear" },
+      { text: member.word, lang: "en-US", style: "phonics_clear" },
+    ]);
+    if (!completed || !mountedRef.current || activeWordRef.current !== member.word) return;
     playSuccessChime();
     setBlendedOnce(true);
     setFeedback(`太棒啦！${member.onset} + ${rimeSuffix} → ${member.word}！试着跟读下面整句绘本小句子吧！`);
     if (!scoredWordsRef.current.has(member.word)) {
       scoredWordsRef.current.add(member.word);
       onStarEarned();
-      apiClient.recordEnglishLabPracticeSafe(childId, {
-        skillId: "cvc_word_family",
-        correct: true,
-        detailNote: `${family.id}:${member.word}`,
-      });
     }
-    await speakSequence([
-      { text: onsetPhonemeCue, lang: "en-US", style: "phonics_clear" },
-      { text: rimeTts, lang: "en-US", style: "phonics_clear" },
-      { text: member.word, lang: "en-US", style: "phonics_clear" },
-    ]);
   };
 
   const handleVoiceRead = async () => {
@@ -118,6 +115,11 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
       if (!mountedRef.current || controller.signal.aborted || activeWordRef.current !== expectedWord) {
         return;
       }
+      if (!heardTargetWord(heard, expectedWord)) {
+        setFeedback(`这次没听清 “${expectedWord}”。可以再听一遍，准备好了再读。`);
+        void speakText(expectedWord, "en-US", { style: "phonics_clear" });
+        return;
+      }
       playSuccessChime();
       const voiceKey = `voice:${expectedWord}`;
       if (!scoredWordsRef.current.has(voiceKey)) {
@@ -129,18 +131,12 @@ export function WordFamilyLab({ childId, onStarEarned }: Props): ReactElement {
           detailNote: voiceKey,
         });
       }
-      setFeedback(
-        heard
-          ? `听见你自信开口读 “${heard}” 啦！Super reader! 🌟`
-          : `勇敢张嘴就是最棒的！再来听一遍 “${expectedWord}” 吧！`,
-      );
+      setFeedback(`听到你读出 “${expectedWord}” 啦！`);
       void speakText(`Awesome! ${expectedWord}!`, "en-US", { style: "phonics_clear" });
     } finally {
       if (recordAbortRef.current === controller) {
         recordAbortRef.current = null;
-      }
-      if (mountedRef.current) {
-        setRecording(false);
+        if (mountedRef.current) setRecording(false);
       }
     }
   };

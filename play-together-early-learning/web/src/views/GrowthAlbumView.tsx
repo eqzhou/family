@@ -1,6 +1,7 @@
 import { ArrowLeft, BookOpen, PlusCircle, Printer, Ruler, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { useStudioResumeTab } from "../services/useStudioResumeTab";
 import { useChildStars } from "../services/useChildStars";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playSuccessChime, playTapPop } from "../speech/soundEffects";
@@ -38,6 +39,7 @@ const FILTERS: Array<{ id: AlbumFilter; label: string }> = [
 
 export function GrowthAlbumView({
   child,
+  initialCursor,
   starSummary,
   onBack,
   onOpenStorybook,
@@ -47,7 +49,15 @@ export function GrowthAlbumView({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [filter, setFilter] = useState<AlbumFilter>("all");
+  const [filter, setFilter] = useStudioResumeTab<AlbumFilter>({
+    childId: child.id,
+    studio: "growth_album",
+    titleZh: "小脚印·成长册",
+    validTabs: FILTERS.map((entry) => entry.id),
+    defaultTab: "all",
+    initialCursor,
+    formatSubtitle: (tab) => FILTERS.find((entry) => entry.id === tab)?.label ?? "全部足迹",
+  });
   const [composerOpen, setComposerOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const loadSeqRef = useRef(0);
@@ -70,11 +80,6 @@ export function GrowthAlbumView({
 
   useEffect(() => {
     void loadAlbum();
-    apiClient.upsertChildResumeSafe(child.id, "growth_album", {
-      titleZh: "小脚印·成长册",
-      subtitleZh: "翻阅画作、绘本与成长里程碑",
-      cursor: {},
-    });
     return () => {
       loadSeqRef.current += 1;
       stopSpeaking();
@@ -89,6 +94,7 @@ export function GrowthAlbumView({
       playSuccessChime();
       if (res.stars_earned > 0) starState.applyServerEarned(res.stars_earned);
       setComposerOpen(false);
+      if (filter !== "all") setFilter("milestone");
       await loadAlbum();
       return true;
     } catch (err: unknown) {
@@ -252,7 +258,10 @@ export function GrowthAlbumView({
         <section className="paper-card flex flex-col items-center gap-3 rounded-3xl p-10 text-center">
           <TokenIllustration iconKey="trophy_crown" size={76} />
           <p className="text-base font-extrabold text-[#2B241E]">
-            这一栏还没有成长脚印，点上方「记一个新脚印」或去画一幅水彩画吧！
+            {filter === "artwork" ? "在神笔涂色板保存画作后，就能在这里看到它。"
+              : filter === "storybook" ? "在短篇绘本屋创作一本故事书，就能在这里翻阅。"
+              : filter === "achievement" ? "获得的勋章和已经实现的心愿会出现在这里。"
+              : "点上方「记一个新脚印」，把今天的小发现记下来吧！"}
           </p>
         </section>
       ) : (

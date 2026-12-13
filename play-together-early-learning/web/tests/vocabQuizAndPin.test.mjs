@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildStudioCatalog } from "../src/data/studioCatalog.ts";
 import { STUDIO_CHOICES } from "../src/services/viewHistory.ts";
-import { buildVocabQuizRound, isValidParentPinInput } from "../src/services/vocabQuiz.ts";
+import { buildVocabQuizRound, heardTargetWord, isValidParentPinInput } from "../src/services/vocabQuiz.ts";
 
 const sampleWords = [
   {
@@ -102,4 +102,26 @@ test("studioCatalog registers 14 studios including growth_album & family_moments
     assert.ok(catalog[id], `missing catalog entry for ${id}`);
   }
   assert.match(catalog.vocab_wall.subtitle, /72 张水彩图卡/);
+});
+
+test("quiz keeps shared illustrations as targets but never presents two identical pictures", () => {
+  const cat = sampleWords.find((item) => item.id === "cat");
+  const kit = { ...cat, id: "kit", word: "kit" };
+  assert.equal(buildVocabQuizRound([cat, kit]), null);
+  for (const previousTargetId of ["cat", "kit"]) {
+    const result = buildVocabQuizRound([cat, kit, sampleWords[0]], {
+      previousTargetId, rng: () => 0.8, firstTryStreak: 2,
+    });
+    assert.equal(result.choices.length, 2);
+    assert.notEqual(result.target.id, previousTargetId);
+    assert.equal(new Set(result.choices.map((item) => item.icon_key)).size, 2);
+  }
+});
+
+test("voice reading requires the actual target, not silence, a different word or a substring", () => {
+  assert.equal(heardTargetWord(null, "cat"), false);
+  assert.equal(heardTargetWord("   ", "cat"), false);
+  assert.equal(heardTargetWord("hat!", "cat"), false);
+  assert.equal(heardTargetWord("catch", "cat"), false);
+  assert.equal(heardTargetWord("A CAT!", "cat"), true);
 });

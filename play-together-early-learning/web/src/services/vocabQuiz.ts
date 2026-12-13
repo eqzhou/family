@@ -21,6 +21,11 @@ function shuffle<T>(items: readonly T[], rng: () => number): T[] {
   return copy;
 }
 
+export function heardTargetWord(transcript: string | null, target: string): boolean {
+  const words = transcript?.toLowerCase().match(/[a-z]+/g) ?? [];
+  return words.some((word) => word === target.trim().toLowerCase());
+}
+
 export function isValidParentPinInput(raw: string): boolean {
   return /^[0-9]{4,8}$/.test(raw.trim());
 }
@@ -57,7 +62,16 @@ export function buildVocabQuizRound(
     pool.filter((w) => w.id !== target.id && w.category !== target.category),
     rng,
   );
-  const distractors = [...sameCatDistractors, ...otherDistractors].slice(0, desiredChoices - 1);
+  // Different words can use the same picture (e.g. cat and kit).
+  const icons = new Set([target.icon_key]);
+  const distractors: VocabWallItem[] = [];
+  for (const card of [...sameCatDistractors, ...otherDistractors]) {
+    if (icons.has(card.icon_key)) continue;
+    icons.add(card.icon_key);
+    distractors.push(card);
+    if (distractors.length === desiredChoices - 1) break;
+  }
+  if (!distractors.length) return null;
   const choices = shuffle([target, ...distractors], rng);
   return { target, choices };
 }

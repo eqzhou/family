@@ -151,11 +151,16 @@ def build_english_activity(
 
     pool = words.target_words
     focus_card = pool[focus_index % len(pool)]
-    distractors = [w for w in pool if w.id != focus_card.id]
+    # Several vocabulary entries share an illustration. Hidden labels must not
+    # leave the child choosing between two visually identical cards.
+    distractors = {w.icon_key: w for w in pool if w.icon_key != focus_card.icon_key}
     if len(distractors) < 2:
-        extras = [to_vocab_dto(w) for w in CORE_VOCAB if w.id != focus_card.id][:2]
-        distractors.extend(extras)
-    options = [focus_card, *rng.sample(distractors, min(2, len(distractors)))]
+        for word in rng.sample(CORE_VOCAB, len(CORE_VOCAB)):
+            if word.stage == "E0" and word.icon_key != focus_card.icon_key:
+                distractors.setdefault(word.icon_key, to_vocab_dto(word))
+            if len(distractors) >= 2:
+                break
+    options = [focus_card, *rng.sample(list(distractors.values()), 2)]
     rng.shuffle(options)
 
     return EnglishActivity(
