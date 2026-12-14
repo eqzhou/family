@@ -113,11 +113,11 @@ def collect_shared_curriculum_plan(*, include_counting_digits: bool = True) -> l
             planned.append(item)
 
     if include_counting_digits:
-        for digit in range(0, 21):
+        for digit in range(0, 101):
             item = _make_clip(
                 scope="shared",
                 user_id=None,
-                engine="openai",
+                engine="local_zh",
                 text=str(digit),
                 voice="marin",
                 style="story_zh",
@@ -210,6 +210,19 @@ def collect_user_content_plan(
                             )
                             if zh_item is not None:
                                 planned.append(zh_item)
+                    if en_text and 0.8 in speeds:
+                        bedtime_item = _make_clip(
+                            scope="user",
+                            user_id=user_id,
+                            engine="openai",
+                            text=en_text,
+                            voice="marin",
+                            style="theater_bedtime",
+                            speed=0.8,
+                            source_tag="storybook_bedtime_en",
+                        )
+                        if bedtime_item is not None:
+                            planned.append(bedtime_item)
         if "stickers" in tables:
             for uid, phrase in cur.execute("SELECT user_id, english_phrase FROM stickers"):
                 user_id = str(uid or "").strip()

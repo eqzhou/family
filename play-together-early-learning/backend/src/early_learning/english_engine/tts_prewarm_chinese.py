@@ -6,6 +6,9 @@ from collections.abc import Iterable
 
 from early_learning.english_engine.roleplay_catalog import ROLEPLAY_SCENARIOS
 from early_learning.english_engine.tts_prewarm_english import FixedSpeechClip
+from early_learning.english_engine.tts_prewarm_labs_zh import (
+    collect_interactive_lab_chinese_phrases,
+)
 
 _STUDIO_NARRATIONS_ZH: tuple[str, ...] = (
     "姐姐你好呀！点下面你喜欢的彩色卡片，就可以开始玩啦！",
@@ -211,5 +214,9 @@ def collect_fixed_chinese_clips(
         _add(prompt)
     for item_name in _SORT_ITEMS_ZH:
         _add(f"放对啦，{item_name}回家啰！")
+
+    # 9. Interactive math, spatial, toddler guidance, and real-world transfer phrases
+    for line in collect_interactive_lab_chinese_phrases():
+        _add(line)
 
     return ordered

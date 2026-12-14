@@ -3,7 +3,12 @@ import test from "node:test";
 import { progressApi } from "../src/services/progressApi.ts";
 import { apiClient } from "../src/services/apiClient.ts";
 import { getCurrentUserId, setCurrentUserId } from "../src/services/userScope.ts";
-import { extractResumedTheaterTarget, persistTheaterProgress } from "../src/services/theaterResumeSync.ts";
+import {
+  buildTheaterReplayLines,
+  extractResumedTheaterTarget,
+  persistTheaterProgress,
+  resolveTheaterTurnOutcome,
+} from "../src/services/theaterResumeSync.ts";
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -61,4 +66,65 @@ test("theater lobby can resume the exact act and props just saved, never a final
   });
   assert.equal(extractResumedTheaterTarget([scenario], { ...cursor, act_number: 2.8 }).actNumber, 2);
   assert.equal(extractResumedTheaterTarget([scenario], { ...cursor, phase: "finale" }), null);
+});
+
+test("act 3 completion stays on stage for closing reactions before curtain call and replay includes finale", () => {
+  const scenario = {
+    id: "fruit_shop",
+    title_zh: "森林水果小店",
+    host_name_zh: "猴子摊主",
+    host_voice: "coral",
+    co_star_name_zh: "兔兔顾客",
+    co_star_voice: "marin",
+    tts_style: "theater_lively",
+    opening_line_en: "Welcome!",
+    finale_line_en: "Thank you for visiting our fruit shop!",
+    acts: [{ prompt_en: "What fruit?" }, { prompt_en: "How many?" }, { prompt_en: "Say bye!" }],
+  };
+
+  const act2 = resolveTheaterTurnOutcome(scenario, 2, false, {
+    show_completed: false,
+    next_act_number: 3,
+    next_prompt_en: "Say bye!",
+  });
+  assert.equal(act2.isFinale, false);
+  assert.equal(act2.stageClosing, false);
+  assert.equal(act2.nextActNumber, 3);
+  assert.equal(act2.persistPhase, "stage");
+
+  const act3 = resolveTheaterTurnOutcome(scenario, 3, false, {
+    show_completed: true,
+    next_act_number: 3,
+    next_prompt_en: "",
+  });
+  assert.equal(act3.isFinale, true);
+  assert.equal(act3.stageClosing, true);
+  assert.equal(act3.persistPhase, "finale");
+  assert.equal(act3.promptOverride, "Thank you for visiting our fruit shop!");
+
+  const encore = resolveTheaterTurnOutcome(scenario, 3, true, {
+    show_completed: true,
+    next_act_number: 4,
+    next_prompt_en: "More fun?",
+  });
+  assert.equal(encore.isFinale, false);
+  assert.equal(encore.stageClosing, false);
+
+  const lines = buildTheaterReplayLines(scenario, [{
+    actNumber: 3,
+    childText: "Goodbye!",
+    aiReply: {
+      reply_en: "Bravo!",
+      recast_sentence_en: "Goodbye, Momo!",
+      co_star_line_en: "Bye bye!",
+      praise_zh: "棒极了",
+      stage_action_zh: "鞠躬",
+      stage_prop_icon: "apple",
+      host_emotion: "proud",
+      next_prompt_en: "",
+      next_act_number: 3,
+      show_completed: true,
+    },
+  }], "弟弟");
+  assert.equal(lines.at(-1)?.textEn, "Thank you for visiting our fruit shop!");
 });

@@ -179,42 +179,60 @@ class OpenAIAdapter(MeteredGateway):
                     break
         return None
 
+    def speak_detailed(
+        self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
+    ) -> tuple[bytes, bool] | None:
+        """Synthesize speech trying expressive models on all healthy slots before legacy fallback."""
+        if not self._slots or self._is_over_budget() or not text.strip():
+            return None
+        expressive_models = dedupe_models(self._tts_model, "gpt-4o-mini-tts")
+        legacy_models = [
+            m
+            for m in ("tts-1-hd", "tts-1")
+            if m not in expressive_models
+        ]
+        instructions = resolve_tts_instructions(text, style)
+        dead_slots: set[int] = set()
+        for model_group, is_expressive in ((expressive_models, True), (legacy_models, False)):
+            for candidate_model in model_group:
+                use_instructions = candidate_model.startswith("gpt-4o-mini-tts")
+                for idx, slot in self._ordered_slots():
+                    if idx in dead_slots:
+                        continue
+                    client = self._client_for(slot)
+                    try:
+                        kwargs: dict[str, object] = {
+                            "model": candidate_model,
+                            "voice": voice,
+                            "input": text,
+                            "speed": max(0.75, min(1.15, speed)),
+                            "response_format": "mp3",
+                        }
+                        if use_instructions:
+                            kwargs["instructions"] = instructions
+                        resp = client.audio.speech.create(**kwargs)  # type: ignore[arg-type]
+                        self._record_usage(
+                            candidate_model, "fast", len(text), 0, extra_usd=0.0008, slot_index=idx
+                        )
+                        audio_bytes = resp.read()
+                        if audio_bytes:
+                            return audio_bytes, is_expressive and use_instructions
+                    except APIStatusError as exc:
+                        if exc.status_code in (401, 403, 429):
+                            dead_slots.add(idx)
+                        continue
+                    except (APIConnectionError, APITimeoutError):
+                        dead_slots.add(idx)
+                        continue
+                    except RuntimeError:
+                        continue
+        return None
+
     def speak(
         self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"
     ) -> bytes | None:
-        if not self._slots or self._is_over_budget() or not text.strip():
-            return None
-        tts_models = dedupe_models(self._tts_model, "gpt-4o-mini-tts", "tts-1-hd", "tts-1")
-        instructions = resolve_tts_instructions(text, style)
-        for idx, slot in self._ordered_slots():
-            client = self._client_for(slot)
-            for candidate_model in tts_models:
-                try:
-                    kwargs: dict[str, object] = {
-                        "model": candidate_model,
-                        "voice": voice,
-                        "input": text,
-                        "speed": max(0.75, min(1.15, speed)),
-                        "response_format": "mp3",
-                    }
-                    if candidate_model.startswith("gpt-4o-mini-tts"):
-                        kwargs["instructions"] = instructions
-                    resp = client.audio.speech.create(**kwargs)  # type: ignore[arg-type]
-                    self._record_usage(
-                        candidate_model, "fast", len(text), 0, extra_usd=0.0008, slot_index=idx
-                    )
-                    audio_bytes = resp.read()
-                    if audio_bytes:
-                        return audio_bytes
-                except APIStatusError as exc:
-                    if exc.status_code in (401, 403, 429):
-                        break
-                    continue
-                except (APIConnectionError, APITimeoutError):
-                    break
-                except RuntimeError:
-                    continue
-        return None
+        result = self.speak_detailed(text, voice=voice, speed=speed, style=style)
+        return result[0] if result is not None else None
 
     def transcribe(
         self, audio_bytes: bytes, *, filename: str = "speech.webm", language: str | None = None

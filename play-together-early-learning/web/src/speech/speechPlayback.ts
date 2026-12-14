@@ -17,10 +17,64 @@ const MAX_CACHE_ENTRIES = 200;
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeAudioUrl: string | null = null;
+let sharedAudioElement: HTMLAudioElement | null = null;
+let audioUnlocked = false;
+let unlockHooksBound = false;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
 let activePlaybackFinish: (() => void) | null = null;
 let activeFetchAbort: AbortController | null = null;
 const audioBlobCache = new Map<string, Blob>();
+
+const SILENT_UNLOCK_WAV =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function getOrCreateSharedAudio(): HTMLAudioElement | null {
+  if (typeof Audio === "undefined") return null;
+  if (!sharedAudioElement) {
+    sharedAudioElement = new Audio();
+    sharedAudioElement.preload = "auto";
+  }
+  return sharedAudioElement;
+}
+
+function primeAudioUnlock(): void {
+  if (audioUnlocked) return;
+  const audio = getOrCreateSharedAudio();
+  if (!audio) return;
+  audioUnlocked = true;
+  if (activeAudio === audio) return;
+  try {
+    audio.muted = true;
+    audio.src = SILENT_UNLOCK_WAV;
+    const p = audio.play();
+    if (p && typeof p.then === "function") {
+      void p
+        .then(() => {
+          if (activeAudio !== audio) {
+            audio.pause();
+            audio.muted = false;
+          }
+        })
+        .catch(() => {
+          audioUnlocked = false;
+          audio.muted = false;
+        });
+    } else {
+      audio.muted = false;
+    }
+  } catch {
+    audioUnlocked = false;
+    audio.muted = false;
+  }
+}
+
+if (typeof window !== "undefined" && !unlockHooksBound) {
+  unlockHooksBound = true;
+  const onGesture = () => primeAudioUnlock();
+  window.addEventListener("pointerdown", onGesture, { capture: true, passive: true });
+  window.addEventListener("touchstart", onGesture, { capture: true, passive: true });
+  window.addEventListener("keydown", onGesture, { capture: true, passive: true });
+}
 
 export function clearAudioBlobCache(): void {
   audioBlobCache.clear();
@@ -140,8 +194,10 @@ export function playAudioBlob(
 
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
-    const audio = new Audio(url);
+    const audio = getOrCreateSharedAudio() ?? new Audio();
+    audio.muted = false;
     audio.preload = "auto";
+    audio.src = url;
     activeAudio = audio;
     activeAudioUrl = url;
 
@@ -205,6 +261,7 @@ export async function fetchTtsBlob(
   isCurrentEpoch: () => boolean,
   voiceOpts?: SpeechVoiceOptions,
 ): Promise<Blob | null> {
+  if (typeof window !== "undefined") primeAudioUnlock();
   const voice = voiceOpts?.voice?.trim() || "marin";
   const speed = typeof voiceOpts?.speed === "number"
     ? Math.max(0.65, Math.min(1.25, voiceOpts.speed))

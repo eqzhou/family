@@ -179,9 +179,12 @@ def collect_fixed_english_clips(
         _add(_ENCORE_PROMPT, sc.host_voice, sc.tts_style)
         _add(_ENCORE_FOLLOWUP, sc.host_voice, sc.tts_style)
 
-    # 2. Core 48 vocab words + 96 contextual listen sentences + CVC blends
+    # 2. Core 72 vocab words + listen quiz prompts + 144 contextual sentences + CVC blends
     for word in CORE_VOCAB:
         _add(word.word, "marin", "auto")
+        _add(f"Find: {word.word}!", "marin", "auto")
+        _add(f"Awesome! {word.word}!", "marin", "auto")
+        _add(f"Listen again: {word.word}!", "marin", "auto")
         for variant in (0, 1):
             _add(build_contextual_listen_sentence(word.word, word.category, variant), "marin", "auto")
         if word.cvc_letters is not None:
@@ -214,11 +217,21 @@ def collect_fixed_english_clips(
         _add(f"Awesome! {anchor} and {match} rhyme!", "marin", "phonics_clear")
         _add(anchor, "marin", "auto")
         _add(match, "marin", "auto")
+    _rhyme_words = tuple({w for pair in _RHYME_PAIRS for w in pair})
+    for anchor, _ in _RHYME_PAIRS:
+        for opt_word in _rhyme_words:
+            if opt_word != anchor:
+                _add(f"{opt_word}... listen again! {anchor}!", "marin", "phonics_clear")
 
     for cue, anchor, match in _BEGINNING_ROUNDS:
         _add(f"Listen! {cue}, {cue}, {anchor}! Which one starts with {cue}?", "marin", "phonics_clear")
         _add(f"{cue}, {cue}, {anchor}!", "marin", "phonics_clear")
         _add(f"Yay! {cue}, {anchor}! {cue}, {match}!", "marin", "phonics_clear")
+    _begin_words = tuple({w for _, a, m in _BEGINNING_ROUNDS for w in (a, m)})
+    for cue, anchor, match in _BEGINNING_ROUNDS:
+        for opt_word in _begin_words:
+            if opt_word != match:
+                _add(f"{opt_word}... listen again! {cue}, {anchor}!", "marin", "phonics_clear")
 
     for onset_cue, rime_cue, word, sentence in _CVC_MEMBERS:
         _add(onset_cue, "marin", "phonics_clear")

@@ -183,6 +183,7 @@ export function ForestTheaterView({
           <TheaterReplyDock
             scenario={activeScene}
             actNumber={t.actNumber}
+            stageClosing={t.stageClosing}
             latestExchange={latestExchange}
             quickReplies={activeQuickReplies}
             canMic={canUseMicrophone()}
@@ -200,6 +201,7 @@ export function ForestTheaterView({
                 style: "kid_cheerful",
               })
             }
+            onEnterCurtainCall={t.enterCurtainCall}
           />
         </div>
       )}

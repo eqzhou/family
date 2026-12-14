@@ -23,6 +23,7 @@ class TTSLookupResult:
     audio: bytes | None
     from_cache: bool
     cache_source: CacheSource = "none"
+    expressive: bool = True
 
 
 def tts_cache_key(
@@ -110,12 +111,20 @@ class CachedTTSService:
             if shared_hit is not None:
                 return TTSLookupResult(audio=shared_hit, from_cache=True, cache_source="shared")
 
-        try:
-            fresh = self._gateway.speak(normalized, voice=voice, speed=speed, style=clean_style)
-        except TypeError:
-            fresh = self._gateway.speak(normalized, voice=voice, speed=speed)
+        fresh: bytes | None = None
+        expressive = True
+        detailed_speak = getattr(self._gateway, "speak_detailed", None)
+        if callable(detailed_speak):
+            detailed = detailed_speak(normalized, voice=voice, speed=speed, style=clean_style)
+            if detailed is not None:
+                fresh, expressive = detailed
+        else:
+            try:
+                fresh = self._gateway.speak(normalized, voice=voice, speed=speed, style=clean_style)
+            except TypeError:
+                fresh = self._gateway.speak(normalized, voice=voice, speed=speed)
 
-        if fresh:
+        if fresh and expressive:
             cache_file = self._cache_dir / f"{digest}.mp3"
             tmp_file = self._cache_dir / f".{digest}.{uuid.uuid4().hex[:8]}.tmp"
             try:
@@ -123,7 +132,12 @@ class CachedTTSService:
                 os.replace(tmp_file, cache_file)
             except OSError:
                 tmp_file.unlink(missing_ok=True)
-        return TTSLookupResult(audio=fresh, from_cache=False, cache_source="none")
+        return TTSLookupResult(
+            audio=fresh,
+            from_cache=False,
+            cache_source="none",
+            expressive=expressive,
+        )
 
     def speak(
         self,

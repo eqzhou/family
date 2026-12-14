@@ -16,6 +16,66 @@ export interface TheaterResumedTarget {
   collectedProps: string[];
 }
 
+export interface TheaterTurnResolution {
+  isFinale: boolean;
+  nextActNumber: number;
+  stageClosing: boolean;
+  promptOverride: string;
+  persistActNumber: number;
+  persistPhase: "stage" | "finale";
+}
+
+export function buildRecentTheaterHistory(
+  history: TheaterExchangeEntry[],
+): Array<{ role: "host" | "child"; text: string }> {
+  return history.slice(-3).flatMap((entry) => [
+    { role: "child" as const, text: entry.childText },
+    { role: "host" as const, text: entry.aiReply.reply_en },
+  ]);
+}
+
+export function buildTheaterReplaySegments(
+  lines: TheaterReplayLine[],
+): Array<{ text: string; lang: "en-US"; voice?: string; style?: string }> {
+  return lines.map((line) => ({
+    text: line.textEn,
+    lang: "en-US" as const,
+    voice: line.voice,
+    style: line.style,
+  }));
+}
+
+export function resolveTheaterTurnOutcome(
+  targetScene: RoleplayScenario,
+  currentActNumber: number,
+  encoreMode: boolean,
+  reply: Pick<RoleplayTurnResponse, "show_completed" | "next_act_number" | "next_prompt_en">,
+): TheaterTurnResolution {
+  const isFinale = !encoreMode && Boolean(reply.show_completed);
+  if (isFinale) {
+    return {
+      isFinale: true,
+      nextActNumber: targetScene.acts.length,
+      stageClosing: true,
+      promptOverride: reply.next_prompt_en || targetScene.finale_line_en,
+      persistActNumber: targetScene.acts.length,
+      persistPhase: "finale",
+    };
+  }
+  const nextActNumber =
+    !encoreMode && reply.next_act_number && reply.next_act_number <= targetScene.acts.length
+      ? reply.next_act_number
+      : currentActNumber;
+  return {
+    isFinale: false,
+    nextActNumber,
+    stageClosing: false,
+    promptOverride: "",
+    persistActNumber: nextActNumber,
+    persistPhase: "stage",
+  };
+}
+
 export function extractResumedTheaterTarget(
   scenarios: RoleplayScenario[],
   cursor?: ResumeCursor,
@@ -119,7 +179,7 @@ export function buildTheaterReplayLines(
   childName: string,
 ): TheaterReplayLine[] {
   if (!activeScene) return [];
-  return [
+  const lines: TheaterReplayLine[] = [
     {
       speakerZh: activeScene.host_name_zh,
       textEn: activeScene.acts[0]?.prompt_en || activeScene.opening_line_en,
@@ -152,4 +212,15 @@ export function buildTheaterReplayLines(
       return items;
     }),
   ];
+  const closing = activeScene.finale_line_en?.trim();
+  const lastLine = lines[lines.length - 1]?.textEn?.trim();
+  if (history.length > 0 && closing && closing !== lastLine) {
+    lines.push({
+      speakerZh: activeScene.host_name_zh,
+      textEn: closing,
+      voice: activeScene.host_voice,
+      style: activeScene.tts_style,
+    });
+  }
+  return lines;
 }

@@ -35,8 +35,8 @@ TTS_STYLE_INSTRUCTIONS: dict[str, str] = {
         "never flat, monotone, or robotic."
     ),
     "story_zh": (
-        "用温暖亲切、像专业少儿有声绘本主播一样极其自然的口吻讲述中文，声音清澈甜暖、带着温柔的微笑，"
-        "语调有画面感和起伏、轻重缓急如面对面哄孩子讲故事般松弛生动，绝不生硬念稿、绝无播音腔或机械断句。"
+        "用纯正标准、温暖亲切的普通话，像专业少儿有声绘本姐姐一样极其自然地讲述中文，声音清澈甜暖、带着温柔的微笑，"
+        "语调富有画面感与生动起伏，轻重缓急如面对面哄孩子讲故事般松弛自然，绝不生硬念稿、绝无播音腔、英文腔或机械断句。"
     ),
     "theater_warm": (
         "Act as a lovable, warm-hearted animated storybook friend performing on a cozy puppet stage "
@@ -69,6 +69,8 @@ _CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 def resolve_tts_instructions(text: str, style: str = "auto") -> str:
     """Select expressive directorial instructions tailored to style and detected language."""
     clean_style = style.strip().lower()
+    if _CJK_RE.search(text) and clean_style in ("", "auto", "cheerful_tutor", "story_en"):
+        return TTS_STYLE_INSTRUCTIONS["story_zh"]
     if clean_style in TTS_STYLE_INSTRUCTIONS:
         return TTS_STYLE_INSTRUCTIONS[clean_style]
     if _CJK_RE.search(text):

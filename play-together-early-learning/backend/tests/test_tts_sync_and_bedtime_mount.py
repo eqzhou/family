@@ -107,3 +107,50 @@ def test_mounted_bedtime_router_shares_storybook_store_with_main_app(tmp_path: P
 
     # Tenant isolation holds on mounted bedtime endpoints
     assert alice.get(f"/api/bedtime/{child_id}/playlist").status_code == 404
+
+
+def test_shared_and_user_plans_route_counting_and_interactive_zh_to_local_zh(tmp_path: Path) -> None:
+    db_path = tmp_path / "plans.db"
+    repo = SQLiteLearnerRepository(db_path)
+    books = StorybookRepository(db_path)
+    child = repo.create_child("usr_p", display_name="姐姐", age_years=6, mode="explorer")
+    books.save_book(
+        "usr_p",
+        IllustratedStorybook(
+            id="book-bed",
+            child_id=child.id,
+            title_en="Night Owl",
+            title_zh="夜猫头鹰",
+            protagonist="owl",
+            theme="bedtime",
+            status="ready",
+            pages=[IllustratedStoryPage(page_number=1, english_text="Sleep well owl.", chinese_caption="猫头鹰晚安。")],
+            created_at="2026-12-12T20:00:00+08:00",
+        ),
+    )
+
+    shared = collect_shared_curriculum_plan(include_counting_digits=True)
+    local_zh_texts = {c.text for c in shared if c.engine == "local_zh"}
+    openai_en_texts = {c.text for c in shared if c.engine == "openai"}
+
+    for expected_zh in (
+        "0",
+        "20",
+        "100",
+        "骰子点阵上正好有 6 个！",
+        "3 个和 1 个合起来，正好是 4 个！",
+        "这次让图案一直亮着，我们慢慢点一点，数清楚。",
+        "左盘 1 个，右盘 4 个，合起来是 5！",
+        "哎呀卡住啦！那是圆圆的圆形的门，再找找方方的正方形的洞洞吧！",
+        "再看看哦，小黄鸭应该去【红色和黄色】的篮子里！",
+        "这是小鸭。找找青蛙吧！",
+    ):
+        assert expected_zh in local_zh_texts
+
+    assert {"Find: apple!", "Awesome! apple!", "Listen again: apple!"}.issubset(openai_en_texts)
+
+    user_clips = collect_user_content_plan(db_path)
+    assert any(
+        c.source_tag == "storybook_bedtime_en" and c.style == "theater_bedtime" and c.speed == 0.8
+        for c in user_clips
+    )

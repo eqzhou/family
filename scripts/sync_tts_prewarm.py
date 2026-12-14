@@ -42,18 +42,35 @@ def _ssh_opts() -> list[str]:
     return ["-o", "BatchMode=yes", "-o", "ConnectTimeout=12"]
 
 
-def _fetch_remote_state(host: str, remote_dir: str, work_dir: Path) -> tuple[Path, dict[str, set[str]]]:
+def _fetch_remote_state(
+    host: str,
+    remote_dir: str,
+    work_dir: Path,
+    *,
+    local_zh_digests: set[str] | None = None,
+) -> tuple[Path, dict[str, set[str]]]:
     """Snapshot remote DB read-only and list remote tts_cache bucket digests."""
     local_db = work_dir / "remote_family_learning.db"
+    check_set = sorted(local_zh_digests) if local_zh_digests else []
     inv_script = (
         "import json, sys\n"
         "from pathlib import Path\n"
+        f"zh_digests = set({check_set!r})\n"
         "root = Path(sys.argv[1]) / 'data' / 'tts_cache'\n"
         "inv = {}\n"
         "if root.is_dir():\n"
         "    for sub in root.iterdir():\n"
         "        if sub.is_dir():\n"
-        "            inv[sub.name] = [p.stem for p in sub.glob('*.mp3') if p.is_file() and p.stat().st_size >= 512]\n"
+        "            stems = []\n"
+        "            for p in sub.glob('*.mp3'):\n"
+        "                if not p.is_file() or p.stat().st_size < 512:\n"
+        "                    continue\n"
+        "                if sub.name == '_shared' and zh_digests and p.stem in zh_digests:\n"
+        "                    with p.open('rb') as fh:\n"
+        "                        if b'Lavf' not in fh.read(512):\n"
+        "                            continue\n"
+        "                stems.append(p.stem)\n"
+        "            inv[sub.name] = stems\n"
         "print(json.dumps(inv))\n"
     )
     inv_out = subprocess.check_output(
@@ -180,9 +197,10 @@ def _synthesize_local_zh_clips(
             clips_json.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
             out_dir = staging_root / bucket
             out_dir.mkdir(parents=True, exist_ok=True)
+            _qwen_venv = Path(os.environ.get("QWEN_TTS_PYTHON") or "/Users/eqzhou/Documents/ChatGPT/short-drama-production/.venv-qwen-tts/bin/python")
             subprocess.run(
                 [
-                    sys.executable,
+                    str(_qwen_venv) if _qwen_venv.is_file() else sys.executable,
                     str(REPO_ROOT / "scripts" / "prewarm_local_zh_tts.py"),
                     "--clips-json",
                     str(clips_json),
@@ -238,6 +256,24 @@ def _upload_staged_mp3s(host: str, remote_dir: str, staging_root: Path) -> int:
     return len(mp3s)
 
 
+def _prune_shadowed_user_cache(host: str | None, remote_dir: str, digests: set[str], local_root: Path | None) -> None:
+    if not digests:
+        return
+    if host is None and local_root is not None:
+        for sub in local_root.iterdir():
+            if sub.is_dir() and sub.name != "_shared":
+                for d in digests:
+                    (sub / f"{d}.mp3").unlink(missing_ok=True)
+        return
+    if host is not None:
+        script = (
+            f"import sys; from pathlib import Path; digests = set({sorted(digests)!r}); "
+            "root = Path(sys.argv[1]) / 'data' / 'tts_cache'; "
+            "[p.unlink() for sub in root.iterdir() if sub.is_dir() and sub.name != '_shared' for d in digests if (p := sub / f'{d}.mp3').is_file()]"
+        )
+        subprocess.run(["ssh", *_ssh_opts(), host, "python3", "-", remote_dir], input=script, text=True, check=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Incremental bilingual TTS prewarm & audit CLI")
     parser.add_argument("--mode", choices=("local", "remote"), default="local")
@@ -247,23 +283,42 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--anchor-wav", type=Path, default=DEFAULT_ANCHOR_WAV)
     parser.add_argument("--max-workers", type=int, default=6)
     parser.add_argument("--skip-local-zh", action="store_true")
+    parser.add_argument(
+        "--refresh-non-local-zh",
+        action="store_true",
+        help="Re-synthesize shared local_zh clips lacking Lavf headers and clear shadowed user cache copies",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Audit coverage only without synthesizing")
     args = parser.parse_args(argv)
+
+    shared_plan = collect_shared_curriculum_plan(include_counting_digits=True)
+    zh_shared_digests = (
+        {c.digest for c in shared_plan if c.engine == "local_zh"} if args.refresh_non_local_zh else None
+    )
 
     with tempfile.TemporaryDirectory(prefix="family_tts_sync_") as tmp:
         work_dir = Path(tmp)
         if args.mode == "remote":
-            db_path, existing = _fetch_remote_state(args.host, args.remote_dir, work_dir)
+            db_path, existing = _fetch_remote_state(
+                args.host, args.remote_dir, work_dir, local_zh_digests=zh_shared_digests
+            )
             staging_root = work_dir / "staged"
             existing_root: Path | None = None
         else:
             db_path = args.local_data_dir / "family_learning.db"
             staging_root = args.local_data_dir / "tts_cache"
             existing = scan_local_cache_digests(staging_root)
+            if zh_shared_digests:
+                existing["_shared"] = {
+                    d
+                    for d in existing.get("_shared", set())
+                    if d not in zh_shared_digests
+                    or b"Lavf" in (staging_root / "_shared" / f"{d}.mp3").read_bytes()[:512]
+                }
             existing_root = staging_root
 
         plan = [
-            *collect_shared_curriculum_plan(include_counting_digits=True),
+            *shared_plan,
             *collect_user_content_plan(db_path),
         ]
         missing = _print_coverage_report(plan, existing, heading=f"TTS Coverage Audit ({args.mode})")
@@ -282,8 +337,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.mode == "remote":
             uploaded = _upload_staged_mp3s(args.host, args.remote_dir, staging_root)
             print(f"Uploaded {uploaded} delta MP3 files to {args.host}:{args.remote_dir}/data/tts_cache")
-            _, after = _fetch_remote_state(args.host, args.remote_dir, work_dir)
+            _prune_shadowed_user_cache(args.host, args.remote_dir, zh_shared_digests or set(), None)
+            _, after = _fetch_remote_state(args.host, args.remote_dir, work_dir, local_zh_digests=zh_shared_digests)
             _print_coverage_report(plan, after, heading="Post-Sync Remote Coverage")
+        else:
+            _prune_shadowed_user_cache(None, args.remote_dir, zh_shared_digests or set(), staging_root)
     return 0
 
 

@@ -156,3 +156,60 @@ def test_cached_tts_service_shared_readonly_fallback_and_isolation(tmp_path: Pat
     res_escape = svc.speak_with_meta("Escape attempt")
     assert res_escape.audio == b"fresh:Escape attempt"
     assert res_escape.from_cache is False
+
+
+def test_tts_styles_and_non_expressive_fallback_never_cached(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from qinzi_hub.gateway.env_slots import KeySlot
+    from qinzi_hub.gateway.llm_gateway import OpenAIAdapter
+    from qinzi_hub.gateway.tts_styles import TTS_STYLE_INSTRUCTIONS, resolve_tts_instructions
+
+    assert resolve_tts_instructions("骰子点阵上正好有 6 个！", style="cheerful_tutor") == TTS_STYLE_INSTRUCTIONS["story_zh"]
+    assert resolve_tts_instructions("Find: apple!", style="auto") == TTS_STYLE_INSTRUCTIONS["cheerful_tutor"]
+
+    class DegradedGateway:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def speak(self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"):
+            return b"flat"
+
+        def speak_detailed(self, text: str, *, voice: str = "marin", speed: float = 1.0, style: str = "auto"):
+            self.calls += 1
+            return (b"flat-audio", False)
+
+    gw = DegradedGateway()
+    svc = CachedTTSService(gateway=gw, cache_dir=tmp_path / "usr_flat")
+    first = svc.speak_with_meta("Hello hero", style="theater_lively")
+    assert first.audio == b"flat-audio"
+    assert first.expressive is False
+    assert not list((tmp_path / "usr_flat").glob("*.mp3"))
+    svc.speak_with_meta("Hello hero", style="theater_lively")
+    assert gw.calls == 2
+
+    adapter = OpenAIAdapter(
+        slots=[
+            KeySlot(slot_label="slot-1", api_key="k0", base_url="https://slot0.test/v1"),
+            KeySlot(slot_label="slot-2", api_key="k1", base_url="https://slot1.test/v1"),
+        ]
+    )
+    attempts: list[tuple[str, str]] = []
+
+    def fake_client(slot: KeySlot) -> object:
+        def create(**kwargs: object) -> object:
+            model = str(kwargs["model"])
+            attempts.append((slot.slot_label, model))
+            if slot.slot_label == "slot-1" and model.startswith("gpt-4o-mini-tts"):
+                raise RuntimeError("transient slot-1 error")
+            return SimpleNamespace(read=lambda: f"{slot.slot_label}:{model}".encode())
+
+        return SimpleNamespace(audio=SimpleNamespace(speech=SimpleNamespace(create=create)))
+
+    adapter._client_for = fake_client  # type: ignore[method-assign]
+    detailed = adapter.speak_detailed("Hello!", voice="shimmer", style="theater_lively")
+    assert detailed == (b"slot-2:gpt-4o-mini-tts-2025-12-15", True)
+    assert attempts == [
+        ("slot-1", "gpt-4o-mini-tts-2025-12-15"),
+        ("slot-2", "gpt-4o-mini-tts-2025-12-15"),
+    ]
