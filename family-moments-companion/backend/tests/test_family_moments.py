@@ -5,10 +5,12 @@ from __future__ import annotations
 from datetime import date, timedelta
 from pathlib import Path
 
+import pytest
 from family_moments.api.app import create_app
 from family_moments.store import FamilyMomentsStore
 from fastapi.testclient import TestClient
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.safety.password import hash_password
@@ -111,3 +113,63 @@ def test_family_moments_seeding_idempotent_checkin_stars_and_streak(tmp_path: Pa
     del_res = client_a.delete(f"/api/family-moments/{child.id}/habits/{custom_id}")
     assert del_res.status_code == 200
     assert client_a.get(f"/api/family-moments/{child.id}").json()["total_habits"] == 4
+
+
+def _seed_family_store(tmp_path: Path, name: str):
+    db_path = tmp_path / f"{name}.db"
+    moments_store = FamilyMomentsStore(db_path)
+    auth_repo = AuthRepository(db_path)
+    repo = SQLiteLearnerRepository(db_path)
+    user = auth_repo.register_user(
+        username=f"{name}_parent",
+        display_name=name,
+        password_hash=hash_password("TestPass123!"),
+        invite_code="",
+        env_invite_code="",
+        allow_local_bootstrap=True,
+    )
+    child = repo.create_child(user.id, display_name="宝贝", age_years=4.0, mode="explorer")
+    return db_path, user.id, child, moments_store, StarsRepository(db_path)
+
+
+def test_family_moments_streak_beyond_30_days(tmp_path: Path) -> None:
+    _db, user_id, child, moments_store, _stars = _seed_family_store(tmp_path, "streak")
+    end_date = date(2026, 12, 16)
+    habit_id = moments_store.get_overview(user_id, child, on_date=end_date).habits[0].id
+    for offset in range(34, -1, -1):
+        moments_store.checkin_habit(
+            user_id, child, habit_id=habit_id, on_date=end_date - timedelta(days=offset)
+        )
+    overview = moments_store.get_overview(user_id, child, on_date=end_date)
+    assert overview.streak_days == 35
+
+
+def test_family_moments_checkin_rolls_back_when_star_award_fails(
+    tmp_path: Path, monkeypatch
+) -> None:
+    _db, user_id, child, moments_store, stars_store = _seed_family_store(tmp_path, "atomic")
+    habit = moments_store.get_overview(user_id, child).habits[0]
+    original = stars_store.award_stars_in_conn
+
+    def flaky(*args, **kwargs):
+        raise RuntimeError("simulated star write failure")
+
+    monkeypatch.setattr(stars_store, "award_stars_in_conn", flaky)
+    with pytest.raises(RuntimeError):
+        moments_store.checkin_habit(user_id, child, habit_id=habit.id, stars_store=stars_store)
+    assert moments_store.get_overview(user_id, child).today_checked_count == 0
+
+    monkeypatch.setattr(stars_store, "award_stars_in_conn", original)
+    result = moments_store.checkin_habit(user_id, child, habit_id=habit.id, stars_store=stars_store)
+    assert not result.already_checked
+    assert result.stars_earned == habit.reward_stars
+    assert stars_store.get_summary(user_id, child.id).available_stars == habit.reward_stars
+
+
+def test_family_moments_overview_reads_without_write_lock_when_seeded(tmp_path: Path) -> None:
+    db_path, user_id, child, moments_store, _stars = _seed_family_store(tmp_path, "readlock")
+    assert moments_store.get_overview(user_id, child).total_habits == 4
+    with open_sqlite_connection(db_path) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        overview = moments_store.get_overview(user_id, child)
+    assert overview.total_habits == 4

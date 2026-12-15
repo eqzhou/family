@@ -134,3 +134,17 @@ def test_guided_participation_bonus_is_separate_from_correct_answers(stores):
     assert not any(m.correct_attempts for m in repo.list_mastery(user, "sister"))
     assert "4 题提供了示范" in result.parent_report.summary_headline
     assert "示范 4 题" in progress.get_child_resume_bundle(user, "sister").by_studio["english"].subtitle_zh
+
+
+def test_cleared_unfinished_mission_cannot_be_restored_after_restart(stores):
+    _, progress, _ = stores
+    user = TEST_USER_ID
+    service = restart(stores)
+    discarded = service.start_mission("brother", "math", user_id=user)
+    service.start_mission("brother", "math", user_id=user, resume=False)
+    assert progress.load_mission_by_id(user, discarded.session_id)[3] is True
+    with pytest.raises(KeyError):
+        restart(stores).submit_step(
+            discarded.session_id, discarded.steps[0].step_id, "done", user_id=user
+        )
+    assert progress.load_mission_by_id(user, discarded.session_id)[3] is True

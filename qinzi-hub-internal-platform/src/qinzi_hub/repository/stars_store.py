@@ -24,6 +24,7 @@ from qinzi_hub.repository.star_wishes_store import (
 from qinzi_hub.repository.star_wishes_store import (
     StarWishesStore,
     ensure_default_wishes,
+    has_any_wishes,
     row_to_wish,
 )
 from qinzi_hub.time_utils import app_now, app_today
@@ -178,9 +179,13 @@ class StarsRepository:
         self, user_id: str, child_id: str, *, recent_limit: int = 8
     ) -> ChildStarSummary:
         with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, child_id)
-            ensure_default_wishes(conn, user_id, child_id)
+            if has_any_wishes(conn, user_id, child_id):
+                conn.execute("BEGIN")
+            else:
+                conn.execute("BEGIN IMMEDIATE")
+                self._require_child(conn, user_id, child_id)
+                ensure_default_wishes(conn, user_id, child_id)
             return self._build_summary_in_conn(conn, user_id, child_id, recent_limit=recent_limit)
 
     def get_summaries_for_children(
@@ -189,15 +194,100 @@ class StarsRepository:
         if not child_ids:
             return {}
         with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            result: dict[str, ChildStarSummary] = {}
+            conn.execute("BEGIN")
+            missing_wishes: list[str] = []
             for child_id in child_ids:
                 self._require_child(conn, user_id, child_id)
-                ensure_default_wishes(conn, user_id, child_id)
-                result[child_id] = self._build_summary_in_conn(
+                if not has_any_wishes(conn, user_id, child_id):
+                    missing_wishes.append(child_id)
+            if missing_wishes:
+                conn.commit()
+                conn.execute("BEGIN IMMEDIATE")
+                for child_id in missing_wishes:
+                    self._require_child(conn, user_id, child_id)
+                    ensure_default_wishes(conn, user_id, child_id)
+            return {
+                child_id: self._build_summary_in_conn(
                     conn, user_id, child_id, recent_limit=recent_limit
                 )
-            return result
+                for child_id in child_ids
+            }
+
+    def award_stars_in_conn(
+        self,
+        conn: sqlite3.Connection,
+        user_id: str,
+        child_id: str,
+        *,
+        delta: int,
+        source: str,
+        reason_zh: str,
+        source_key: str | None = None,
+        apply_daily_cap: bool = False,
+    ) -> StarAwardResult:
+        """Award idempotent stars inside a caller-owned write transaction."""
+        cleaned_reason = reason_zh.strip()[:120] or "坚持探索奖励"
+        cleaned_key = source_key.strip()[:120] if source_key and source_key.strip() else None
+        today_str = app_today().isoformat()
+        now_iso = app_now().isoformat(timespec="seconds")
+        self._require_child(conn, user_id, child_id)
+        ensure_default_wishes(conn, user_id, child_id)
+        if cleaned_key is not None:
+            dup = conn.execute(
+                """SELECT 1 FROM star_events
+                   WHERE user_id = ? AND child_id = ? AND source_key = ?""",
+                (user_id, child_id, cleaned_key),
+            ).fetchone()
+            if dup is not None:
+                return StarAwardResult(
+                    awarded=False,
+                    delta_applied=0,
+                    duplicate=True,
+                    summary=self._build_summary_in_conn(conn, user_id, child_id),
+                )
+        today_source = int(
+            conn.execute(
+                """SELECT COALESCE(SUM(delta), 0) FROM star_events
+                   WHERE user_id = ? AND child_id = ? AND source = ?
+                     AND event_date = ? AND delta > 0""",
+                (user_id, child_id, source, today_str),
+            ).fetchone()[0]
+        )
+        effective_delta, capped = compute_capped_delta(
+            delta,
+            source=source,
+            today_source_earned=today_source,
+            apply_daily_cap=apply_daily_cap,
+        )
+        if effective_delta <= 0:
+            return StarAwardResult(
+                awarded=False,
+                delta_applied=0,
+                capped=capped,
+                summary=self._build_summary_in_conn(conn, user_id, child_id),
+            )
+        conn.execute(
+            """INSERT INTO star_events
+               (id, user_id, child_id, delta, source, source_key, reason_zh, event_date, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                f"star_{uuid.uuid4().hex[:12]}",
+                user_id,
+                child_id,
+                effective_delta,
+                source,
+                cleaned_key,
+                cleaned_reason,
+                today_str,
+                now_iso,
+            ),
+        )
+        return StarAwardResult(
+            awarded=True,
+            delta_applied=effective_delta,
+            capped=capped,
+            summary=self._build_summary_in_conn(conn, user_id, child_id),
+        )
 
     def award_stars(
         self,
@@ -210,69 +300,17 @@ class StarsRepository:
         source_key: str | None = None,
         apply_daily_cap: bool = False,
     ) -> StarAwardResult:
-        cleaned_reason = reason_zh.strip()[:120] or "坚持探索奖励"
-        cleaned_key = source_key.strip()[:120] if source_key and source_key.strip() else None
-        today_str = app_today().isoformat()
-        now_iso = app_now().isoformat(timespec="seconds")
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            self._require_child(conn, user_id, child_id)
-            ensure_default_wishes(conn, user_id, child_id)
-            if cleaned_key is not None:
-                dup = conn.execute(
-                    """SELECT 1 FROM star_events
-                       WHERE user_id = ? AND child_id = ? AND source_key = ?""",
-                    (user_id, child_id, cleaned_key),
-                ).fetchone()
-                if dup is not None:
-                    return StarAwardResult(
-                        awarded=False,
-                        delta_applied=0,
-                        duplicate=True,
-                        summary=self._build_summary_in_conn(conn, user_id, child_id),
-                    )
-            today_source = int(
-                conn.execute(
-                    """SELECT COALESCE(SUM(delta), 0) FROM star_events
-                       WHERE user_id = ? AND child_id = ? AND source = ?
-                         AND event_date = ? AND delta > 0""",
-                    (user_id, child_id, source, today_str),
-                ).fetchone()[0]
-            )
-            effective_delta, capped = compute_capped_delta(
-                delta,
+            return self.award_stars_in_conn(
+                conn,
+                user_id,
+                child_id,
+                delta=delta,
                 source=source,
-                today_source_earned=today_source,
+                reason_zh=reason_zh,
+                source_key=source_key,
                 apply_daily_cap=apply_daily_cap,
-            )
-            if effective_delta <= 0:
-                return StarAwardResult(
-                    awarded=False,
-                    delta_applied=0,
-                    capped=capped,
-                    summary=self._build_summary_in_conn(conn, user_id, child_id),
-                )
-            conn.execute(
-                """INSERT INTO star_events
-                   (id, user_id, child_id, delta, source, source_key, reason_zh, event_date, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    f"star_{uuid.uuid4().hex[:12]}",
-                    user_id,
-                    child_id,
-                    effective_delta,
-                    source,
-                    cleaned_key,
-                    cleaned_reason,
-                    today_str,
-                    now_iso,
-                ),
-            )
-            return StarAwardResult(
-                awarded=True,
-                delta_applied=effective_delta,
-                capped=capped,
-                summary=self._build_summary_in_conn(conn, user_id, child_id),
             )
 
     def list_events(self, user_id: str, child_id: str, *, limit: int = 30) -> list[StarEvent]:

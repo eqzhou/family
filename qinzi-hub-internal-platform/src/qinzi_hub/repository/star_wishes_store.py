@@ -35,13 +35,20 @@ def row_to_wish(row: sqlite3.Row) -> StarWish:
     )
 
 
+def has_any_wishes(conn: sqlite3.Connection, user_id: str, child_id: str) -> bool:
+    """Return whether a child has ever had a wish row (active or soft-deleted)."""
+    return (
+        conn.execute(
+            "SELECT 1 FROM star_wishes WHERE user_id = ? AND child_id = ? LIMIT 1",
+            (user_id, child_id),
+        ).fetchone()
+        is not None
+    )
+
+
 def ensure_default_wishes(conn: sqlite3.Connection, user_id: str, child_id: str) -> None:
     """Seed three gentle default family wishes once per child if none have ever existed."""
-    existing = conn.execute(
-        "SELECT 1 FROM star_wishes WHERE user_id = ? AND child_id = ? LIMIT 1",
-        (user_id, child_id),
-    ).fetchone()
-    if existing is not None:
+    if has_any_wishes(conn, user_id, child_id):
         return
     now_iso = app_now().isoformat(timespec="seconds")
     for title_zh, icon_key, cost_stars in DEFAULT_WISH_TEMPLATES:
@@ -78,9 +85,11 @@ class StarWishesStore:
 
     def list_wishes(self, user_id: str, child_id: str) -> list[StarWish]:
         with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
             self._require_child(conn, user_id, child_id)
-            ensure_default_wishes(conn, user_id, child_id)
+            if not has_any_wishes(conn, user_id, child_id):
+                conn.execute("BEGIN IMMEDIATE")
+                self._require_child(conn, user_id, child_id)
+                ensure_default_wishes(conn, user_id, child_id)
             rows = conn.execute(
                 """SELECT * FROM star_wishes
                    WHERE user_id = ? AND child_id = ? AND is_active = 1

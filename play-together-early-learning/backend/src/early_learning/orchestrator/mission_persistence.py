@@ -140,10 +140,13 @@ def try_restore_mission_by_id(
     loaded = progress_store.load_mission_by_id(user_id, session_id)
     if loaded is None:
         return None
-    _, payload_json, _, _ = loaded
+    _, payload_json, _, completed = loaded
     try:
         payload = PersistedMissionPayload.model_validate_json(payload_json)
     except ValidationError:
+        return None
+    # Rows marked completed by clear_active_missions may still have unfinished steps; never revive them.
+    if completed and not all(s.completed for s in payload.session.steps):
         return None
     payload.session.current_step_idx = compute_current_step_idx(payload.session.steps)
     return payload.session, list(payload.words), list(payload.struggles)

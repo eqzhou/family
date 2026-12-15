@@ -84,10 +84,19 @@ class FamilyMomentsStore:
     ) -> FamilyMomentsOverview:
         today = on_date or app_today()
         today_iso = today.isoformat()
-        lookback_iso = (today - timedelta(days=30)).isoformat()
         with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            self._ensure_defaults(conn, user_id, child.id)
+            has_habits = (
+                conn.execute(
+                    "SELECT 1 FROM family_habits WHERE user_id = ? AND child_id = ? LIMIT 1",
+                    (user_id, child.id),
+                ).fetchone()
+                is not None
+            )
+            if has_habits:
+                conn.execute("BEGIN")
+            else:
+                conn.execute("BEGIN IMMEDIATE")
+                self._ensure_defaults(conn, user_id, child.id)
             habit_rows = conn.execute(
                 """
                 SELECT * FROM family_habits
@@ -106,10 +115,10 @@ class FamilyMomentsStore:
             history_rows = conn.execute(
                 """
                 SELECT checkin_date, COUNT(*) AS cnt FROM family_habit_checkins
-                WHERE user_id = ? AND child_id = ? AND checkin_date >= ?
+                WHERE user_id = ? AND child_id = ?
                 GROUP BY checkin_date
                 """,
-                (user_id, child.id, lookback_iso),
+                (user_id, child.id),
             ).fetchall()
 
         today_map = {str(r["habit_id"]): str(r["note_zh"]) for r in today_rows}
@@ -170,6 +179,7 @@ class FamilyMomentsStore:
         clean_note = note_zh.strip()
         now_iso = app_now().isoformat(timespec="seconds")
 
+        stars_earned = 0
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             self._ensure_defaults(conn, user_id, child.id)
@@ -216,18 +226,17 @@ class FamilyMomentsStore:
                         now_iso,
                     ),
                 )
-
-        stars_earned = 0
-        if not already_checked and stars_store is not None:
-            award = stars_store.award_stars(
-                user_id,
-                child.id,
-                delta=reward_stars,
-                source="family_habit",
-                source_key=f"habit:{habit_id}:{today_iso}",
-                reason_zh=f"家庭时光打卡「{habit_title}」",
-            )
-            stars_earned = award.delta_applied
+                if stars_store is not None:
+                    award = stars_store.award_stars_in_conn(
+                        conn,
+                        user_id,
+                        child.id,
+                        delta=reward_stars,
+                        source="family_habit",
+                        source_key=f"habit:{habit_id}:{today_iso}",
+                        reason_zh=f"家庭时光打卡「{habit_title}」",
+                    )
+                    stars_earned = award.delta_applied
 
         return CheckinHabitResult(
             checked=True,

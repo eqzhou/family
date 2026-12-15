@@ -216,3 +216,23 @@ def test_stars_repo_idempotency_caps_wishes_backfill_isolation_and_cascade(tmp_p
             ).fetchone()[0]
             assert count == 0
     assert learner_repo.get_child("bob", bob_child.id).id == bob_child.id
+
+
+def test_star_reads_do_not_take_write_lock_when_wishes_exist(tmp_path: Path) -> None:
+    db = tmp_path / "stars_read.db"
+    learner_repo = SQLiteLearnerRepository(db)
+    stars = StarsRepository(db)
+    child = learner_repo.create_child("alice", display_name="姐姐", age_years=6.0, mode="explorer")
+    assert len(stars.list_wishes("alice", child.id)) == 3
+    with open_sqlite_connection(db) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        summary = stars.get_summary("alice", child.id)
+        wishes = stars.list_wishes("alice", child.id)
+        summaries = stars.get_summaries_for_children("alice", [child.id])
+    assert summary.available_stars == 0
+    assert len(wishes) == 3
+    assert summaries[child.id].child_id == child.id
+    fresh = learner_repo.create_child("alice", display_name="弟弟", age_years=4.0, mode="director")
+    seeded = stars.get_summaries_for_children("alice", [child.id, fresh.id])
+    assert seeded[fresh.id].child_id == fresh.id
+    assert len(stars.list_wishes("alice", fresh.id)) == 3
