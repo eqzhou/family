@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections.abc import Collection, Sequence
 from typing import Literal
 
 from early_learning.curriculum.catalog import (
@@ -11,7 +12,9 @@ from early_learning.curriculum.catalog import (
     TPR_LIVING_ROOM_TEMPLATES,
 )
 from early_learning.english_engine.vocabulary import select_i_plus_one_words
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+DirectorScene = Literal["all", "no_prop", "meal", "toys", "bedtime"]
 
 
 class DirectorCard(BaseModel):
@@ -26,6 +29,10 @@ class DirectorCard(BaseModel):
     props_needed_zh: str
     icon_key: str
     duration_minutes: int = 3
+    scene_tag: str = "no_prop"
+    tip_2yo_zh: str = ""
+    tip_4yo_zh: str = ""
+    related_vocab_ids: list[str] = Field(default_factory=list)
 
 
 def build_director_cards(
@@ -34,18 +41,30 @@ def build_director_cards(
     interests: list[str] | None = None,
     track: Literal["math", "english", "mixed"] = "mixed",
     seed: int | None = None,
+    *,
+    english_stage: str = "E0",
+    due_word_ids: Sequence[str] | None = None,
+    scene: str = "all",
+    exclude_titles: Collection[str] | None = None,
+    count: int = 3,
 ) -> list[DirectorCard]:
-    """Generate 3 zero-screen living-room cards for Math-only, English-only, or Mixed play."""
-    _ = math_stage
+    """Generate zero-screen living-room cards for Math-only, English-only, or Mixed play."""
     rng = random.Random(seed)
-    count_n = rng.randint(2, 5)
+    count_n = rng.randint(2, 5) if math_stage == "M0" else rng.randint(6, 10)
 
     if track == "math":
         from early_learning.english_engine.director_math_deck import (
             sample_living_room_math_cards,
         )
 
-        return sample_living_room_math_cards(interests=interests, count=3, seed=seed)
+        return sample_living_room_math_cards(
+            interests=interests,
+            math_stage=math_stage,
+            scene=scene,
+            exclude_titles=exclude_titles,
+            count=count,
+            seed=seed,
+        )
 
     if track == "english":
         from early_learning.english_engine.director_english_deck import (
@@ -53,13 +72,21 @@ def build_director_cards(
         )
 
         return sample_living_room_english_cards(
-            known_word_ids=known_word_ids, interests=interests, count=3, seed=seed
+            known_word_ids=known_word_ids,
+            due_word_ids=due_word_ids,
+            english_stage=english_stage,
+            interests=interests,
+            scene=scene,
+            exclude_titles=exclude_titles,
+            count=count,
+            seed=seed,
         )
 
-    words = select_i_plus_one_words(known_word_ids, stage="E0", count=3, seed=seed)
+    words = select_i_plus_one_words(
+        known_word_ids, stage=english_stage, count=3, seed=seed, due_word_ids=due_word_ids
+    )
     tpr_samples = rng.sample(list(TPR_LIVING_ROOM_TEMPLATES), k=2)
 
-    # Legacy mixed 3-card set
     target_w = words.target_words[0]
     return [
         DirectorCard(
@@ -72,6 +99,7 @@ def build_director_cards(
             props_needed_zh="客厅空地即可，无需道具",
             icon_key="frog",
             duration_minutes=3,
+            scene_tag="no_prop",
         ),
         DirectorCard(
             card_id=f"dir-count-{uuid.uuid4().hex[:6]}",
@@ -86,6 +114,7 @@ def build_director_cards(
             props_needed_zh=f"{count_n} 块积木或安全餐勺",
             icon_key="star",
             duration_minutes=4,
+            scene_tag="toys",
         ),
         DirectorCard(
             card_id=f"dir-vocab-{uuid.uuid4().hex[:6]}",
@@ -97,5 +126,6 @@ def build_director_cards(
             props_needed_zh="家中对应颜色玩具或水果",
             icon_key=target_w.icon_key,
             duration_minutes=3,
+            scene_tag="toys",
         ),
-    ]
+    ][:count]

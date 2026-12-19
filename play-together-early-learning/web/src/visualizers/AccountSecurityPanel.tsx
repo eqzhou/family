@@ -8,7 +8,7 @@ import { SessionDevicesPanel } from "./SessionDevicesPanel";
 export function AccountSecurityPanel({
   onPinStatusChanged,
 }: {
-  onPinStatusChanged?: (next: ParentPinStatus) => void;
+  onPinStatusChanged?: (next: ParentPinStatus, verifiedPin?: string) => void;
 } = {}): ReactElement {
   const [sessionRefreshKey, setSessionRefreshKey] = useState(0);
 

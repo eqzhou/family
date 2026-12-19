@@ -57,6 +57,7 @@ def build_account_router(
     repo: AuthRepository,
     parent_settings: ParentSettingsRepository | None = None,
     trusted_proxy_ips: tuple[str, ...] = (),
+    pin_limiter: DualDimensionRateLimiter | None = None,
 ) -> APIRouter:
     router = APIRouter(dependencies=[Depends(verify_csrf)])
 
@@ -114,7 +115,7 @@ def build_account_router(
         }
 
     if parent_settings is not None:
-        pin_limiter = DualDimensionRateLimiter(
+        limiter = pin_limiter or DualDimensionRateLimiter(
             ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
         )
 
@@ -126,7 +127,7 @@ def build_account_router(
             )
 
         def _check_pin_rate(request: Request, user_id: str) -> None:
-            allowed, retry = pin_limiter.check(_pin_ip(request), f"pin:{user_id}")
+            allowed, retry = limiter.check(_pin_ip(request), f"pin:{user_id}")
             if not allowed:
                 raise HTTPException(
                     status_code=429,
@@ -145,9 +146,9 @@ def build_account_router(
             _check_pin_rate(request, principal.user_id)
             ok = parent_settings.verify_pin(principal.user_id, req.pin)
             if ok:
-                pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+                limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
             else:
-                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
             return {
                 "verified": ok,
                 "status": parent_settings.get_status(principal.user_id),
@@ -162,7 +163,7 @@ def build_account_router(
             if req.account_password:
                 user = repo.get_user_by_id(principal.user_id)
                 if user is None or not verify_password(req.account_password, user.password_hash):
-                    pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                    limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
                     raise HTTPException(status_code=400, detail="登录密码不正确")
                 pw_ok = True
             try:
@@ -173,11 +174,11 @@ def build_account_router(
                     password_verified=pw_ok,
                 )
             except InvalidParentPinError as exc:
-                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
-            pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+            limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
             return updated
 
         @router.patch("/api/parent/pin/lock")
@@ -190,9 +191,9 @@ def build_account_router(
                     principal.user_id, enabled=req.enabled, pin=req.pin
                 )
             except InvalidParentPinError as exc:
-                pin_limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
+                limiter.record_failure(_pin_ip(request), f"pin:{principal.user_id}")
                 raise HTTPException(status_code=400, detail=str(exc)) from exc
-            pin_limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
+            limiter.record_success(_pin_ip(request), f"pin:{principal.user_id}")
             return updated
 
     return router

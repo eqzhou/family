@@ -1,70 +1,80 @@
-"""SQLite store and pure timeline aggregation for Tiny Steps (小脚印)."""
+"""SQLite store for Tiny Steps (小脚印) milestones with strict media ownership checks."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import uuid
 from contextlib import AbstractContextManager
 from pathlib import Path
 
-from qinzi_hub.domain.models import (
-    ChildProfile,
-    EarnedSticker,
-    IllustratedStorybook,
-    MasteryRecord,
+from qinzi_hub.repository.media_store import (
+    extract_media_id_from_url,
+    validate_owned_media_url_in_conn,
 )
-from qinzi_hub.domain.stars import StarEvent
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
 from qinzi_hub.time_utils import app_now, app_today
 
+from tiny_steps.album_helpers import (
+    list_highlight_family_checkins_in_conn,
+    parse_media_urls_json,
+)
+from tiny_steps.assembler import assemble_growth_album as assemble_growth_album
 from tiny_steps.domain import (
     ALLOWED_MILESTONE_ICONS,
-    MILESTONE_CATEGORY_LABELS,
-    BodyGrowthSnapshot,
+    MAX_MILESTONE_PHOTOS,
     CreateMilestoneReq,
-    GrowthAlbumResponse,
     GrowthMilestone,
-    TimelineEntry,
+    HighlightFamilyCheckin,
+    UpdateMilestoneReq,
     normalize_happened_date,
 )
 
-_FRIENDLY_SKILL_ZH: dict[str, str] = {
-    "count_1_5": "1–5 点数",
-    "subitize_5": "五格一眼识数",
-    "flash_subitize": "快闪识数",
-    "compare_amount": "比多比少",
-    "compare_diff": "比多几个",
-    "pattern_ab": "规律小火车",
-    "count_6_10": "6–10 十格阵",
-    "bonds_5": "5 的分合",
-    "bonds_10": "凑 10 好朋友",
-    "plate_split": "自由分盘",
-    "add_sub_10": "10 以内加减",
-    "place_value_20": "11–20 十进位",
-    "number_line_hop": "青蛙跳数轴",
-    "make_ten_add": "凑十法进位加",
-    "break_ten_sub": "破十法退位减",
-    "mini_shop_coins": "小商店买东西",
-    "balance_logic": "等臂天平推理",
-    "word_problem_1step": "生活一步应用题",
-    "ordinal_queue": "排队第几个",
-    "symmetry_mirror": "魔法对称画",
-    "clock_time": "认读小闹钟",
-    "hundred_skip": "百数表跳数",
-    "buggy_robot_audit": "给迷糊机器人挑错",
-    "magic_canvas_prompting": "神笔英文作画",
-    "phonemic_rhyme": "英语押韵磨耳朵",
-    "phonics_letters": "26 字母自然音",
-    "cvc_word_family": "CVC 词族滑块拼读",
-    "sight_words_build": "高频词自主造句",
-    "roleplay_theater": "森林童话舞台剧",
-    "toddler_feed": "喂小恐龙按数取物",
-    "toddler_sort": "分类装篮子",
-    "toddler_size": "大小排排队",
-    "toddler_shape": "图形宝宝找家",
-    "toddler_en_listen": "宝宝英语听音找图",
-}
+
+def _row_to_milestone(row: sqlite3.Row) -> GrowthMilestone:
+    keys = set(row.keys())
+    return GrowthMilestone(
+        id=str(row["id"]),
+        child_id=str(row["child_id"]),
+        category=row["category"],
+        title_zh=str(row["title_zh"]),
+        note_zh=str(row["note_zh"] or ""),
+        happened_date=str(row["happened_date"]),
+        icon_key=str(row["icon_key"] or "star"),
+        height_cm=row["height_cm"],
+        weight_kg=row["weight_kg"],
+        media_urls=parse_media_urls_json(row["media_urls_json"]) if "media_urls_json" in keys else [],
+        audio_url=str(row["audio_url"] or "") if "audio_url" in keys else "",
+        location_zh=str(row["location_zh"] or "") if "location_zh" in keys else "",
+        created_at=str(row["created_at"]),
+    )
+
+
+def _validate_media_list(
+    conn: sqlite3.Connection, user_id: str, child_id: str, raw_urls: list[str]
+) -> list[str]:
+    if len(raw_urls) > MAX_MILESTONE_PHOTOS:
+        raise ValueError(f"单条记录最多上传 {MAX_MILESTONE_PHOTOS} 张照片")
+    verified: list[str] = []
+    for url in raw_urls:
+        if not url.strip():
+            continue
+        clean = validate_owned_media_url_in_conn(
+            conn, user_id, child_id, url, allowed_kinds=("photo", "sketch")
+        )
+        if clean and clean not in verified:
+            verified.append(clean)
+    return verified
+
+
+def _extract_media_ids(media_urls: list[str], audio_url: str) -> set[str]:
+    ids: set[str] = set()
+    for url in [*media_urls, audio_url]:
+        mid = extract_media_id_from_url(url)
+        if mid:
+            ids.add(mid)
+    return ids
 
 
 class GrowthMilestoneStore:
@@ -80,7 +90,7 @@ class GrowthMilestoneStore:
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)
 
-    def list_milestones(self, user_id: str, child_id: str, limit: int = 80) -> list[GrowthMilestone]:
+    def list_milestones(self, user_id: str, child_id: str, limit: int = 200) -> list[GrowthMilestone]:
         with self._connect() as conn:
             rows = conn.execute(
                 """
@@ -89,9 +99,15 @@ class GrowthMilestoneStore:
                 ORDER BY happened_date DESC, created_at DESC
                 LIMIT ?
                 """,
-                (user_id, child_id, max(1, min(limit, 200))),
+                (user_id, child_id, max(1, min(limit, 500))),
             ).fetchall()
-            return [GrowthMilestone(**dict(r)) for r in rows]
+            return [_row_to_milestone(r) for r in rows]
+
+    def list_highlight_family_checkins(
+        self, user_id: str, child_id: str, limit: int = 120
+    ) -> list[HighlightFamilyCheckin]:
+        with self._connect() as conn:
+            return list_highlight_family_checkins_in_conn(conn, user_id, child_id, limit=limit)
 
     def create_milestone(
         self, user_id: str, child_id: str, req: CreateMilestoneReq
@@ -99,26 +115,44 @@ class GrowthMilestoneStore:
         happened = normalize_happened_date(req.happened_date, app_today())
         icon = req.icon_key if req.icon_key in ALLOWED_MILESTONE_ICONS else "star"
         now_iso = app_now().isoformat(timespec="seconds")
-        milestone = GrowthMilestone(
-            id=f"mls-{uuid.uuid4().hex[:10]}",
-            child_id=child_id,
-            category=req.category,
-            title_zh=req.title_zh.strip(),
-            note_zh=req.note_zh.strip(),
-            happened_date=happened,
-            icon_key=icon,
-            height_cm=round(req.height_cm, 1) if req.height_cm is not None else None,
-            weight_kg=round(req.weight_kg, 1) if req.weight_kg is not None else None,
-            created_at=now_iso,
-        )
+        milestone_id = f"mls-{uuid.uuid4().hex[:10]}"
+        height_cm = round(req.height_cm, 1) if req.height_cm is not None else None
+        weight_kg = round(req.weight_kg, 1) if req.weight_kg is not None else None
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
+            if not conn.execute(
+                "SELECT 1 FROM children WHERE user_id = ? AND id = ?", (user_id, child_id)
+            ).fetchone():
+                raise KeyError("未找到孩子档案")
+            verified_photos = _validate_media_list(conn, user_id, child_id, req.media_urls)
+            verified_audio = (
+                validate_owned_media_url_in_conn(
+                    conn, user_id, child_id, req.audio_url, allowed_kinds=("audio",)
+                )
+                if req.audio_url.strip()
+                else ""
+            )
+            milestone = GrowthMilestone(
+                id=milestone_id,
+                child_id=child_id,
+                category=req.category,
+                title_zh=req.title_zh.strip(),
+                note_zh=req.note_zh.strip(),
+                happened_date=happened,
+                icon_key=icon,
+                height_cm=height_cm,
+                weight_kg=weight_kg,
+                media_urls=verified_photos,
+                audio_url=verified_audio,
+                location_zh=req.location_zh.strip(),
+                created_at=now_iso,
+            )
             conn.execute(
                 """
                 INSERT INTO growth_milestones
                 (id, user_id, child_id, category, title_zh, note_zh, happened_date,
-                 icon_key, height_cm, weight_kg, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 icon_key, height_cm, weight_kg, media_urls_json, audio_url, location_zh, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     milestone.id,
@@ -131,170 +165,125 @@ class GrowthMilestoneStore:
                     milestone.icon_key,
                     milestone.height_cm,
                     milestone.weight_kg,
+                    json.dumps(milestone.media_urls, ensure_ascii=False),
+                    milestone.audio_url,
+                    milestone.location_zh,
                     milestone.created_at,
                 ),
             )
         return milestone
 
-    def delete_milestone(self, user_id: str, child_id: str, milestone_id: str) -> bool:
+    def update_milestone(
+        self, user_id: str, child_id: str, milestone_id: str, req: UpdateMilestoneReq
+    ) -> tuple[GrowthMilestone, list[str]]:
+        """Edit an existing milestone and return (updated_record, orphaned_media_ids)."""
+        fields = req.model_fields_set
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            cur = conn.execute(
-                "DELETE FROM growth_milestones WHERE user_id = ? AND child_id = ? AND id = ?",
+            row = conn.execute(
+                "SELECT * FROM growth_milestones WHERE user_id = ? AND child_id = ? AND id = ?",
                 (user_id, child_id, milestone_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError("未找到该成长记录")
+            existing = _row_to_milestone(row)
+
+            category = req.category if ("category" in fields and req.category is not None) else existing.category
+            title_zh = (
+                req.title_zh.strip()
+                if ("title_zh" in fields and req.title_zh is not None)
+                else existing.title_zh
             )
-            return cur.rowcount > 0
-
-
-def _compute_body_snapshot(milestones: list[GrowthMilestone]) -> BodyGrowthSnapshot:
-    latest_h: float | None = None
-    latest_w: float | None = None
-    rec_date: str | None = None
-    for m in milestones:
-        if latest_h is None and m.height_cm is not None:
-            latest_h = m.height_cm
-            rec_date = rec_date or m.happened_date
-        if latest_w is None and m.weight_kg is not None:
-            latest_w = m.weight_kg
-            rec_date = rec_date or m.happened_date
-        if latest_h is not None and latest_w is not None:
-            break
-    return BodyGrowthSnapshot(
-        latest_height_cm=latest_h,
-        latest_weight_kg=latest_w,
-        recorded_date=rec_date,
-    )
-
-
-def assemble_growth_album(
-    *,
-    child: ChildProfile,
-    milestones: list[GrowthMilestone],
-    stickers: list[EarnedSticker],
-    books: list[IllustratedStorybook],
-    mastery: list[MasteryRecord],
-    star_events: list[StarEvent],
-) -> GrowthAlbumResponse:
-    """Merge multi-studio achievements and family milestones into one chronological scrapbook."""
-    entries: list[TimelineEntry] = []
-
-    for m in milestones:
-        body_bits = []
-        if m.height_cm is not None:
-            body_bits.append(f"身高 {m.height_cm} cm")
-        if m.weight_kg is not None:
-            body_bits.append(f"体重 {m.weight_kg} kg")
-        sub = " · ".join([*body_bits, *([m.note_zh] if m.note_zh else [])])
-        entries.append(
-            TimelineEntry(
-                id=f"milestone:{m.id}",
-                kind="milestone",
-                occurred_date=m.happened_date,
-                sort_ts=f"{m.happened_date}T{m.created_at[11:19] if len(m.created_at) >= 19 else '23:59:59'}",
-                title_zh=m.title_zh,
-                subtitle_zh=sub,
-                badge_zh=MILESTONE_CATEGORY_LABELS.get(m.category, "成长脚印"),
-                icon_key=m.icon_key,
-                spoken_text=f"{m.title_zh}。{m.note_zh}" if m.note_zh else m.title_zh,
-                spoken_lang="zh-CN",
-                milestone_id=m.id,
-                height_cm=m.height_cm,
-                weight_kg=m.weight_kg,
+            note_zh = (req.note_zh or "").strip() if "note_zh" in fields else existing.note_zh
+            happened_date = (
+                normalize_happened_date(req.happened_date, app_today())
+                if "happened_date" in fields
+                else existing.happened_date
             )
-        )
-
-    for st in stickers:
-        date_part = st.created_at[:10] if len(st.created_at) >= 10 else app_today().isoformat()
-        entries.append(
-            TimelineEntry(
-                id=f"artwork:{st.id}",
-                kind="artwork",
-                occurred_date=date_part,
-                sort_ts=st.created_at,
-                title_zh=f"水彩作品：{st.english_phrase}",
-                subtitle_zh="神笔涂色板原创水彩画",
-                badge_zh="神笔画作",
-                icon_key=st.icon_key or "studio_palette",
-                image_url=st.image_url,
-                spoken_text=st.english_phrase,
-                spoken_lang="en-US",
+            icon_key = (
+                (req.icon_key if req.icon_key in ALLOWED_MILESTONE_ICONS else "star")
+                if ("icon_key" in fields and req.icon_key is not None)
+                else existing.icon_key
             )
-        )
-
-    for bk in books:
-        date_part = bk.created_at[:10] if len(bk.created_at) >= 10 else app_today().isoformat()
-        cover_url = next((p.image_url for p in bk.pages if p.image_url), None)
-        is_bedtime = bk.theme.startswith("bedtime:")
-        entries.append(
-            TimelineEntry(
-                id=f"book:{bk.id}",
-                kind="storybook",
-                occurred_date=date_part,
-                sort_ts=bk.created_at,
-                title_zh=f"《{bk.title_zh}》",
-                subtitle_zh=f"{bk.title_en} · 共 {len(bk.pages)} 页",
-                badge_zh="晚安故事" if is_bedtime else "原创绘本",
-                icon_key="star" if is_bedtime else "studio_storybook",
-                image_url=cover_url,
-                spoken_text=bk.pages[0].english_text if bk.pages else bk.title_en,
-                spoken_lang="en-US",
-                book_id=bk.id,
+            height_cm = (
+                (round(req.height_cm, 1) if req.height_cm is not None else None)
+                if "height_cm" in fields
+                else existing.height_cm
             )
-        )
-
-    mastered_skills = [r for r in mastery if r.level >= 2 and r.last_practiced]
-    for rec in mastered_skills:
-        date_part = (rec.last_practiced or "")[:10]
-        title = _FRIENDLY_SKILL_ZH.get(rec.skill_id)
-        if title is None:
-            if rec.skill_id.startswith("living_room_en_"):
-                title = "客厅实景英语互动"
-            elif rec.skill_id.startswith("living_room_"):
-                title = "客厅实景数学互动"
-            else:
-                continue
-        entries.append(
-            TimelineEntry(
-                id=f"skill:{rec.domain}:{rec.skill_id}",
-                kind="skill_badge",
-                occurred_date=date_part,
-                sort_ts=rec.last_practiced or date_part,
-                title_zh=f"点亮「{title}」{rec.level} 星勋章",
-                subtitle_zh=f"累计练习 {rec.total_attempts} 次，掌握扎实",
-                badge_zh="技能点亮",
-                icon_key="trophy_crown",
-                spoken_text=f"恭喜{child.display_name}点亮了{title}技能勋章！",
-                spoken_lang="zh-CN",
+            weight_kg = (
+                (round(req.weight_kg, 1) if req.weight_kg is not None else None)
+                if "weight_kg" in fields
+                else existing.weight_kg
             )
-        )
-
-    for ev in star_events:
-        if ev.source == "wish_redeem" or ev.delta < 0:
-            entries.append(
-                TimelineEntry(
-                    id=f"wish:{ev.id}",
-                    kind="wish_redeemed",
-                    occurred_date=ev.event_date,
-                    sort_ts=ev.created_at,
-                    title_zh=ev.reason_zh,
-                    subtitle_zh=f"用 {abs(ev.delta)} 颗努力小星星圆满兑现",
-                    badge_zh="心愿达成",
-                    icon_key="star",
-                    spoken_text=ev.reason_zh,
-                    spoken_lang="zh-CN",
+            location_zh = (req.location_zh or "").strip() if "location_zh" in fields else existing.location_zh
+            media_urls = (
+                _validate_media_list(conn, user_id, child_id, req.media_urls or [])
+                if "media_urls" in fields
+                else existing.media_urls
+            )
+            audio_url = (
+                (
+                    validate_owned_media_url_in_conn(
+                        conn, user_id, child_id, req.audio_url or "", allowed_kinds=("audio",)
+                    )
+                    if (req.audio_url or "").strip()
+                    else ""
                 )
+                if "audio_url" in fields
+                else existing.audio_url
             )
+            updated_row = conn.execute(
+                """
+                UPDATE growth_milestones
+                SET category = ?, title_zh = ?, note_zh = ?, happened_date = ?,
+                    icon_key = ?, height_cm = ?, weight_kg = ?,
+                    media_urls_json = ?, audio_url = ?, location_zh = ?
+                WHERE user_id = ? AND child_id = ? AND id = ?
+                RETURNING *
+                """,
+                (
+                    category,
+                    title_zh,
+                    note_zh,
+                    happened_date,
+                    icon_key,
+                    height_cm,
+                    weight_kg,
+                    json.dumps(media_urls, ensure_ascii=False),
+                    audio_url,
+                    location_zh,
+                    user_id,
+                    child_id,
+                    milestone_id,
+                ),
+            ).fetchone()
+            old_ids = _extract_media_ids(existing.media_urls, existing.audio_url)
+            new_ids = _extract_media_ids(media_urls, audio_url)
+            removed_ids = (
+                []
+                if milestone_id.startswith(("mls-fm-", "mls-out-"))
+                else sorted(old_ids - new_ids)
+            )
+            return _row_to_milestone(updated_row), removed_ids
 
-    entries.sort(key=lambda item: (item.occurred_date, item.sort_ts), reverse=True)
-    total_mastered = sum(1 for r in mastery if r.level >= 1)
-    return GrowthAlbumResponse(
-        child_id=child.id,
-        child_name=child.display_name,
-        total_entries=len(entries),
-        milestone_count=len(milestones),
-        artwork_count=len(stickers),
-        storybook_count=len(books),
-        mastered_skill_count=total_mastered,
-        body_growth=_compute_body_snapshot(milestones),
-        entries=entries[:100],
-    )
+    def delete_milestone(self, user_id: str, child_id: str, milestone_id: str) -> bool:
+        deleted, _ = self.delete_milestone_with_media(user_id, child_id, milestone_id)
+        return deleted
+
+    def delete_milestone_with_media(
+        self, user_id: str, child_id: str, milestone_id: str
+    ) -> tuple[bool, list[str]]:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                """DELETE FROM growth_milestones
+                   WHERE user_id = ? AND child_id = ? AND id = ?
+                   RETURNING *""",
+                (user_id, child_id, milestone_id),
+            ).fetchone()
+            if row is None:
+                return False, []
+            removed = _row_to_milestone(row)
+            if milestone_id.startswith(("mls-fm-", "mls-out-")):
+                return True, []
+            return True, sorted(_extract_media_ids(removed.media_urls, removed.audio_url))

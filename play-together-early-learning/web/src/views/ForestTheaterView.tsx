@@ -1,5 +1,5 @@
 import { ArrowLeft, Star, Theater } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { useForestTheater } from "../services/useForestTheater";
 import { canUseMicrophone, speakText, stopSpeaking } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
@@ -13,7 +13,9 @@ import type {
 } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
+import { TheaterCollectionDrawer } from "../visualizers/theater/TheaterCollectionDrawer";
 import { TheaterCurtainCall } from "../visualizers/theater/TheaterCurtainCall";
+import { TheaterCustomModal } from "../visualizers/theater/TheaterCustomModal";
 import { TheaterPlaybillLobby } from "../visualizers/theater/TheaterPlaybillLobby";
 import { TheaterReplyDock } from "../visualizers/theater/TheaterReplyDock";
 import { TheaterStageCanvas } from "../visualizers/theater/TheaterStageCanvas";
@@ -32,6 +34,8 @@ export function ForestTheaterView({
   onBack,
 }: Props): ReactElement {
   const t = useForestTheater(child, initialCursor, starSummary);
+  const [showCollection, setShowCollection] = useState(false);
+  const [showCustomModal, setShowCustomModal] = useState(false);
   const { activeScene } = t;
 
   const activeAct: TheaterAct | null = activeScene
@@ -58,7 +62,9 @@ export function ForestTheaterView({
   const activeQuickReplies: RoleplayQuickReply[] = activeScene
     ? t.encoreMode
       ? activeScene.acts.flatMap((a) => a.quick_replies).slice(0, 8)
-      : (activeAct?.quick_replies ?? activeScene.quick_replies)
+      : t.dynamicReplies.length > 0
+        ? t.dynamicReplies
+        : (activeAct?.quick_replies ?? activeScene.quick_replies)
     : [];
 
   return (
@@ -69,9 +75,8 @@ export function ForestTheaterView({
           <button
             type="button"
             onClick={() => {
-              if (t.phase !== "lobby") {
-                t.backToLobby();
-              } else {
+              if (t.phase !== "lobby") t.backToLobby();
+              else {
                 playTapPop();
                 stopSpeaking();
                 onBack();
@@ -84,8 +89,7 @@ export function ForestTheaterView({
           </button>
           <span className="hidden items-center gap-1.5 text-base font-extrabold text-[#2B241E] sm:inline-flex">
             <Theater className="h-4 w-4 text-[#8F2525]" />
-            {child.display_name} ·{" "}
-            {activeScene && t.phase !== "lobby" ? activeScene.title_zh : "AI 森林童话剧场"}
+            {child.display_name} · {activeScene && t.phase !== "lobby" ? activeScene.title_zh : "AI 森林童话剧场"}
           </span>
         </div>
 
@@ -102,15 +106,16 @@ export function ForestTheaterView({
       </header>
 
       {t.loadError ? (
-        <InlineRetryCard
-          message={t.loadError}
-          onRetry={t.retryLoad}
-          retryLabel="重新打开森林剧场"
-        />
+        <InlineRetryCard message={t.loadError} onRetry={t.retryLoad} retryLabel="重新打开森林剧场" />
       ) : t.scenarios.length === 0 ? (
         <p className="py-12 text-center font-bold text-[#68594B]">正在点亮森林剧场小串灯...</p>
       ) : t.phase === "lobby" || !activeScene || !activeAct ? (
         <>
+          {t.actionError && (
+            <div role="alert" className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-2.5 text-sm font-bold text-[#B84A24]">
+              {t.actionError}
+            </div>
+          )}
           {t.resumableShow && (
             <button
               type="button"
@@ -131,6 +136,11 @@ export function ForestTheaterView({
           <TheaterPlaybillLobby
             scenarios={t.scenarios}
             completedShowIds={t.completedShowIds}
+            badgeCount={t.collection.unlocked_badges.length}
+            roleSwapMode={t.roleSwapMode}
+            onToggleRoleSwap={t.setRoleSwapMode}
+            onOpenCustomModal={() => setShowCustomModal(true)}
+            onOpenCollection={() => setShowCollection(true)}
             onSelectShow={t.openShow}
           />
         </>
@@ -167,9 +177,7 @@ export function ForestTheaterView({
               })
             }
             onSpeakCue={() =>
-              void speakText(stageActionZh || activeAct.stage_cue_zh, "zh-CN", {
-                style: "story_zh",
-              })
+              void speakText(stageActionZh || activeAct.stage_cue_zh, "zh-CN", { style: "story_zh" })
             }
             onSpeakWord={(w) =>
               void speakText(w, "en-US", {
@@ -183,27 +191,48 @@ export function ForestTheaterView({
           <TheaterReplyDock
             scenario={activeScene}
             actNumber={t.actNumber}
+            roleSwap={t.roleSwapMode}
             stageClosing={t.stageClosing}
             latestExchange={latestExchange}
             quickReplies={activeQuickReplies}
             canMic={canUseMicrophone()}
             recording={t.recording}
+            recastRecording={t.recastRecording}
+            recastMessage={t.recastMessage}
             thinking={t.thinking}
             actionError={t.actionError}
             onVoiceSpeak={() => void t.handleVoiceSpeak()}
+            onPreviewQuickReply={(qr) =>
+              void speakText(qr.label_en, "en-US", { voice: "coral", style: "kid_cheerful" })
+            }
             onPickQuickReply={(qr) => {
               playTapPop();
               void t.sendUtterance(qr.label_en, activeScene, qr.prop_icon || qr.icon_key);
             }}
             onSpeakRecast={(text) =>
-              void speakText(text, "en-US", {
-                voice: "coral",
-                style: "kid_cheerful",
-              })
+              void speakText(text, "en-US", { voice: "coral", style: "kid_cheerful" })
             }
+            onRecastRepeat={t.runRecastRepeat}
             onEnterCurtainCall={t.enterCurtainCall}
           />
         </div>
+      )}
+
+      {showCollection && (
+        <TheaterCollectionDrawer
+          collection={t.collection}
+          onClose={() => setShowCollection(false)}
+        />
+      )}
+      {showCustomModal && (
+        <TheaterCustomModal
+          creating={t.creatingCustom}
+          onClose={() => setShowCustomModal(false)}
+          onCreate={async (req) => {
+            const ok = await t.createAndOpenCustomShow(req);
+            if (ok) setShowCustomModal(false);
+          }}
+        />
       )}
     </div>
   );

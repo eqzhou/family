@@ -10,6 +10,9 @@ interface Props {
   difficultyLabel: string;
   onNextRound: () => void;
   onRestBack?: () => void;
+  upgradeLabel?: string;
+  onUpgrade?: () => void;
+  metricLabel?: string;
 }
 
 export function FlashRoundSummaryCard({
@@ -17,6 +20,9 @@ export function FlashRoundSummaryCard({
   difficultyLabel,
   onNextRound,
   onRestBack,
+  upgradeLabel,
+  onUpgrade,
+  metricLabel = "一眼看准",
 }: Props): ReactElement {
   return (
     <div className="animate-pop mx-auto flex w-full max-w-lg flex-col items-center gap-4 rounded-3xl border-2 border-[#2B241E]/20 bg-gradient-to-br from-[#FFF9EA] via-[#FFFDF8] to-[#F3FBF6] p-5 text-center shadow-sm sm:p-6">
@@ -37,7 +43,7 @@ export function FlashRoundSummaryCard({
       <div className="w-full rounded-2xl border border-[#2B241E]/12 bg-white/90 p-3">
         <div className="mb-2 flex items-center justify-between text-xs font-extrabold text-[#68594B]">
           <span>点数字再听听</span>
-          <span>一眼看准 {summary.firstTryCount} / {summary.totalCount}</span>
+          <span>{metricLabel} {summary.firstTryCount} / {summary.totalCount}</span>
         </div>
         <div className="grid grid-cols-3 gap-2 min-[400px]:grid-cols-5">
           {summary.items.map((item, idx) => (
@@ -78,6 +84,19 @@ export function FlashRoundSummaryCard({
           <Volume2 className="h-4 w-4" />
         </button>
       </div>
+
+      {upgradeLabel && onUpgrade && (
+        <button
+          type="button"
+          onClick={() => {
+            playTapPop();
+            onUpgrade();
+          }}
+          className="tactile-btn w-full rounded-full border-[#2B241E] bg-[#DCEAF7] px-5 py-2.5 text-sm font-extrabold text-[#204E7A]"
+        >
+          ⚡ {upgradeLabel}
+        </button>
+      )}
 
       <div className="grid w-full grid-cols-1 gap-2.5 sm:grid-cols-2">
         {onRestBack && (

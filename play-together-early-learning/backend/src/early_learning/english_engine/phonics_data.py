@@ -32,7 +32,7 @@ PHONICS_LETTER_SOUND_TTS: dict[str, str] = {
     "z": "zzz",
 }
 
-_EDIBLE_WORDS = frozenset({"apple", "banana", "milk", "egg", "strawberry"})
+_EDIBLE_WORDS = frozenset({"apple", "banana", "milk", "egg", "strawberry", "watermelon"})
 _UNCOUNTABLE_WORDS = frozenset({"milk"})
 _PLURAL_BODY_WORDS = frozenset({"hands"})
 
@@ -61,6 +61,26 @@ SENTENCE_CHUNKS_BY_CATEGORY: dict[str, tuple[str, ...]] = {
     "action": (
         "Ready, set, {word}! Which picture shows {word}?",
         "Let's move our body and {word}! Tap {word}!",
+    ),
+    "body": (
+        "Wiggle and touch your {word}! Find {word}!",
+        "Where {be_verb} your {word}? Tap {word}!",
+    ),
+    "family": (
+        "I love my {word}! Give a warm hug to {word}!",
+        "Say hello to {word}! Who is {word}?",
+    ),
+    "weather": (
+        "Look out the window! I see {word}! Tap {word}!",
+        "What weather is it today? {word}!",
+    ),
+    "feeling": (
+        "How do you feel today? Show a {word} face!",
+        "Look at the smile! I feel so {word}!",
+    ),
+    "home": (
+        "Look around our cozy home! Can you find the {word}?",
+        "Let's use {article_word} at home! Tap {word}!",
     ),
     "body_family": (
         "Wiggle and touch your {word}! Find {word}!",

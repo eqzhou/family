@@ -1,4 +1,4 @@
-import { Clapperboard, Crown, Sparkles, Star } from "lucide-react";
+import { Clapperboard, Crown, Repeat2, Sparkles, Star } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import type { RoleplayScenario, TheaterCategory } from "../../types/api";
 import { TokenIllustration } from "../SvgIcons";
@@ -6,6 +6,11 @@ import { TokenIllustration } from "../SvgIcons";
 interface Props {
   scenarios: RoleplayScenario[];
   completedShowIds: string[];
+  badgeCount?: number;
+  roleSwapMode: boolean;
+  onToggleRoleSwap: (next: boolean) => void;
+  onOpenCustomModal: () => void;
+  onOpenCollection: () => void;
   onSelectShow: (scenario: RoleplayScenario) => void;
 }
 
@@ -20,6 +25,11 @@ const CATEGORIES: Array<"全部" | TheaterCategory> = [
 export function TheaterPlaybillLobby({
   scenarios,
   completedShowIds,
+  badgeCount = 0,
+  roleSwapMode,
+  onToggleRoleSwap,
+  onOpenCustomModal,
+  onOpenCollection,
   onSelectShow,
 }: Props): ReactElement {
   const [filter, setFilter] = useState<"全部" | TheaterCategory>("全部");
@@ -37,18 +47,46 @@ export function TheaterPlaybillLobby({
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-[#2B241E] sm:text-2xl">
-                森林童话剧场 · 选一部好戏拉开大幕
+                森林童话剧场 · {scenarios.length} 部好戏等你开演
               </h1>
               <p className="text-xs font-semibold text-[#68594B] sm:text-sm">
-                每部剧共 3 幕互动演出，角色各有专属声线，集满 3 件舞台道具就能登台谢幕领勋章！
+                支持年龄自适应句长、前幕剧情呼应、角色反串当店长与专属定制剧场！
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D89216]/45 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A]">
+          <button
+            type="button"
+            onClick={onOpenCollection}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#D89216] bg-[#FEF6E0] px-4 py-1.5 text-xs font-extrabold text-[#7D520A] hover:bg-[#FDE68A]"
+          >
             <Crown className="h-4 w-4 text-[#D89216]" />
-            已演完 {completedShowIds.length} / {scenarios.length} 部剧目
-          </span>
+            收藏柜 · {Math.max(badgeCount, completedShowIds.length)} 枚勋章
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-pressed={roleSwapMode}
+            onClick={() => onToggleRoleSwap(!roleSwapMode)}
+            className={`inline-flex items-center gap-1.5 rounded-full border-2 px-4 py-1.5 text-xs font-extrabold transition sm:text-sm ${
+              roleSwapMode
+                ? "border-[#312E81] bg-[#EEF2FF] text-[#312E81]"
+                : "border-[#2B241E]/22 bg-white text-[#68594B]"
+            }`}
+          >
+            <Repeat2 className="h-4 w-4" />
+            {roleSwapMode ? "角色反串已开启：宝贝当店长！" : "切换「角色反串模式」"}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenCustomModal}
+            className="inline-flex items-center gap-1.5 rounded-full border-2 border-[#8F2525] bg-[#8F2525] px-4 py-1.5 text-xs font-extrabold text-[#FEF08A] sm:text-sm"
+          >
+            <Sparkles className="h-4 w-4" /> 自选主角定制小剧场
+          </button>
         </div>
 
         <nav className="flex flex-wrap gap-2">
@@ -126,12 +164,11 @@ export function TheaterPlaybillLobby({
 
               <div className="flex items-center justify-between border-t border-[#2B241E]/10 pt-3 text-xs font-extrabold">
                 <span className="text-[#68594B]">
-                  主演：{sc.host_name_zh}
-                  {sc.co_star_name_zh ? ` & ${sc.co_star_name_zh}` : ""}
+                  {roleSwapMode ? "你将扮演：小店长 / 主持人" : `主演：${sc.host_name_zh}`}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#8F2525] px-3.5 py-1.5 text-white transition group-hover:bg-[#A93226]">
                   <Sparkles className="h-3.5 w-3.5 text-[#FEF08A]" />
-                  {done ? "再演一遍" : "拉开大幕 →"}
+                  {roleSwapMode ? "反串开演 →" : done ? "再演一遍" : "拉开大幕 →"}
                 </span>
               </div>
             </button>

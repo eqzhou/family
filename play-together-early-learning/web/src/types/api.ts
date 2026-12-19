@@ -65,8 +65,15 @@ export type {
   MissionStep,
   ParentReport,
   PrintableAnswerItem,
+  PrintableEnglishMatchDTO,
+  PrintableMathItem,
+  PrintablePrintKind,
+  PrintableSpatialItem,
   PrintableSubject,
+  PrintableTracingItem,
   PrintableWorksheetDTO,
+  CompletePrintableReq,
+  CompletePrintableRes,
   ReviewDueReason,
   ReviewItem,
   ReviewQueueSummary,
@@ -90,6 +97,10 @@ export interface ChildProfile {
   math_stage: MathStageCode;
   english_stage: EnglishStageCode;
   daily_limit_seconds: number;
+  birth_date?: string;
+  gender?: "" | "girl" | "boy" | "other";
+  hidden_studios?: string[];
+  bedtime_hour?: number;
 }
 
 export interface MaskedSlotSummary {
@@ -117,6 +128,7 @@ export interface EarnedSticker {
   quantity: number;
   image_url: string | null;
   sketch_url: string | null;
+  audio_url?: string | null;
   model_used: string;
   created_at: string;
 }
@@ -127,6 +139,7 @@ export interface IllustratedStoryPage {
   chinese_caption: string;
   highlight_words: string[];
   scene_illustration_en?: string;
+  parent_prompt_zh?: string;
   image_url: string | null;
 }
 
@@ -143,7 +156,13 @@ export interface IllustratedStorybook {
   character_bible_en?: string;
   setting_en?: string;
   art_style_en?: string;
+  art_style_key?: string;
   story_idea_zh?: string;
+  review_questions?: string[];
+  is_favorite?: boolean;
+  is_read?: boolean;
+  sequel_of_id?: string;
+  episode_number?: number;
   pages: IllustratedStoryPage[];
   model_used: string;
   created_at: string;
@@ -154,6 +173,7 @@ export interface BootstrapDTO {
   time_gates: Record<string, TimeGateState>;
   review_queues?: Record<string, ReviewQueueSummary>;
   star_summaries?: Record<string, ChildStarSummary>;
+  star_jar_skins?: Record<string, import("./w4a").StarJarSkinId>;
   resume_states?: Record<string, ResumeState | null>;
   parent_pin_status?: ParentPinStatus;
   budget: BudgetSummary;
@@ -182,7 +202,10 @@ export type {
   BedtimePlaylistItem,
   BedtimePlaylistResponse,
   BedtimeSeries,
+  BedtimeSootheTheme,
   CreateBedtimeTaleReq,
+  ParentVoicePlayMode,
+  UpdateBedtimePreferencesReq,
 } from "./bedtime";
 
 export type {
@@ -222,3 +245,25 @@ export type {
   TimelineEntry,
   TimelineEntryKind,
 } from "./companion";
+
+export type {
+  BadgeCategory,
+  BadgeStatus,
+  CoPlayAnswerResult,
+  CoPlayChoice,
+  CoPlayKind,
+  CoPlayRoundDTO,
+  CoPlayTeacherCard,
+  DailyPlanBucket,
+  DailyPlanDTO,
+  DailyPlanStep,
+  FamilySharedWish,
+  FamilyWishesBundle,
+  JarSkinStatus,
+  SaveStickerBoardReq,
+  SiblingContribution,
+  StarJarSkinId,
+  StickerAlbumDTO,
+  StickerPlacement,
+  StickerSceneId,
+} from "./w4a";

@@ -11,6 +11,7 @@ import type { HeartbeatSource } from "../types/api";
 interface Props {
   childId: string;
   source: HeartbeatSource;
+  exemptTimeLock?: boolean;
   onBack: () => void;
   children: ReactElement;
 }
@@ -18,8 +19,17 @@ interface Props {
 const GRACE_SECONDS = 90;
 const EYE_EXERCISE_SECONDS = 20;
 
-export function LearningTimeGuard({ childId, source, onBack, children }: Props): ReactElement {
-  const { gate, locked, errorMessage, updateGate } = useChildHeartbeat(childId, source);
+export function LearningTimeGuard({
+  childId,
+  source,
+  exemptTimeLock = false,
+  onBack,
+  children,
+}: Props): ReactElement {
+  const { gate, locked, errorMessage, updateGate } = useChildHeartbeat(
+    exemptTimeLock ? null : childId,
+    source,
+  );
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [unlockError, setUnlockError] = useState("");
@@ -44,12 +54,14 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
   }, [gate]);
 
   useEffect(() => {
+    if (exemptTimeLock) return;
     setLockedGateHandler(updateGate);
     return () => setLockedGateHandler(null);
-  }, [updateGate]);
+  }, [exemptTimeLock, updateGate]);
 
-  const inGrace = locked && graceLeftSec > 0;
-  const showLockModal = locked && !inGrace;
+  const effectiveLocked = exemptTimeLock ? false : locked;
+  const inGrace = effectiveLocked && graceLeftSec > 0;
+  const showLockModal = effectiveLocked && !inGrace;
 
   useEffect(() => {
     if (showLockModal) {
@@ -86,7 +98,11 @@ export function LearningTimeGuard({ childId, source, onBack, children }: Props):
   useEffect(() => {
     if (eyeRestDone && showLockModal) playSuccessChime();
   }, [eyeRestDone, showLockModal]);
-  const windDown = !locked && isWindDownGate(gate);
+  const windDown = !effectiveLocked && isWindDownGate(gate);
+
+  if (exemptTimeLock) {
+    return children;
+  }
 
   return (
     <>

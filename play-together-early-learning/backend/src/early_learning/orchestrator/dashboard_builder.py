@@ -129,5 +129,16 @@ def attach_completed_mission_report(
         report.focus_points = ["下次可以挑一道示范题，和孩子一起慢慢试。", *report.focus_points[:2]]
     elif not full_group:
         report.summary_headline = f"本组陪玩了 {len(played)}/{len(session.steps)} 张卡。"
+    report = report.model_copy(
+        update={
+            "practiced_skills": list(dict.fromkeys(practiced_math)),
+            "struggled_skills": list(dict.fromkeys(struggles)),
+            "english_words": list(dict.fromkeys(words)),
+            "track_summaries": [report.summary_headline] if report.summary_headline else [],
+        }
+    )
     repo.save_report(user_id, report, complete_mission=full_group)
-    result.parent_report = report
+    latest = repo.get_latest_report(user_id, session.child_id)
+    result.parent_report = (
+        latest if latest is not None and latest.report_date == report.report_date else report
+    )

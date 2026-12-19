@@ -288,6 +288,28 @@ ROLEPLAY_SCENARIOS: tuple[RoleplayScenario, ...] = (
             ("night_friends", "Good night, friends!", "hands"),
         ), "Sweet dreams, our little friend!"),
     ], tts_style="theater_bedtime"),
+    _show("bedtime_moon_train", "月亮晚安小列车", "Moonlight Goodnight Train", "睡前晚安", "night",
+          ("兔兔列车长", "Momo", "rabbit", "marin"), ("瞌睡小黄鸭", "Daisy", "duck", "coral"),
+          "#EEF2FF", "月亮列车晚安小乘客", "Choo-choo, good night! Sweet dreams on our sleepy moon train!", [
+        _act(1, "登上晚安车厢", "银色月光照亮站台，小兔轻轻拉响软软车铃", "All aboard the moon train! Who is riding with us tonight?", "选一位小伙伴一起上车，轻轻说名称就好。", (
+            ("train_bear", "My bear is here!", "bear"),
+            ("train_rabbit", "My rabbit is here!", "rabbit"),
+            ("train_duck", "My duck is here!", "duck"),
+            ("train_star", "A little star is here!", "star"),
+        )),
+        _act(2, "铺好云朵小被子", "车厢摇摇晃晃，小黄鸭递来温热牛奶和睡前绘本", "The moon train is rocking gently. What helps us feel sleepy?", "挑一个安静睡前仪式，放慢语速轻声说。", (
+            ("train_milk", "Warm milk, please!", "milk"),
+            ("train_story", "A bedtime story!", "studio_storybook"),
+            ("train_sleep", "Time to close eyes!", "sleep"),
+            ("train_bus", "A slow train ride!", "bus"),
+        ), "Choo-choo, so soft and cozy!"),
+        _act(3, "挥手向月亮道晚安", "列车开进云朵车站，窗外月亮温柔微笑", "Look out the window! Who shall we whisper good night to?", "轻声说一句晚安，盖好小被子准备入梦。", (
+            ("bye_moon", "Good night, moon!", "queen"),
+            ("bye_momo", "Good night, Momo!", "rabbit"),
+            ("bye_daisy", "Good night, Daisy!", "duck"),
+            ("bye_world", "Good night, sweet world!", "hands"),
+        ), "Shhh... sweet dreamy night!"),
+    ], tts_style="theater_bedtime"),
 )
 
 SCENARIOS_BY_ID: dict[str, RoleplayScenario] = {show.id: show for show in ROLEPLAY_SCENARIOS}

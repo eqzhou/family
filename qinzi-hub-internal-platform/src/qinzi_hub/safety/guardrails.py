@@ -97,6 +97,47 @@ def evaluate_time_gate(
     )
 
 
+DRAWING_STYLE_PROMPTS: dict[str, str] = {
+    "watercolor": (
+        "hand-painted watercolor and soft gouache with delicate colored-pencil linework "
+        "on textured cream cotton paper, warm golden-hour lighting, Beatrix Potter and Ghibli inspired"
+    ),
+    "clay": (
+        "adorable handcrafted polymer clay miniature diorama, soft matte rounded clay textures, "
+        "warm studio tabletop lighting, subtle depth of field, cozy stop-motion storybook look"
+    ),
+    "sticker": (
+        "charming 3D puffy vinyl die-cut sticker art with crisp cream border, glossy soft highlights, "
+        "vibrant pastel storybook colors, cute kawaii rounded proportions on a dreamy soft backdrop"
+    ),
+    "guofeng": (
+        "traditional Chinese mineral-pigment watercolor (qinglv shanshui) picture-book illustration, "
+        "delicate ink outlines on warm rice paper, emerald blue-green hills, auspicious soft clouds"
+    ),
+    "crayon": (
+        "warm nostalgic oil-pastel and wax-crayon children's journal sketch on slightly grainy sketchbook "
+        "paper, playful visible crayon hatching, joyful hand-made colors and soft sunlit atmosphere"
+    ),
+}
+
+
+def resolve_drawing_style_prompt(style: str) -> str:
+    """Return a child-safe English art-direction clause for a known drawing style."""
+    return DRAWING_STYLE_PROMPTS.get(style.strip().lower(), DRAWING_STYLE_PROMPTS["watercolor"])
+
+
+def _clean_art_phrase(parts: tuple[str, ...], default_phrase: str) -> str:
+    safe_parts = [
+        re.sub(r"[^a-zA-Z0-9\s,.'-]", "", part).strip().lower()
+        for part in parts
+        if part.strip()
+    ]
+    core_phrase = " ".join(safe_parts) or default_phrase
+    for bad in _UNSAFE_CHILD_PATTERNS:
+        core_phrase = re.sub(rf"\b{re.escape(bad)}\b", "happy", core_phrase)
+    return core_phrase
+
+
 def sanitize_magic_canvas_prompt(
     number_word: str,
     color_word: str,
@@ -104,28 +145,34 @@ def sanitize_magic_canvas_prompt(
     prep_phrase: str = "",
     *,
     has_child_sketch: bool = False,
+    style: str = "watercolor",
 ) -> str:
-    """Build a rich Bologna-style watercolor storybook prompt from child-safe English phrases."""
-    safe_parts = [
-        re.sub(r"[^a-zA-Z0-9\s,.'-]", "", part).strip().lower()
-        for part in (number_word, color_word, noun_word, prep_phrase)
-        if part.strip()
-    ]
-    core_phrase = " ".join(safe_parts) or "two fluffy yellow ducklings by a sunny pond"
-    for bad in _UNSAFE_CHILD_PATTERNS:
-        core_phrase = core_phrase.replace(bad, "happy")
-
+    """Build a child-safe picture-book prompt supporting 5 curated illustration styles."""
+    core_phrase = _clean_art_phrase(
+        (number_word, color_word, noun_word, prep_phrase),
+        "two fluffy yellow ducklings by a sunny pond",
+    )
+    style_desc = resolve_drawing_style_prompt(style)
     if has_child_sketch:
         return (
             f"Transform this child's hand-drawn doodle into an enchanting award-winning children's "
             f"picture book illustration depicting: {core_phrase}. Faithfully preserve the child's "
-            "original composition, character placement, poses, and chosen colors while rendering "
-            "with hand-painted watercolor washes, soft colored-pencil textures on warm cotton paper, "
-            "gentle golden sunlight, rich storybook background details, wholesome and joyful, no text or letters."
+            f"original composition, character placement, poses, and chosen colors. Art style: {style_desc}. "
+            "Wholesome and joyful, rich storybook background details, strictly no text, letters, or watermarks."
         )
     return (
         f"Award-winning children's picture book full-bleed illustration of {core_phrase}. "
-        "Hand-painted watercolor and soft gouache with delicate colored-pencil linework on textured "
-        "cream paper, warm golden-hour lighting, expressive adorable characters, lush storybook "
-        "scenery inspired by Beatrix Potter and Ghibli picture books, joyful atmosphere, no text or watermarks."
+        f"Art style: {style_desc}. Expressive adorable characters, lush storybook scenery, "
+        "wholesome joyful atmosphere, strictly no text, letters, or watermarks."
+    )
+
+
+def sanitize_coloring_lineart_prompt(idea_en: str) -> str:
+    """Build a crisp black-and-white printable coloring-book outline prompt."""
+    core_phrase = _clean_art_phrase((idea_en,), "a smiling cute baby dinosaur in a sunny garden")
+    return (
+        f"Simple children's coloring book page line art illustration of {core_phrase}. "
+        "Pure solid white background, bold crisp uniform black ink outlines ONLY, completely enclosed "
+        "large open shapes easy for a 4-year-old to color inside, minimal uncluttered cute details, "
+        "STRICTLY NO color, NO shading, NO gray tones, NO hatching, NO gradients, NO text, NO letters, NO border frame."
     )

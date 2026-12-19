@@ -30,11 +30,13 @@ export function MathProblemBoard({
   onSubmitAnswer,
 }: MathStageProps): ReactElement {
   const [makeTenAnimated, setMakeTenAnimated] = useState(false);
+  const [crossedCells, setCrossedCells] = useState<number[]>([]);
   const [countedCells, setCountedCells] = useState<string[]>([]);
   const [lastTappedAns, setLastTappedAns] = useState<string | null>(null);
 
   useEffect(() => {
     setMakeTenAnimated(false);
+    setCrossedCells([]);
     setCountedCells([]);
     setLastTappedAns(null);
   }, [problem.problem_id]);
@@ -120,11 +122,85 @@ export function MathProblemBoard({
           spec={spec}
           problemId={problem.problem_id}
           keepVisible={guided || feedbackStatus === "retry"}
+          disabled={disabled}
+          guided={guided}
+          expectedAnswer={problem.expected_answer}
+          onSubmitShopAnswer={handleChoose}
         />
       );
     }
 
     if (spec.kind === "ten_frame" && spec.frame_cells === 20) {
+      const crossTarget = spec.break_ten_cross_out ?? 0;
+      if (crossTarget > 0) {
+        const leftCount = spec.primary_count;
+        const rightCount = spec.secondary_count;
+        const leftRemaining = Math.max(0, leftCount - crossedCells.length);
+        const toggleCross = (idx: number) => {
+          setCrossedCells((prev) => {
+            if (prev.includes(idx)) {
+              playTapPop();
+              return prev.filter((x) => x !== idx);
+            }
+            playMarimbaStep(prev.length);
+            void speakText(String(prev.length + 1), "zh-CN");
+            return [...prev, idx];
+          });
+        };
+        return (
+          <div className="flex flex-col items-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <div className="grid grid-cols-5 gap-1.5 rounded-2xl border-2 border-[#D96B43]/40 bg-[#FFF9F2] p-2.5 sm:gap-2 sm:p-3">
+                {Array.from({ length: 10 }, (_, idx) => {
+                  const hasItem = idx < leftCount;
+                  const crossed = crossedCells.includes(idx);
+                  return (
+                    <button
+                      key={`bt-l-${idx}`}
+                      type="button"
+                      disabled={!hasItem}
+                      aria-label={crossed ? `取消划掉第 ${idx + 1} 个` : `划掉第 ${idx + 1} 个`}
+                      onClick={() => toggleCross(idx)}
+                      className={`relative flex size-[min(12vw,48px)] items-center justify-center rounded-xl border-2 transition sm:h-13 sm:w-13 ${
+                        crossed
+                          ? "border-[#D96B43] bg-[#FFF0E8] opacity-50"
+                          : hasItem
+                            ? "border-[#2B241E]/25 bg-white hover:border-[#D96B43]"
+                            : "border-dashed border-[#2B241E]/15 bg-transparent"
+                      }`}
+                    >
+                      {hasItem && <TokenIllustration iconKey={spec.icon_key} size={32} />}
+                      {crossed && (
+                        <span className="absolute inset-0 flex items-center justify-center text-2xl font-extrabold text-[#D96B43]">
+                          ✕
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {renderSingleFrame("bt-right", 10, 0, rightCount)}
+            </div>
+            <p className="rounded-xl bg-[#FEF6E0] px-3.5 py-1 text-xs font-extrabold text-[#7D520A]">
+              点满十盒里的图案划掉 {crossTarget} 个（已划 {crossedCells.length} 个 → 盒内剩{" "}
+              {leftRemaining} 个 + 右边 {rightCount} 个 = ?）
+            </p>
+            {crossedCells.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  playTapPop();
+                  setCrossedCells([]);
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/25 bg-white px-3 py-1 text-[11px] font-extrabold text-[#2B241E]"
+              >
+                <RotateCcw className="h-3 w-3" /> 还原划掉
+              </button>
+            )}
+          </div>
+        );
+      }
+
       const needForTen = Math.max(0, 10 - spec.primary_count);
       const moved = makeTenAnimated ? Math.min(needForTen, spec.secondary_count) : 0;
       return (
@@ -208,7 +284,7 @@ export function MathProblemBoard({
 
       {renderVisual()}
 
-      {problem.input_mode === "keypad" && (
+      {problem.input_mode === "keypad" && spec.kind !== "mini_shop" && (
         <div className="grid w-full max-w-md grid-cols-5 gap-2 pt-2 sm:max-w-xl sm:grid-cols-7 sm:gap-2.5">
           {keypadNumbers.map((num) => {
             const valStr = String(num);

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from qinzi_hub.repository.schema_extensions import apply_schema_extensions
+
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
@@ -268,6 +270,11 @@ CHILD_OWNED_TABLES = (
     "growth_milestones",
     "family_habits",
     "family_habit_checkins",
+    "theater_collections",
+    "family_media",
+    "bedtime_preferences",
+    "child_badge_unlocks",
+    "child_sticker_boards",
 )
 
 
@@ -277,6 +284,7 @@ def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> 
     conn.executescript(AUTH_SCHEMA_SQL)
     conn.executescript(PROGRESS_SCHEMA_SQL)
     conn.executescript(COMPANION_SCHEMA_SQL)
+    apply_schema_extensions(conn)
     conn.execute("BEGIN IMMEDIATE")
     for table, index_columns in TENANT_TABLES.items():
         columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}

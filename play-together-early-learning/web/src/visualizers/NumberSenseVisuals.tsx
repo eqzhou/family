@@ -1,13 +1,18 @@
-import { Eye, Handshake, Sparkles } from "lucide-react";
+import { Eye, Handshake } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
 import { speakText } from "../speech/speechBridge";
 import type { MathVisualSpec } from "../types/api";
+import { MissionMiniShopWidget } from "./MissionMiniShopWidget";
 import { TokenIllustration } from "./SvgIcons";
 
 interface Props {
   spec: MathVisualSpec;
   problemId: string;
   keepVisible?: boolean;
+  disabled?: boolean;
+  guided?: boolean;
+  expectedAnswer?: string;
+  onSubmitShopAnswer?: (answer: string) => void;
 }
 
 const DICE_SLOTS: Record<number, number[]> = {
@@ -19,7 +24,15 @@ const DICE_SLOTS: Record<number, number[]> = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
-export function NumberSenseVisualRenderer({ spec, problemId, keepVisible = false }: Props): ReactElement | null {
+export function NumberSenseVisualRenderer({
+  spec,
+  problemId,
+  keepVisible = false,
+  disabled = false,
+  guided = false,
+  expectedAnswer = "",
+  onSubmitShopAnswer,
+}: Props): ReactElement | null {
   const [flashVisible, setFlashVisible] = useState(true);
   const [paired, setPaired] = useState(false);
   const [frogPos, setFrogPos] = useState(spec.line_start ?? 0);
@@ -200,23 +213,14 @@ export function NumberSenseVisualRenderer({ spec, problemId, keepVisible = false
 
   if (spec.kind === "mini_shop") {
     return (
-      <div className="flex flex-wrap items-center justify-center gap-5 rounded-2xl border-2 border-[#2B241E]/20 bg-[#FFFDF8] px-6 py-4">
-        <TokenIllustration iconKey={spec.icon_key} size={74} />
-        <div className="space-y-1 text-left">
-          <div className="inline-flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#D89216]" />
-            <span className="text-lg font-extrabold text-[#2B241E]">{spec.shop_item_name_zh}</span>
-            <span className="rounded-full bg-[#D96B43] px-3 py-0.5 text-sm font-extrabold text-white">
-              ¥ {spec.shop_price} 元
-            </span>
-          </div>
-          <p className="text-xs font-bold text-[#68594B]">
-            {spec.shop_mode === "make_change"
-              ? `付出 1 张 10 元纸币，点下方数字选出应找回几元！`
-              : `在下方数字键盘选出需要支付的元数！`}
-          </p>
-        </div>
-      </div>
+      <MissionMiniShopWidget
+        spec={spec}
+        problemId={problemId}
+        disabled={disabled}
+        guided={guided}
+        expectedAnswer={expectedAnswer}
+        onSubmitAnswer={(ans) => onSubmitShopAnswer?.(ans)}
+      />
     );
   }
 

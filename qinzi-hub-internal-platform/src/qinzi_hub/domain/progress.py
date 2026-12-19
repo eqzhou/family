@@ -22,6 +22,7 @@ StudioId = Literal[
     "drawing_book",
     "growth_album",
     "family_moments",
+    "weekend_outing",
 ]
 
 STUDIO_TITLES_ZH: dict[str, str] = {
@@ -39,6 +40,7 @@ STUDIO_TITLES_ZH: dict[str, str] = {
     "drawing_book": "神笔涂色板",
     "growth_album": "小脚印·成长册",
     "family_moments": "家庭时光·陪伴卡",
+    "weekend_outing": "周末亲子·出游副驾驶",
 }
 
 ALLOWED_STUDIO_IDS: frozenset[str] = frozenset(STUDIO_TITLES_ZH.keys())
@@ -66,6 +68,8 @@ _ALLOWED_CURSOR_KEYS: frozenset[str] = frozenset(
         "total_steps",
         "completed",
         "category",
+        "day_memory",
+        "wish_title",
     }
 )
 

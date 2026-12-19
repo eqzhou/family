@@ -4,11 +4,8 @@ import type {
   EarnedSticker,
   IllustratedStorybook,
   MasteryRecord,
-  MathProblem,
   MissionSession,
   ParentDashboardDTO,
-  PrintableSubject,
-  PrintableWorksheetDTO,
   RoleplayScenario,
   RoleplayTurnResponse,
   StepSubmissionResult,
@@ -21,9 +18,16 @@ import { adminApi } from "./adminApi.ts";
 import { authApi } from "./authApi.ts";
 import { bedtimeApi } from "./bedtimeApi.ts";
 import { companionApi } from "./companionApi.ts";
+import { drawingApi } from "./drawingApi.ts";
+import { englishLabApi } from "./englishLabApi.ts";
 import { growthApi } from "./growthApi.ts";
 import { requestJson } from "./httpCore.ts";
+import { mathLabApi } from "./mathLabApi.ts";
+import { outingApi } from "./outingApi.ts";
+import { printableApi } from "./printableApi.ts";
 import { progressApi } from "./progressApi.ts";
+import { storybookApi } from "./storybookApi.ts";
+import { w4aApi } from "./w4aApi.ts";
 
 export {
   AuthRequiredError,
@@ -31,6 +35,7 @@ export {
   RateLimitError,
   notifyAuthRequired,
   notifyRateLimit,
+  setActiveParentPin,
   setAuthRequiredHandler,
   setRateLimitHandler,
   setLockedGateHandler,
@@ -41,8 +46,15 @@ export const apiClient = {
   ...adminApi,
   ...bedtimeApi,
   ...companionApi,
+  ...drawingApi,
+  ...englishLabApi,
   ...growthApi,
+  ...mathLabApi,
+  ...outingApi,
+  ...printableApi,
   ...progressApi,
+  ...storybookApi,
+  ...w4aApi,
 
   getBootstrap(): Promise<BootstrapDTO> {
     return requestJson<BootstrapDTO>("/api/bootstrap");
@@ -52,10 +64,11 @@ export const apiClient = {
     childId: string,
     track: TrainingTrack = "math",
     resume = true,
+    scene = "all",
   ): Promise<MissionSession> {
     return requestJson<MissionSession>("/api/sessions/start", {
       method: "POST",
-      body: JSON.stringify({ child_id: childId, track, resume }),
+      body: JSON.stringify({ child_id: childId, track, resume, scene }),
     });
   },
 
@@ -101,6 +114,7 @@ export const apiClient = {
       prepPhrase?: string;
       customIdea?: string;
       sketchDataUrl?: string;
+      style?: string;
     },
   ): Promise<EarnedSticker> {
     return requestJson<EarnedSticker>("/api/magic-canvas", {
@@ -113,6 +127,7 @@ export const apiClient = {
         prep_phrase: payload.prepPhrase ?? "",
         custom_idea: payload.customIdea ?? "",
         sketch_data_url: payload.sketchDataUrl ?? "",
+        ...(payload.style ? { style: payload.style } : {}),
       }),
     });
   },
@@ -135,6 +150,9 @@ export const apiClient = {
       setting?: string;
       theme?: string;
       customIdea?: string;
+      artStyleKey?: string;
+      pageCount?: 4 | 6 | 8;
+      includeChildProfile?: boolean;
     },
   ): Promise<IllustratedStorybook> {
     return requestJson<IllustratedStorybook>("/api/storybooks/generate", {
@@ -145,12 +163,21 @@ export const apiClient = {
         setting: payload.setting ?? "",
         theme: payload.theme ?? "",
         custom_idea: payload.customIdea ?? "",
+        ...(payload.artStyleKey ? { art_style_key: payload.artStyleKey } : {}),
+        ...(payload.pageCount ? { page_count: payload.pageCount } : {}),
+        ...(payload.includeChildProfile ? { include_child_profile: true } : {}),
       }),
     });
   },
 
-  listStorybooks(childId: string): Promise<IllustratedStorybook[]> {
-    return requestJson<IllustratedStorybook[]>(`/api/storybooks/${encodeURIComponent(childId)}`);
+  listStorybooks(
+    childId: string,
+    kind?: "all" | "storybook" | "bedtime",
+  ): Promise<IllustratedStorybook[]> {
+    const query = kind && kind !== "all" ? `?kind=${encodeURIComponent(kind)}` : "";
+    return requestJson<IllustratedStorybook[]>(
+      `/api/storybooks/${encodeURIComponent(childId)}${query}`,
+    );
   },
 
   getStorybookDetail(childId: string, bookId: string): Promise<IllustratedStorybook> {
@@ -238,58 +265,6 @@ export const apiClient = {
     });
   },
 
-  getPrintableWorksheet(
-    childId: string,
-    options?: { seed?: number; subject?: PrintableSubject },
-  ): Promise<PrintableWorksheetDTO> {
-    const params = new URLSearchParams();
-    if (typeof options?.seed === "number") params.set("seed", String(options.seed));
-    if (options?.subject) params.set("subject", options.subject);
-    const query = params.toString();
-    return requestJson<PrintableWorksheetDTO>(
-      `/api/printable/${encodeURIComponent(childId)}${query ? `?${query}` : ""}`,
-    );
-  },
-
-  getMathLabChallenge(
-    childId: string,
-    lab: "flash" | "number_line" | "plate_split" | "compare_diff" | "mini_shop",
-    difficulty: 1 | 2 = 1,
-    options?: { excludeAnswer?: string; excludeIcon?: string },
-  ): Promise<MathProblem> {
-    const params = new URLSearchParams({ lab, difficulty: String(difficulty) });
-    if (options?.excludeAnswer) params.set("exclude_answer", options.excludeAnswer);
-    if (options?.excludeIcon) params.set("exclude_icon", options.excludeIcon);
-    return requestJson<MathProblem>(
-      `/api/math-labs/${encodeURIComponent(childId)}/challenge?${params.toString()}`,
-    );
-  },
-
-  recordMathLabPractice(
-    childId: string,
-    payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
-  ): Promise<{ mastery: MasteryRecord }> {
-    return requestJson<{ mastery: MasteryRecord }>(
-      `/api/math-labs/${encodeURIComponent(childId)}/record`,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          skill_id: payload.skillId,
-          correct: payload.correct,
-          attempt_number: payload.attemptNumber ?? 1,
-          detail_note: payload.detailNote ?? "",
-        }),
-      },
-    );
-  },
-
-  recordMathLabPracticeSafe(
-    childId: string,
-    payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
-  ): void {
-    void this.recordMathLabPractice(childId, payload).catch(() => undefined);
-  },
-
   listRoleplayScenarios(): Promise<{ scenarios: RoleplayScenario[] }> {
     return requestJson<{ scenarios: RoleplayScenario[] }>("/api/english/roleplay/scenarios");
   },
@@ -301,9 +276,18 @@ export const apiClient = {
     options?: {
       actNumber?: number;
       history?: Array<{ role: "host" | "child"; text: string }>;
+      priorChoices?: string[];
+      roleSwap?: boolean;
+      collectedProps?: string[];
+      customScenario?: RoleplayScenario | null;
     },
-  ): Promise<{ reply: RoleplayTurnResponse; mastery: MasteryRecord; stars_earned?: number }> {
-    return requestJson<{ reply: RoleplayTurnResponse; mastery: MasteryRecord; stars_earned?: number }>(
+  ): Promise<{
+    reply: RoleplayTurnResponse;
+    mastery: MasteryRecord;
+    stars_earned?: number;
+    collection?: import("../types/theater").TheaterCollectionDTO | null;
+  }> {
+    return requestJson(
       `/api/english/${encodeURIComponent(childId)}/roleplay/reply`,
       {
         method: "POST",
@@ -312,16 +296,20 @@ export const apiClient = {
           child_utterance: childUtterance,
           act_number: options?.actNumber ?? 1,
           history: options?.history ?? [],
+          prior_choices: options?.priorChoices ?? [],
+          role_swap: options?.roleSwap ?? false,
+          collected_props: options?.collectedProps ?? [],
+          custom_scenario: options?.customScenario ?? undefined,
         }),
       },
     );
   },
 
-  recordEnglishLabPracticeSafe(
+  recordEnglishLabPractice(
     childId: string,
     payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
-  ): void {
-    void requestJson<{ mastery: MasteryRecord }>(
+  ): Promise<{ mastery: MasteryRecord }> {
+    return requestJson<{ mastery: MasteryRecord }>(
       `/api/english/${encodeURIComponent(childId)}/lab/record`,
       {
         method: "POST",
@@ -332,6 +320,13 @@ export const apiClient = {
           detail_note: payload.detailNote ?? "",
         }),
       },
-    ).catch(() => undefined);
+    );
+  },
+
+  recordEnglishLabPracticeSafe(
+    childId: string,
+    payload: { skillId: string; correct: boolean; attemptNumber?: number; detailNote?: string },
+  ): void {
+    void this.recordEnglishLabPractice(childId, payload).catch(() => undefined);
   },
 };

@@ -3,6 +3,7 @@
 import re
 
 from early_learning.agents.tutor_agents import MathCoachAgent
+from early_learning.curriculum.catalog import VOCAB_BY_ID
 from early_learning.curriculum.pedagogy import build_growth_mindset_praise
 from early_learning.math_engine.generator import grade_math
 from early_learning.orchestrator.models import (
@@ -26,9 +27,10 @@ def grade_step(
     answer: str,
     attempt_number: int,
 ) -> StepSubmissionResult:
-    if step.kind == "director_card" and answer.strip().lower() != "done":
-        if answer.strip().lower() != "retry":
-            raise InvalidDirectorOutcome("请选择完成或跳过")
+    director_outcome = answer.strip().lower()
+    if step.kind == "director_card" and director_outcome not in ("done", "assisted"):
+        if director_outcome != "retry":
+            raise InvalidDirectorOutcome("请选择独立搞定、一起完成或先跳过")
         step.completed = True
         step.outcome = "skipped"
         return StepSubmissionResult(
@@ -103,8 +105,12 @@ def grade_step(
     elif step.kind == "director_card" and step.director_card is not None:
         card = step.director_card
         domain, skill_id = card.domain, card.skill_id
-        correct = True
-        feedback_zh = f"已记录{child.display_name}完成实景互动！一起击个掌吧！"
+        if director_outcome == "assisted":
+            correct = False
+            feedback_zh = f"和{child.display_name}一起玩完啦！已记为温柔巩固项，下次再来玩一次～"
+        else:
+            correct = True
+            feedback_zh = f"已记录{child.display_name}独立搞定实景互动！一起击个掌吧！"
 
     mastery = repo.record_attempt(
         user_id,
@@ -116,8 +122,29 @@ def grade_step(
             attempt_number=attempt_number,
         ),
     )
+    # CVC blending also advances the underlying vocabulary word's mastery & spaced repetition.
+    if (
+        step.kind == "english"
+        and step.english_activity is not None
+        and step.english_activity.kind == "cvc_blend"
+        and step.english_activity.answer_word_id.lower() in VOCAB_BY_ID
+    ):
+        repo.record_attempt(
+            user_id,
+            LearningAttempt(
+                child_id=child.id,
+                domain="english",
+                skill_id=step.english_activity.answer_word_id.lower(),
+                correct=correct,
+                attempt_number=attempt_number,
+                detail_note="cvc_blend",
+            ),
+        )
     step.attempt_count = attempt_number
-    if correct or attempt_number >= 3:
+    if step.kind == "director_card" and director_outcome == "assisted":
+        step.completed = True
+        step.outcome = "guided"
+    elif correct or attempt_number >= 3:
         step.completed = True
         step.outcome = "correct" if correct else "guided"
 

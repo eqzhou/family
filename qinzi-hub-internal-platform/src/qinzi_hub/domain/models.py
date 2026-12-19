@@ -25,6 +25,10 @@ class ChildProfile(BaseModel):
     math_stage: Literal["M0", "M1", "M2", "M3"] = "M0"
     english_stage: Literal["E0", "E1", "E2", "E3"] = "E0"
     daily_limit_seconds: int = 0
+    birth_date: str = ""
+    gender: str = ""
+    hidden_studios: list[str] = Field(default_factory=list)
+    bedtime_hour: int = 21
 
 
 class MasteryRecord(BaseModel):
@@ -89,6 +93,7 @@ class EarnedSticker(BaseModel):
     quantity: int = 1
     image_url: str | None = None
     sketch_url: str | None = None
+    audio_url: str | None = None
     model_used: str = ""
     created_at: str
 
@@ -101,6 +106,7 @@ class IllustratedStoryPage(BaseModel):
     chinese_caption: str
     highlight_words: list[str] = Field(default_factory=list)
     scene_illustration_en: str = ""
+    parent_prompt_zh: str = ""
     image_url: str | None = None
 
 
@@ -119,7 +125,13 @@ class IllustratedStorybook(BaseModel):
     character_bible_en: str = ""
     setting_en: str = ""
     art_style_en: str = ""
+    art_style_key: str = "watercolor"
     story_idea_zh: str = ""
+    review_questions: list[str] = Field(default_factory=list)
+    is_favorite: bool = False
+    is_read: bool = False
+    sequel_of_id: str = ""
+    episode_number: int = 1
     pages: list[IllustratedStoryPage]
     model_used: str = ""
     created_at: str
@@ -134,6 +146,10 @@ class ParentReport(BaseModel):
     strengths: list[str]
     focus_points: list[str]
     dinner_table_prompts: list[str]
+    practiced_skills: list[str] = Field(default_factory=list)
+    struggled_skills: list[str] = Field(default_factory=list)
+    english_words: list[str] = Field(default_factory=list)
+    track_summaries: list[str] = Field(default_factory=list)
 
 
 class MaskedSlotSummary(BaseModel):

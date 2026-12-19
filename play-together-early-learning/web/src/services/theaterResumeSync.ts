@@ -193,6 +193,7 @@ export function buildTheaterReplayLines(
           textEn: h.aiReply.recast_sentence_en,
           voice: "coral",
           style: "kid_cheerful",
+          audioBlobUrl: h.childAudioUrl,
         },
         {
           speakerZh: activeScene.host_name_zh,

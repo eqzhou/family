@@ -166,7 +166,7 @@ def collect_fixed_english_clips(
             cleaned = pattern.sub("", tok) or tok
             _add(cleaned, voice, style)
 
-    # 1. Forest Theater (8 shows × 3 acts + clickable words + co-star + finale + encore + replies)
+    # 1. Forest Theater (9 shows × 3 acts + clickable words + co-star + finale + encore + replies)
     for sc in ROLEPLAY_SCENARIOS:
         for act in sc.acts:
             _add(act.prompt_en, sc.host_voice, sc.tts_style)
@@ -179,7 +179,7 @@ def collect_fixed_english_clips(
         _add(_ENCORE_PROMPT, sc.host_voice, sc.tts_style)
         _add(_ENCORE_FOLLOWUP, sc.host_voice, sc.tts_style)
 
-    # 2. Core 72 vocab words + listen quiz prompts + 144 contextual sentences + CVC blends
+    # 2. Core 100+ vocab words + listen quiz prompts + contextual sentences + CVC blends
     for word in CORE_VOCAB:
         _add(word.word, "marin", "auto")
         _add(f"Find: {word.word}!", "marin", "auto")
@@ -212,7 +212,7 @@ def collect_fixed_english_clips(
         _add(anchor, "marin", "auto")
 
     for anchor, match in _RHYME_PAIRS:
-        _add(f"Listen! {anchor}... {anchor}! Which picture rhymes with {anchor}?", "marin", "phonics_clear")
+        _add(f"Listen! {anchor}... Which picture rhymes with {anchor}?", "marin", "phonics_clear")
         _add(f"{anchor}, {anchor}!", "marin", "phonics_clear")
         _add(f"Awesome! {anchor} and {match} rhyme!", "marin", "phonics_clear")
         _add(anchor, "marin", "auto")
@@ -224,7 +224,7 @@ def collect_fixed_english_clips(
                 _add(f"{opt_word}... listen again! {anchor}!", "marin", "phonics_clear")
 
     for cue, anchor, match in _BEGINNING_ROUNDS:
-        _add(f"Listen! {cue}, {cue}, {anchor}! Which one starts with {cue}?", "marin", "phonics_clear")
+        _add(f"Listen! {cue}, {cue}, {anchor}! Which starts with {cue}?", "marin", "phonics_clear")
         _add(f"{cue}, {cue}, {anchor}!", "marin", "phonics_clear")
         _add(f"Yay! {cue}, {anchor}! {cue}, {match}!", "marin", "phonics_clear")
     _begin_words = tuple({w for _, a, m in _BEGINNING_ROUNDS for w in (a, m)})

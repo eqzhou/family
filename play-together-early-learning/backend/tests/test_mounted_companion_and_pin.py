@@ -55,8 +55,9 @@ def test_mounted_parent_pin_vocab_stars_and_companion_modules(tmp_path: Path) ->
     assert alice.get(f"/api/growth-album/{child_id}").status_code == 404
     assert alice.get(f"/api/family-moments/{child_id}").status_code == 404
 
-    # 5. Child deletion cascades cleanly across growth_milestones, family_habits & checkins
-    del_child = bob.delete(f"/api/parent/children/{child_id}")
+    # 5. Child deletion requires Parent PIN when console lock is enabled, then cascades cleanly
+    assert bob.delete(f"/api/parent/children/{child_id}").status_code == 403
+    del_child = bob.delete(f"/api/parent/children/{child_id}", headers={"X-Parent-Pin": "6543"})
     assert del_child.status_code == 200
     assert bob.get(f"/api/growth-album/{child_id}").status_code == 404
     assert bob.get(f"/api/family-moments/{child_id}").status_code == 404

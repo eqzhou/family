@@ -2,116 +2,82 @@ import { CheckCircle2, Clock, Eye, Sparkles, Volume2 } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { apiClient } from "../../services/apiClient";
 import { speakText, stopSpeaking } from "../../speech/speechBridge";
-import {
-  playGentleNudge,
-  playMarimbaStep,
-  playSuccessChime,
-  playTapPop,
-} from "../../speech/soundEffects";
+import { playGentleNudge, playMarimbaStep, playSuccessChime, playTapPop } from "../../speech/soundEffects";
 import { ClockFaceSvg } from "./ClockFaceSvg";
+import { buildClockReadChoices, formatDigital, formatTimeZh, randomTimeChallenge, type TimeSpec } from "./clockData";
+import type { ClockLevel, ClockMinute } from "./clockDialUtils";
 
 interface Props {
   childId: string;
   onStarEarned: () => void;
 }
 
-interface TimeSpec {
-  hour: number; // 1..12
-  minute: 0 | 30;
-  storyZh: string;
-}
-
-const DAILY_STORIES: Array<{ hour: number; minute: 0 | 30; storyZh: string }> = [
-  { hour: 7, minute: 0, storyZh: "小兔子早上起床刷牙" },
-  { hour: 8, minute: 30, storyZh: "背上小书包出发去游乐园" },
-  { hour: 10, minute: 0, storyZh: "上午吃甜甜的草莓点心" },
-  { hour: 12, minute: 0, storyZh: "香喷喷的午饭时间到" },
-  { hour: 1, minute: 30, storyZh: "和小熊一起盖被子午睡" },
-  { hour: 3, minute: 30, storyZh: "去公园荡秋千滑滑梯" },
-  { hour: 6, minute: 0, storyZh: "全家人一起吃晚饭" },
-  { hour: 8, minute: 0, storyZh: "听完睡前绘本准备睡觉" },
-  { hour: 9, minute: 30, storyZh: "晚安月亮挂上天空" },
-];
-
-function formatTimeZh(hour: number, minute: 0 | 30): string {
-  return minute === 0 ? `${hour} 点整` : `${hour} 点半`;
-}
-
-function formatDigital(hour: number, minute: 0 | 30): string {
-  return `${hour}:${minute === 0 ? "00" : "30"}`;
-}
-
-function randomTimeChallenge(excludeStory?: string): TimeSpec {
-  const pool = DAILY_STORIES.filter((item) => item.storyZh !== excludeStory);
-  return pool[Math.floor(Math.random() * pool.length)] ?? DAILY_STORIES[0];
-}
+const MINUTE_CYCLE_BY_LEVEL: Record<ClockLevel, readonly ClockMinute[]> = {
+  1: [0],
+  2: [0, 30],
+  3: [0, 15, 30, 45],
+};
 
 export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
   const [mode, setMode] = useState<"set" | "read">("set");
-  const [target, setTarget] = useState<TimeSpec>(() => randomTimeChallenge());
+  const [level, setLevel] = useState<ClockLevel>(2);
+  const [target, setTarget] = useState<TimeSpec>(() => randomTimeChallenge(undefined, 2));
   const [dialHour, setDialHour] = useState<number>(12);
-  const [dialMinute, setDialMinute] = useState<0 | 30>(0);
+  const [dialMinute, setDialMinute] = useState<ClockMinute>(0);
+  const [showDigitalHint, setShowDigitalHint] = useState(false);
+  const [wrongCount, setWrongCount] = useState(0);
   const [solved, setSolved] = useState(false);
   const [feedback, setFeedback] = useState("");
 
-  const startNext = useCallback(
-    (nextMode: "set" | "read", prevStory?: string) => {
-      const t = randomTimeChallenge(prevStory);
-      setTarget(t);
-      setDialHour(t.hour === 12 && t.minute === 0 ? 6 : 12);
-      setDialMinute(0);
-      setSolved(false);
-      setFeedback("");
-      const prompt =
-        nextMode === "set"
-          ? `${t.storyZh}啦！请把小闹钟拨到 ${formatTimeZh(t.hour, t.minute)}！`
-          : "看看红短针和蓝长针指在哪里，现在小闹钟是几点啦？";
-      void speakText(prompt, "zh-CN");
-    },
-    [],
-  );
+  const startNext = useCallback((nextMode: "set" | "read", nextLevel: ClockLevel, prevStory?: string) => {
+    const t = randomTimeChallenge(prevStory, nextLevel);
+    setTarget(t);
+    setDialHour(t.startHour ?? (t.hour === 12 ? 6 : 12));
+    setDialMinute(t.startMinute ?? 0);
+    setShowDigitalHint(false);
+    setWrongCount(0);
+    setSolved(false);
+    setFeedback("");
+    const prompt =
+      nextMode === "set"
+        ? t.elapsedMinutes
+          ? t.storyZh
+          : `${t.storyZh}！请把小闹钟拨到 ${formatTimeZh(t.hour, t.minute)}！`
+        : "看看红短针和蓝长针，现在是几点啦？";
+    void speakText(prompt, "zh-CN");
+  }, []);
 
   useEffect(() => {
-    startNext(mode);
+    startNext(mode, level);
     return () => stopSpeaking();
-  }, [mode, startNext]);
+  }, [mode, level, startNext]);
 
   const handleCheckSet = () => {
     if (solved) return;
+    const attemptNumber = wrongCount + 1;
     if (dialHour === target.hour && dialMinute === target.minute) {
       playSuccessChime();
       setSolved(true);
-      const msg = `拨得太准啦！红短针指着 ${target.hour}，蓝长针指着 ${target.minute === 0 ? "12（整点）" : "6（半点）"}，正好是 ${formatTimeZh(target.hour, target.minute)}！`;
+      const msg = `拨得太准啦！正好是 ${formatTimeZh(target.hour, target.minute)}（${formatDigital(target.hour, target.minute)}）！`;
       setFeedback(msg);
       onStarEarned();
       void speakText(msg, "zh-CN");
-      apiClient.recordMathLabPracticeSafe(childId, {
-        skillId: "clock_time",
-        correct: true,
-        detailNote: `set ${formatDigital(target.hour, target.minute)}`,
-      });
+      apiClient.recordMathLabPracticeSafe(childId, { skillId: "clock_time", correct: true, attemptNumber, detailNote: `L${level}_set_${formatDigital(target.hour, target.minute)}` });
     } else {
       playGentleNudge();
-      const hint =
-        dialMinute !== target.minute
-          ? `蓝色的长分针还没对准哦！${target.minute === 0 ? "整点时蓝长针指着 12" : "半点时蓝长针指着 6"}！`
-          : `红色的短时针要指着 ${target.hour}（点钟盘上的数字 ${target.hour} 就能拨过去）！`;
+      setWrongCount(attemptNumber);
+      const hint = dialMinute !== target.minute
+        ? "蓝长分针还没对准哦！可以拖分针（12整点 / 3一刻 / 6半点 / 9四十五）！"
+        : `红短时针还没对准哦！目标在 ${target.hour} 点附近！`;
       setFeedback(hint);
       void speakText(hint, "zh-CN");
+      apiClient.recordMathLabPracticeSafe(childId, { skillId: "clock_time", correct: false, attemptNumber, detailNote: `miss_set_${formatDigital(target.hour, target.minute)}` });
     }
   };
 
-  const altMinute: 0 | 30 = target.minute === 0 ? 30 : 0;
-  const readChoices: Array<{ hour: number; minute: 0 | 30 }> = (
-    [
-      { hour: target.hour, minute: target.minute },
-      { hour: target.hour, minute: altMinute },
-      { hour: target.hour === 12 ? 1 : target.hour + 1, minute: target.minute },
-    ] as Array<{ hour: number; minute: 0 | 30 }>
-  ).sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
-
-  const handlePickRead = (choice: { hour: number; minute: 0 | 30 }) => {
+  const handlePickRead = (choice: { hour: number; minute: ClockMinute }) => {
     if (solved) return;
+    const attemptNumber = wrongCount + 1;
     if (choice.hour === target.hour && choice.minute === target.minute) {
       playSuccessChime();
       setSolved(true);
@@ -119,76 +85,52 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
       setFeedback(msg);
       onStarEarned();
       void speakText(msg, "zh-CN");
-      apiClient.recordMathLabPracticeSafe(childId, {
-        skillId: "clock_time",
-        correct: true,
-        detailNote: `read ${formatDigital(target.hour, target.minute)}`,
-      });
+      apiClient.recordMathLabPracticeSafe(childId, { skillId: "clock_time", correct: true, attemptNumber, detailNote: `L${level}_read_${formatDigital(target.hour, target.minute)}` });
     } else {
       playGentleNudge();
-      const hint = "记住小口诀：短红针看几点，长蓝针指 12 是整点、指 6 是半点！";
+      setWrongCount(attemptNumber);
+      const hint = "记住：短红针看几点，长蓝针指 12 整点、3 一刻、6 半点、9 四十五分！";
       setFeedback(hint);
       void speakText(hint, "zh-CN");
+      apiClient.recordMathLabPracticeSafe(childId, { skillId: "clock_time", correct: false, attemptNumber, detailNote: `miss_read_${formatDigital(target.hour, target.minute)}` });
     }
   };
 
+  const minuteOptions = MINUTE_CYCLE_BY_LEVEL[level];
   const displayHour = mode === "set" ? dialHour : target.hour;
   const displayMin = mode === "set" ? dialMinute : target.minute;
 
   return (
-    <div className="flex flex-col items-center gap-5">
+    <div className="flex flex-col items-center gap-4">
       <div className="flex flex-wrap items-center justify-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            playTapPop();
-            setMode("set");
-          }}
-          className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
-            mode === "set"
-              ? "border-[#2B241E] bg-[#F6D58E] text-[#2B241E]"
-              : "border-[#2B241E]/22 bg-[#FFFDF8] text-[#68594B]"
-          }`}
-        >
-          <Clock className="h-4 w-4 text-[#D96B43]" /> 动手拨小闹钟
+        <button type="button" onClick={() => { playTapPop(); setMode("set"); }} className={`tactile-btn inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-extrabold ${mode === "set" ? "border-[#2B241E] bg-[#F6D58E]" : "border-[#2B241E]/22 bg-[#FFFDF8] text-[#68594B]"}`}>
+          <Clock className="h-3.5 w-3.5 text-[#D96B43]" /> 拖拽拨表
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            playTapPop();
-            setMode("read");
-          }}
-          className={`tactile-btn inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
-            mode === "read"
-              ? "border-[#2B241E] bg-[#F6D58E] text-[#2B241E]"
-              : "border-[#2B241E]/22 bg-[#FFFDF8] text-[#68594B]"
-          }`}
-        >
-          <Eye className="h-4 w-4 text-[#2F72B0]" /> 看钟面猜几点
+        <button type="button" onClick={() => { playTapPop(); setMode("read"); }} className={`tactile-btn inline-flex items-center gap-1 rounded-full px-4 py-1.5 text-xs font-extrabold ${mode === "read" ? "border-[#2B241E] bg-[#F6D58E]" : "border-[#2B241E]/22 bg-[#FFFDF8] text-[#68594B]"}`}>
+          <Eye className="h-3.5 w-3.5 text-[#2F72B0]" /> 看表猜几点
         </button>
+        {([
+          [1, "L1 整点"],
+          [2, "L2 半点"],
+          [3, "L3 一刻钟/经过时间"],
+        ] as const).map(([lvl, label]) => (
+          <button key={lvl} type="button" onClick={() => { playTapPop(); setLevel(lvl); }} className={`rounded-full border px-3 py-1 text-xs font-extrabold ${level === lvl ? "border-[#2B241E] bg-[#DCEAF7] text-[#204E7A]" : "border-[#2B241E]/25 bg-[#FAF6EE] text-[#68594B]"}`}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      <div className="flex w-full flex-col items-center gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-5 sm:p-6">
-        <div className="flex items-center justify-center gap-2.5 text-center">
-          <Clock className="h-5 w-5 text-[#D96B43]" />
+      <div className={`flex w-full flex-col items-center gap-4 rounded-3xl border-2 border-[#2B241E] p-5 transition ${target.isNight ? "bg-[#EEF2FA]" : "bg-[#FFFDF8]"}`}>
+        <div className="flex items-center justify-center gap-2 text-center">
+          <span className="text-lg">{target.isNight ? "🌙" : "☀️"}</span>
           <p className="text-base font-extrabold text-[#2B241E] sm:text-lg">
             {mode === "set"
-              ? `${target.storyZh}：请拨到【${formatTimeZh(target.hour, target.minute)}】`
+              ? target.elapsedMinutes
+                ? target.storyZh
+                : `${target.storyZh}：拨到【${formatTimeZh(target.hour, target.minute)}】`
               : "看看表盘，现在是几点啦？"}
           </p>
-          <button
-            type="button"
-            aria-label="再听一遍"
-            onClick={() =>
-              void speakText(
-                mode === "set"
-                  ? `${target.storyZh}，请把时钟拨到 ${formatTimeZh(target.hour, target.minute)}`
-                  : "短红针看几点，长蓝针指12是整点、指6是半点，现在是几点呢？",
-                "zh-CN",
-              )
-            }
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#2B241E] bg-[#F6D58E]"
-          >
+          <button type="button" aria-label="再听一遍" onClick={() => void speakText(mode === "set" ? target.storyZh : "现在表盘上是几点啦？", "zh-CN")} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-[#2B241E] bg-[#F6D58E]">
             <Volume2 className="h-4 w-4" />
           </button>
         </div>
@@ -196,120 +138,50 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
         <ClockFaceSvg
           hour={displayHour}
           minute={displayMin}
+          isNight={target.isNight}
+          dragLevel={level}
           highlightHour={mode === "set" || solved}
-          onPickHour={
-            mode === "set" && !solved
-              ? (h) => {
-                  playMarimbaStep(h);
-                  setDialHour(h);
-                }
-              : undefined
-          }
+          onPickHour={mode === "set" && !solved ? (h) => { playMarimbaStep(h); setDialHour(h); } : undefined}
+          onDragTime={mode === "set" && !solved ? (h, m) => { setDialHour(h); setDialMinute(m); } : undefined}
         />
 
-        <div className="flex items-center gap-3 text-xs font-extrabold">
-          <span className="rounded-full bg-[#FFF5EE] px-3 py-1 text-[#D96B43]">
-            红短针 = 时针
-          </span>
-          <span className="rounded-full bg-[#EBF3FA] px-3 py-1 text-[#2F72B0]">
-            蓝长针 = 分针（12整点 / 6半点）
-          </span>
-        </div>
+        <p className="text-[11px] font-bold text-[#68594B]">
+          {mode === "set" ? "直接拖蓝长分针或红短时针旋转，也可以点数字或按钮调节！" : "红短针看小时，蓝长针看分钟"}
+        </p>
 
         {mode === "set" ? (
           <>
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                disabled={solved}
-                onClick={() => {
-                  const next = dialHour === 1 ? 12 : dialHour - 1;
-                  playMarimbaStep(next);
-                  setDialHour(next);
-                }}
-                className="rounded-2xl border-2 border-[#2B241E] bg-[#FAF6EE] px-4 py-2 text-sm font-extrabold"
-              >
-                时针 -1
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button type="button" disabled={solved} onClick={() => { const n = dialHour === 1 ? 12 : dialHour - 1; playMarimbaStep(n); setDialHour(n); }} className="rounded-xl border-2 border-[#2B241E] bg-[#FAF6EE] px-3.5 py-1.5 text-xs font-extrabold">时针 -1</button>
+              <button type="button" onClick={() => setShowDigitalHint((v) => !v)} className="inline-flex items-center gap-1 rounded-xl border border-[#2B241E]/25 bg-[#FAF6EE] px-3 py-1.5 text-xs font-extrabold text-[#68594B]">
+                <Eye className="h-3.5 w-3.5" /> {solved ? formatDigital(dialHour, dialMinute) : showDigitalHint ? `收起 (${formatDigital(dialHour, dialMinute)})` : "偷看电子表"}
               </button>
-              <span className="rounded-2xl bg-[#F3EAD8] px-4 py-2 text-xl font-extrabold text-[#2B241E]">
-                {formatDigital(dialHour, dialMinute)}
-              </span>
-              <button
-                type="button"
-                disabled={solved}
-                onClick={() => {
-                  const next = dialHour === 12 ? 1 : dialHour + 1;
-                  playMarimbaStep(next);
-                  setDialHour(next);
-                }}
-                className="rounded-2xl border-2 border-[#2B241E] bg-[#F6D58E] px-4 py-2 text-sm font-extrabold"
-              >
-                时针 +1
-              </button>
-              <button
-                type="button"
-                disabled={solved}
-                onClick={() => {
-                  playTapPop();
-                  setDialMinute((m) => (m === 0 ? 30 : 0));
-                }}
-                className="rounded-2xl border-2 border-[#2B241E] bg-[#DCEAF7] px-4 py-2 text-sm font-extrabold text-[#204E7A]"
-              >
-                {dialMinute === 0 ? "切换为：半点（:30）" : "切换为：整点（:00）"}
-              </button>
+              <button type="button" disabled={solved} onClick={() => { const n = dialHour === 12 ? 1 : dialHour + 1; playMarimbaStep(n); setDialHour(n); }} className="rounded-xl border-2 border-[#2B241E] bg-[#F6D58E] px-3.5 py-1.5 text-xs font-extrabold">时针 +1</button>
+              {minuteOptions.length > 1 && minuteOptions.map((m) => (
+                <button key={m} type="button" disabled={solved} onClick={() => { playTapPop(); setDialMinute(m); }} className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold ${dialMinute === m ? "border-[#2B241E] bg-[#DCEAF7] text-[#204E7A]" : "border-[#2B241E]/25 bg-white"}`}>
+                  :{String(m).padStart(2, "0")}
+                </button>
+              ))}
             </div>
-
             {!solved ? (
-              <button
-                type="button"
-                onClick={handleCheckSet}
-                className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-7 py-3 text-base font-extrabold text-white"
-              >
+              <button type="button" onClick={handleCheckSet} className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-7 py-2.5 text-base font-extrabold text-white">
                 <CheckCircle2 className="h-5 w-5" /> 拨好了，检查时间！
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  playTapPop();
-                  startNext("set", target.storyZh);
-                }}
-                className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-3 text-base font-extrabold text-white"
-              >
+              <button type="button" onClick={() => { playTapPop(); startNext("set", level, target.storyZh); }} className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-7 py-2.5 text-base font-extrabold text-white">
                 下一个时间故事 →
               </button>
             )}
           </>
         ) : (
           <div className="flex flex-wrap items-center justify-center gap-3">
-            {readChoices.map((ch) => {
-              const label = formatTimeZh(ch.hour, ch.minute);
-              const isTrue = ch.hour === target.hour && ch.minute === target.minute;
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  disabled={solved}
-                  onClick={() => handlePickRead(ch)}
-                  className={`rounded-2xl border-2 border-[#2B241E] px-5 py-3 text-lg font-extrabold transition active:scale-95 ${
-                    solved && isTrue
-                      ? "scale-105 bg-[#388660] text-white"
-                      : "bg-[#FFFDF8] hover:bg-[#F6D58E]"
-                  }`}
-                >
-                  {label}（{formatDigital(ch.hour, ch.minute)}）
-                </button>
-              );
-            })}
+            {buildClockReadChoices(target).map((ch) => (
+              <button key={`${ch.hour}-${ch.minute}`} type="button" disabled={solved} onClick={() => handlePickRead(ch)} className={`rounded-2xl border-2 border-[#2B241E] px-4 py-2.5 text-base font-extrabold ${solved && ch.hour === target.hour && ch.minute === target.minute ? "scale-105 bg-[#388660] text-white" : "bg-[#FFFDF8] hover:bg-[#F6D58E]"}`}>
+                {formatTimeZh(ch.hour, ch.minute)}（{formatDigital(ch.hour, ch.minute)}）
+              </button>
+            ))}
             {solved && (
-              <button
-                type="button"
-                onClick={() => {
-                  playTapPop();
-                  startNext("read", target.storyZh);
-                }}
-                className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-6 py-3 text-base font-extrabold text-white"
-              >
+              <button type="button" onClick={() => { playTapPop(); startNext("read", level, target.storyZh); }} className="animate-pop rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-6 py-2.5 text-base font-extrabold text-white">
                 再猜一题 →
               </button>
             )}
@@ -318,11 +190,7 @@ export function ClockLab({ childId, onStarEarned }: Props): ReactElement {
       </div>
 
       {feedback && (
-        <div
-          className={`animate-pop flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${
-            solved ? "bg-[#EBF7F0] text-[#388660]" : "bg-[#FFF5EE] text-[#D96B43]"
-          }`}
-        >
+        <div className={`animate-pop flex items-center gap-2 rounded-2xl px-5 py-3 text-center text-sm font-extrabold ${solved ? "bg-[#EBF7F0] text-[#388660]" : "bg-[#FFF5EE] text-[#D96B43]"}`}>
           <Sparkles className="h-4 w-4 shrink-0" />
           <span>{feedback}</span>
         </div>

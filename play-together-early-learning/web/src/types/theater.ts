@@ -65,4 +65,35 @@ export interface RoleplayTurnResponse {
   next_act_number?: number;
   act_completed?: boolean;
   show_completed?: boolean;
+  matched_vocab_ids?: string[];
+  next_quick_replies?: RoleplayQuickReply[];
+}
+
+export interface TheaterPlaybillCard {
+  show_id: string;
+  title_zh: string;
+  badge_zh: string;
+  props: string[];
+  played_at: string;
+  role_swap: boolean;
+  choices_summary: string[];
+}
+
+export interface TheaterCollectionDTO {
+  completed_show_ids: string[];
+  unlocked_badges: Array<{ show_id: string; badge_zh: string; play_count: string }>;
+  collected_props: string[];
+  total_plays: number;
+  role_swap_count: number;
+  recent_playbills: TheaterPlaybillCard[];
+}
+
+export type TheaterHeroKey = "rabbit" | "bear" | "dino" | "cat" | "duck" | "fox" | "lion" | "frog";
+export type TheaterGoalKey = "picnic" | "treasure" | "party" | "bedtime";
+
+export interface CustomTheaterReq {
+  hero_icon: TheaterHeroKey;
+  setting_theme: TheaterStageTheme;
+  goal_key: TheaterGoalKey;
+  hero_title_zh?: string;
 }

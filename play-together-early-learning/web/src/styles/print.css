@@ -2,11 +2,21 @@
 @media print {
   .no-print { display: none !important; }
   body { background: white !important; color: black; }
-  body:has(.storybook-print-preview) #root { display: none !important; }
-  .storybook-print-preview { position: static !important; padding: 0 !important; overflow: visible !important; background: white !important; }
+  body:has(.storybook-print-preview) #root,
+  body:has(.weekly-print-preview) #root,
+  body:has(.growth-print-preview) #root,
+  body:has(.outing-print-preview) #root { display: none !important; }
+  .storybook-print-preview,
+  .weekly-print-preview,
+  .growth-print-preview,
+  .outing-print-preview { position: static !important; padding: 0 !important; overflow: visible !important; background: white !important; }
   .storybook-print-page { break-after: page; margin: 0; padding: 0; border: 0; border-radius: 0; }
   .storybook-print-page:last-child { break-after: auto; }
   .storybook-print-page img { max-width: 145mm; max-height: 145mm; }
+  .weekly-print-page { margin: 0; padding: 0; border: 0; border-radius: 0; }
+  .growth-print-cover { break-after: page; margin: 0; border: 0; border-radius: 0; }
+  .growth-print-card { break-inside: avoid; page-break-inside: avoid; }
+  .outing-print-card { break-inside: avoid; page-break-inside: avoid; }
   .worksheet-document { border: 0 !important; padding: 0 !important; }
   .worksheet-question { break-inside: avoid; }
   .worksheet-answers { break-before: page; }

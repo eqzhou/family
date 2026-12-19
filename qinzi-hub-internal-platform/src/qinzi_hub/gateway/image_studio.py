@@ -25,6 +25,14 @@ class ImageRenderResult:
         return self.image_bytes
 
 
+def _sniff_image_mime(image_bytes: bytes) -> tuple[str, str]:
+    if image_bytes.startswith(b"RIFF") and b"WEBP" in image_bytes[:16]:
+        return "reference.webp", "image/webp"
+    if image_bytes.startswith(b"\xff\xd8\xff"):
+        return "reference.jpg", "image/jpeg"
+    return "child_sketch.png", "image/png"
+
+
 def render_storybook_image(
     *,
     ordered_slots: list[tuple[int, KeySlot]],
@@ -52,6 +60,7 @@ def render_storybook_image(
         if m and m not in candidates:
             candidates.append(m)
 
+    edit_filename, edit_mime = _sniff_image_mime(sketch_png_bytes) if sketch_png_bytes else ("", "")
     last_error = "生图服务暂未返回图像"
     for slot_idx, slot in sharded_slots:
         with OpenAI(
@@ -73,7 +82,7 @@ def render_storybook_image(
 
                     if sketch_png_bytes:
                         resp = client.images.edit(
-                            image=("child_sketch.png", sketch_png_bytes, "image/png"),
+                            image=(edit_filename, sketch_png_bytes, edit_mime),
                             **common_kwargs,  # type: ignore[arg-type]
                         )
                     else:
@@ -101,3 +110,42 @@ def render_storybook_image(
                     continue
 
     return ImageRenderResult(image_bytes=None, error_detail=last_error)
+
+
+def generate_image(
+    *,
+    ordered_slots: list[tuple[int, KeySlot]],
+    prompt: str,
+    primary_t2i_model: str = "gpt-image-2.6-flare",
+    slot_offset: int = 0,
+    output_format: Literal["webp", "png"] = "webp",
+) -> ImageRenderResult:
+    """Text-to-image convenience wrapper over ``render_storybook_image``."""
+    return render_storybook_image(
+        ordered_slots=ordered_slots,
+        prompt=prompt,
+        primary_t2i_model=primary_t2i_model,
+        sketch_png_bytes=None,
+        slot_offset=slot_offset,
+        output_format=output_format,
+    )
+
+
+def edit_image(
+    *,
+    ordered_slots: list[tuple[int, KeySlot]],
+    prompt: str,
+    reference_image_bytes: bytes,
+    primary_edit_model: str = "gpt-image-2.6-sunburst",
+    slot_offset: int = 0,
+    output_format: Literal["webp", "png"] = "webp",
+) -> ImageRenderResult:
+    """Image-edit / character-reference lock convenience wrapper."""
+    return render_storybook_image(
+        ordered_slots=ordered_slots,
+        prompt=prompt,
+        primary_edit_model=primary_edit_model,
+        sketch_png_bytes=reference_image_bytes,
+        slot_offset=slot_offset,
+        output_format=output_format,
+    )

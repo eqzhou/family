@@ -5,15 +5,22 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from qinzi_hub.domain.auth import Principal
 from qinzi_hub.gateway.env_slots import AuthRuntimeConfig, load_auth_runtime_config, load_env_map
 from qinzi_hub.gateway.llm_gateway import LLMGateway, OpenAIAdapter
+from qinzi_hub.gateway.quota_wrapper import QuotaLimitedGateway
 from qinzi_hub.gateway.tts_cache import CachedTTSService
 from qinzi_hub.gateway.tts_styles import ALLOWED_TTS_VOICES
+from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.bedtime_memory_store import BedtimeMemoryStore
+from qinzi_hub.repository.media_store import MediaStore
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
+from qinzi_hub.safety.quota import QuotaExceededError
 from qinzi_hub.safety.session_auth import (
     CSRF_HEADER_NAME,
     SESSION_COOKIE_NAME,
@@ -62,9 +69,17 @@ def create_app(
 
     repo = SQLiteLearnerRepository(resolved_db)
     auth_repo = AuthRepository(resolved_db)
+    usage_repo = AiUsageRepository(resolved_db)
     book_store = StorybookRepository(resolved_db)
+    stars_store = StarsRepository(resolved_db)
+    memory_store = BedtimeMemoryStore(resolved_db)
+    media_store = MediaStore(resolved_db, resolved_db.parent / "media")
+    drawings_dir = resolved_db.parent / "drawings"
     tts_cache_dir = resolved_db.parent / "tts_cache"
     allowed_origins = frozenset(config.csrf_allowed_origins)
+
+    def gateway_for_user(user_id: str) -> QuotaLimitedGateway:
+        return QuotaLimitedGateway(resolved_gateway, usage_repo, config.to_quota_policy(), user_id)
 
     def require_principal(request: Request) -> Principal:
         raw_token = read_session_cookie(request.cookies, cookie_name=SESSION_COOKIE_NAME)
@@ -93,6 +108,26 @@ def create_app(
 
     app = FastAPI(title="Story Nest · 故事窝睡前伴读", version="0.1.0")
 
+    @app.exception_handler(KeyError)
+    async def not_found_error(_request: Request, _exc: KeyError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": "未找到该资源"})
+
+    @app.exception_handler(QuotaExceededError)
+    async def quota_exceeded(_request: Request, exc: QuotaExceededError) -> JSONResponse:
+        res = exc.result
+        return JSONResponse(
+            status_code=429,
+            headers={"Retry-After": str(res.retry_after_seconds)},
+            content={"detail": res.message, "code": res.reason, "retry_after_seconds": res.retry_after_seconds},
+        )
+
+    @app.middleware("http")
+    async def private_cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     @app.get("/api/health")
     def healthcheck() -> dict[str, object]:
         return {"ok": True, "product": "story-nest-bedtime-tales"}
@@ -105,7 +140,7 @@ def create_app(
         if voice not in ALLOWED_TTS_VOICES:
             voice = "marin"
         tts_service = CachedTTSService(
-            gateway=resolved_gateway,
+            gateway=gateway_for_user(principal.user_id),
             cache_dir=tts_cache_dir / principal.user_id,
             shared_cache_dir=tts_cache_dir / "_shared",
         )
@@ -122,7 +157,11 @@ def create_app(
         build_bedtime_router(
             repo=repo,
             book_store=book_store,
-            gateway_for_user=lambda _uid: resolved_gateway,
+            gateway_for_user=gateway_for_user,
+            stars_store=stars_store,
+            memory_store=memory_store,
+            media_store=media_store,
+            drawings_dir=drawings_dir,
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
         )

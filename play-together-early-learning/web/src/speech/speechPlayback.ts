@@ -11,6 +11,7 @@ export interface SpeechVoiceOptions {
   voice?: string;
   speed?: number;
   style?: string;
+  volume?: number;
 }
 
 const MAX_CACHE_ENTRIES = 200;
@@ -84,6 +85,13 @@ export function hasActivePlayback(): boolean {
   return Boolean(activeAudio || activeFetchAbort || activeUtterance);
 }
 
+export function setActiveAudioVolume(volume: number): number | null {
+  if (!activeAudio) return null;
+  const current = activeAudio.volume;
+  activeAudio.volume = Math.max(0, Math.min(1, volume));
+  return current;
+}
+
 export function cleanupActivePlayback(): void {
   if (activeFetchAbort) {
     activeFetchAbort.abort();
@@ -96,6 +104,7 @@ export function cleanupActivePlayback(): void {
     activeAudio.onloadedmetadata = null;
     try {
       activeAudio.pause();
+      activeAudio.volume = 1;
       activeAudio.removeAttribute("src");
       activeAudio.load();
     } catch {
@@ -187,6 +196,7 @@ export function playAudioBlob(
   textLength: number,
   isCurrentEpoch: () => boolean,
   notifySpeaking: (speaking: boolean) => void,
+  volume = 1,
 ): Promise<boolean> {
   if (!isCurrentEpoch()) return Promise.resolve(false);
   cleanupActivePlayback();
@@ -196,6 +206,7 @@ export function playAudioBlob(
     const url = URL.createObjectURL(blob);
     const audio = getOrCreateSharedAudio() ?? new Audio();
     audio.muted = false;
+    audio.volume = Math.max(0, Math.min(1, volume));
     audio.preload = "auto";
     audio.src = url;
     activeAudio = audio;

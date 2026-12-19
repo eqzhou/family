@@ -9,14 +9,19 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
   const childrenRef = useRef(children);
   childrenRef.current = children;
 
+  const stackRef = useRef<string[]>([]);
+
   useEffect(() => {
     stopSpeaking();
+    stackRef.current = [JSON.stringify({ kind: "home" })];
     setRoute({ kind: "home" });
     const targetUrl = userId ? stripInviteFromUrl(window.location.href) : window.location.href;
     window.history.replaceState(toViewHistoryState({ kind: "home" }, userId), "", targetUrl);
     const onPop = (event: PopStateEvent) => {
       stopSpeaking();
       const next = parseViewHistoryRoute(event.state, userId, childrenRef.current) ?? { kind: "home" };
+      const depth = historyDepth(event.state, userId);
+      stackRef.current = stackRef.current.slice(0, Math.max(1, depth + 1));
       setRoute(next);
       if (next.kind === "home") {
         window.history.replaceState(toViewHistoryState(next, userId), "", window.location.href);
@@ -29,13 +34,20 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
   const navigateTo = useCallback((next: ActiveRoute, back = false) => {
     stopSpeaking();
     const depth = historyDepth(window.history.state, userId);
-    if (back && depth > 0) {
+    const nextKey = JSON.stringify(next);
+    const prevKey = stackRef.current.length >= 2 ? stackRef.current[stackRef.current.length - 2] : null;
+    if (back && depth > 0 && prevKey === nextKey) {
       window.history.back();
       return;
     }
     const state = toViewHistoryState(next, userId, back ? 0 : depth + 1);
-    if (back) window.history.replaceState(state, "", window.location.href);
-    else window.history.pushState(state, "", window.location.href);
+    if (back) {
+      stackRef.current = [nextKey];
+      window.history.replaceState(state, "", window.location.href);
+    } else {
+      stackRef.current = [...stackRef.current.slice(0, depth + 1), nextKey];
+      window.history.pushState(state, "", window.location.href);
+    }
     setRoute(next);
   }, [userId]);
 

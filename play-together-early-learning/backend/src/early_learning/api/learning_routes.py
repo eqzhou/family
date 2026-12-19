@@ -4,52 +4,63 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 from early_learning.api.auth_deps import require_principal, verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
+from early_learning.api.drawing_routes import build_drawing_router
+from early_learning.api.pin_guard import check_pin_rate_limit, require_parent_pin_if_locked
+from early_learning.api.printable_routes import build_printable_router
 from early_learning.api.schemas import (
     ALLOWED_TTS_VOICES,
     MAX_STT_UPLOAD_BYTES,
     ChildHeartbeatReq,
     CreateChildReq,
     HeartbeatReq,
-    MagicCanvasReq,
     StartSessionReq,
     SubmitStepReq,
+    SwapDirectorCardReq,
     TTSReq,
     UnlockReq,
     UpdateProfileReq,
 )
-from early_learning.artwork import (
-    DrawingCreationError,
-    remove_owned_drawing_file,
-    resolve_user_drawing_path,
-)
+from early_learning.artwork import remove_owned_drawing_file
 from early_learning.orchestrator.models import (
     BootstrapDTO,
     InvalidDirectorOutcome,
     MissionSession,
     ParentDashboardDTO,
-    PrintableWorksheetDTO,
     StepSubmissionResult,
     TimeGateLockedError,
 )
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.quota_gateway import QuotaGateway
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+)
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 from qinzi_hub.domain.auth import Principal
-from qinzi_hub.domain.models import ChildProfile, EarnedSticker
+from qinzi_hub.domain.models import ChildProfile
 from qinzi_hub.gateway.env_slots import AuthRuntimeConfig
 from qinzi_hub.gateway.tts_cache import CachedTTSService
+from qinzi_hub.repository.achievement_store import AchievementStore
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.media_store import MediaStore
 from qinzi_hub.repository.parent_settings import ParentPinStatus, ParentSettingsRepository
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
+from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.safety.guardrails import evaluate_time_gate
 from qinzi_hub.safety.quota import sanitize_budget_summary_for_principal
+from qinzi_hub.safety.session_auth import DualDimensionRateLimiter
 
 
 def build_learning_router(
@@ -63,8 +74,28 @@ def build_learning_router(
     usage: AiUsageRepository,
     config: AuthRuntimeConfig,
     parent_settings: ParentSettingsRepository | None = None,
+    stars_store: StarsRepository | None = None,
+    media_store: MediaStore | None = None,
+    achievement_store: AchievementStore | None = None,
+    pin_limiter: DualDimensionRateLimiter | None = None,
 ) -> APIRouter:
+    limiter = pin_limiter or DualDimensionRateLimiter(
+        ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
+    )
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
+    router.include_router(
+        build_printable_router(repo=repo, orchestrator=orchestrator, stars_store=stars_store)
+    )
+    router.include_router(
+        build_drawing_router(
+            repo=repo,
+            orchestrator=orchestrator,
+            gateway_for_user=gateway_for_user,
+            drawings_dir=drawings_dir,
+            stars_store=stars_store,
+            media_store=media_store,
+        )
+    )
 
     def decorate(dto: BootstrapDTO | ParentDashboardDTO, principal: Principal) -> dict[str, object]:
         quota = usage.get_effective_daily_usage(
@@ -88,6 +119,10 @@ def build_learning_router(
                 dto.budget, principal=principal, user_quota=quota
             ),
         )
+        if isinstance(dto, BootstrapDTO) and achievement_store is not None:
+            data["star_jar_skins"] = achievement_store.get_active_jar_skins_map(
+                principal.user_id, [c.id for c in dto.children]
+            )
         return data
 
     @router.get("/api/bootstrap")
@@ -99,7 +134,11 @@ def build_learning_router(
     def start_session(principal: PrincipalDep, req: StartSessionReq) -> MissionSession:
         try:
             return orchestrator.start_mission(
-                req.child_id, user_id=principal.user_id, track=req.track, resume=req.resume
+                req.child_id,
+                user_id=principal.user_id,
+                track=req.track,
+                resume=req.resume,
+                scene=req.scene,
             )
         except TimeGateLockedError as exc:
             raise HTTPException(status_code=423, detail=exc.gate.model_dump()) from exc
@@ -123,6 +162,24 @@ def build_learning_router(
         except InvalidDirectorOutcome as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    @router.post("/api/sessions/{session_id}/steps/{step_id}/swap")
+    def swap_director_card(
+        principal: PrincipalDep, session_id: str, step_id: str, req: SwapDirectorCardReq
+    ) -> dict[str, object]:
+        try:
+            card = orchestrator.swap_director_card(
+                user_id=principal.user_id,
+                session_id=session_id,
+                step_id=step_id,
+                scene=req.scene,
+                exclude_titles=req.exclude_titles,
+            )
+            return {"director_card": card}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     @router.post("/api/sessions/{session_id}/heartbeat")
     def session_heartbeat(
         principal: PrincipalDep, session_id: str, req: HeartbeatReq
@@ -135,26 +192,6 @@ def build_learning_router(
             }
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    @router.post("/api/magic-canvas")
-    def create_magic_sticker(principal: PrincipalDep, req: MagicCanvasReq) -> EarnedSticker:
-        try:
-            repo.get_child(principal.user_id, req.child_id)
-            gateway_for_user(principal.user_id).preflight_image()
-            return orchestrator.create_magic_sticker(
-                principal.user_id,
-                child_id=req.child_id,
-                number_word=req.number_word,
-                color_word=req.color_word,
-                noun_word=req.noun_word,
-                prep_phrase=req.prep_phrase,
-                custom_idea=req.custom_idea,
-                sketch_data_url=req.sketch_data_url,
-            )
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except DrawingCreationError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     @router.post("/api/speech/tts")
     def synthesize_speech(principal: PrincipalDep, req: TTSReq) -> Response:
@@ -197,68 +234,40 @@ def build_learning_router(
         return decorate(orchestrator.get_parent_dashboard(principal.user_id), principal)
 
     @router.post("/api/parent/unlock")
-    def unlock_time_gate(principal: PrincipalDep, req: UnlockReq) -> dict[str, object]:
+    def unlock_time_gate(
+        principal: PrincipalDep, req: UnlockReq, request: Request
+    ) -> dict[str, object]:
+        ip = check_pin_rate_limit(limiter, request, principal.user_id, config.trusted_proxy_ips)
         try:
             unlocked, gate = orchestrator.unlock_bonus_time(
-                principal.user_id,
-                child_id=req.child_id,
-                pin=req.pin,
-                bonus_seconds=req.bonus_seconds,
+                principal.user_id, child_id=req.child_id, pin=req.pin, bonus_seconds=req.bonus_seconds
             )
-            return {"unlocked": unlocked, "time_gate": gate}
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+        if unlocked:
+            limiter.record_success(ip, f"pin:{principal.user_id}")
+        else:
+            limiter.record_failure(ip, f"pin:{principal.user_id}")
+        return {"unlocked": unlocked, "time_gate": gate}
 
     @router.put("/api/parent/profile/{child_id}")
     def update_child_profile(
-        principal: PrincipalDep, child_id: str, req: UpdateProfileReq
+        principal: PrincipalDep, child_id: str, req: UpdateProfileReq, request: Request
     ) -> ChildProfile:
         try:
-            return orchestrator.update_profile(
-                principal.user_id,
-                child_id,
-                display_name=req.display_name,
-                age_years=req.age_years,
-                avatar_emoji=req.avatar_emoji,
-                mode=req.mode,
-                interests=req.interests,
-                daily_limit_seconds=req.daily_limit_seconds,
-                math_stage=req.math_stage,
-                english_stage=req.english_stage,
+            repo.get_child(principal.user_id, child_id)
+            require_parent_pin_if_locked(
+                parent_settings=parent_settings, pin_limiter=limiter, request=request,
+                user_id=principal.user_id, pin=req.parent_pin,
+                trusted_proxy_ips=config.trusted_proxy_ips,
+                detail="已开启家长门禁，修改孩子档案请先验证家长 PIN",
             )
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    @router.get("/api/stickers/{child_id}")
-    def list_stickers(principal: PrincipalDep, child_id: str) -> list[EarnedSticker]:
-        try:
-            _ = repo.get_child(principal.user_id, child_id)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return orchestrator.list_child_stickers(principal.user_id, child_id)
-
-    @router.delete("/api/stickers/{child_id}/{sticker_id}")
-    def delete_sticker(
-        principal: PrincipalDep, child_id: str, sticker_id: str
-    ) -> dict[str, object]:
-        orchestrator.delete_child_sticker(
-            child_id,
-            sticker_id,
-            user_id=principal.user_id,
-            allow_legacy_root=principal.is_legacy_owner,
-        )
-        return {"deleted": True}
-
-    @router.get("/api/printable/{child_id}")
-    def get_printable_worksheet(
-        principal: PrincipalDep,
-        child_id: str,
-        seed: Annotated[int | None, Query(ge=0, le=2147483647)] = None,
-        subject: Literal["both", "math", "english"] = "both",
-    ) -> PrintableWorksheetDTO:
-        try:
-            return orchestrator.get_printable_worksheet(
-                principal.user_id, child_id, seed=seed, subject=subject
+            return orchestrator.update_profile(
+                principal.user_id, child_id, display_name=req.display_name, age_years=req.age_years,
+                avatar_emoji=req.avatar_emoji, mode=req.mode, interests=req.interests,
+                daily_limit_seconds=req.daily_limit_seconds, math_stage=req.math_stage,
+                english_stage=req.english_stage, birth_date=req.birth_date, gender=req.gender,
+                hidden_studios=req.hidden_studios, bedtime_hour=req.bedtime_hour,
             )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -297,37 +306,30 @@ def build_learning_router(
         return {"child_id": child_id, "session": stats, "time_gate": gate}
 
     @router.post("/api/parent/children", status_code=201)
-    def create_child(req: CreateChildReq, principal: PrincipalDep) -> ChildProfile:
+    def create_child(req: CreateChildReq, principal: PrincipalDep, request: Request) -> ChildProfile:
+        require_parent_pin_if_locked(
+            parent_settings=parent_settings, pin_limiter=limiter, request=request,
+            user_id=principal.user_id, trusted_proxy_ips=config.trusted_proxy_ips,
+            detail="已开启家长门禁，新增孩子档案请先验证家长 PIN",
+        )
         return repo.create_child(principal.user_id, **req.model_dump())
 
     @router.delete("/api/parent/children/{child_id}")
-    def delete_child(child_id: str, principal: PrincipalDep) -> dict[str, object]:
-        urls = repo.delete_child(principal.user_id, child_id)
+    def delete_child(child_id: str, principal: PrincipalDep, request: Request) -> dict[str, object]:
+        require_parent_pin_if_locked(
+            parent_settings=parent_settings, pin_limiter=limiter, request=request,
+            user_id=principal.user_id, trusted_proxy_ips=config.trusted_proxy_ips,
+            detail="已开启家长门禁，删除孩子档案请先验证家长 PIN",
+        )
+        urls, media_paths = repo.delete_child_with_media(principal.user_id, child_id)
         orchestrator.clear_user_sessions(principal.user_id, child_id=child_id)
+        if media_store is not None and media_paths:
+            media_store.delete_rel_paths(media_paths)
         for url in urls:
             remove_owned_drawing_file(
-                drawings_dir,
-                url,
-                user_id=principal.user_id,
+                drawings_dir, url, user_id=principal.user_id,
                 allow_legacy_root=principal.is_legacy_owner,
             )
         return {"deleted": True, "child_id": child_id}
-
-    @router.get("/api/drawings/{filename}")
-    def download_drawing(filename: str, principal: PrincipalDep) -> FileResponse:
-        try:
-            path = resolve_user_drawing_path(
-                drawings_dir,
-                user_id=principal.user_id,
-                filename=filename,
-                allow_legacy_root_fallback=principal.is_legacy_owner,
-            )
-        except (ValueError, OSError) as exc:
-            raise HTTPException(404, detail="未找到画作文件") from exc
-        if path is None:
-            raise HTTPException(404, detail="未找到画作文件")
-        return FileResponse(
-            path, headers={"Cache-Control": "private, no-store", "Vary": "Cookie, Origin"}
-        )
 
     return router

@@ -57,9 +57,18 @@ def test_english_track_tests_new_words_at_the_chosen_stage(tmp_path: Path, stage
     )
     activities = [step.english_activity for step in session.steps]
     assert any(act.answer_word_id not in known for act in activities if act.kind == "listen_pick")
-    assert (activities[-1].kind == "cvc_blend") == (stage in {"E2", "E3"})
     if stage == "E0":
-        assert all(act.kind == "listen_pick" for act in activities)
+        assert [act.kind for act in activities] == [
+            "listen_pick", "listen_pick", "listen_pick", "listen_pick"
+        ]
+    elif stage == "E1":
+        assert [act.kind for act in activities] == [
+            "listen_pick", "listen_pick", "listen_pick", "micro_story"
+        ]
+    else:
+        assert [act.kind for act in activities] == [
+            "listen_pick", "listen_pick", "cvc_blend", "micro_story"
+        ]
     all_e0 = {w.id for w in CORE_VOCAB if w.stage == "E0"}
     review = select_i_plus_one_words(all_e0, stage="E0", count=4)
     assert len(set(review.review_word_ids)) == 4 and not review.new_word_ids

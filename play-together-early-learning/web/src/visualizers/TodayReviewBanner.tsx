@@ -1,14 +1,15 @@
 import { Sparkles, Volume2 } from "lucide-react";
 import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
+import { resolveReviewItemRoute } from "../services/reviewRouting";
 import { playTapPop } from "../speech/soundEffects";
 import { speakText } from "../speech/speechBridge";
-import type { ReviewQueueSummary } from "../types/api";
+import type { ResumeCursor, ReviewItem, ReviewQueueSummary } from "../types/api";
 
 interface Props {
   childName: string;
   reviewQueue: ReviewQueueSummary;
-  onStartReviewTrack: (studio: StudioChoice) => void;
+  onStartReviewTrack: (studio: StudioChoice, cursor?: ResumeCursor) => void;
 }
 
 export function TodayReviewBanner({
@@ -18,14 +19,8 @@ export function TodayReviewBanner({
 }: Props): ReactElement | null {
   if (reviewQueue.due_total <= 0) return null;
 
-  const mathPreview = reviewQueue.math_due
-    .slice(0, 2)
-    .map((item) => item.label)
-    .join("、");
-  const englishPreview = reviewQueue.english_due
-    .slice(0, 3)
-    .map((item) => item.label)
-    .join(" · ");
+  const mathItems = reviewQueue.math_due.slice(0, 2);
+  const englishItems = reviewQueue.english_due.slice(0, 3);
 
   const choices = [
     reviewQueue.math_due_count > 0 && "玩数学",
@@ -34,13 +29,25 @@ export function TodayReviewBanner({
   if (!choices.length) return null;
   const voicePrompt = `${childName}，想再玩一次吗？可以点一下${choices.join("，或者")}。`;
 
+  const openItem = (item: ReviewItem, fallback: StudioChoice) => {
+    playTapPop();
+    const target = resolveReviewItemRoute(item, fallback);
+    onStartReviewTrack(target.studio, target.cursor);
+  };
+
+  const openTopCategory = (items: ReviewItem[], fallback: StudioChoice) => {
+    playTapPop();
+    const target = resolveReviewItemRoute(items[0], fallback);
+    onStartReviewTrack(target.studio, target.cursor);
+  };
+
   return (
     <section className="paper-card flex h-full flex-col justify-between gap-3 rounded-3xl border-2 border-[#D89216]/45 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#FFF5EE] px-5 py-4">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FCE8B2] text-[#9A630D]">
           <Sparkles className="h-5 w-5" />
         </div>
-        <div className="min-w-0 [overflow-wrap:anywhere]">
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-extrabold text-[#2B241E] sm:text-lg">
               还记得这些吗？
@@ -49,11 +56,28 @@ export function TodayReviewBanner({
               温习一下
             </span>
           </div>
-          <p className="mt-0.5 text-xs font-semibold text-[#68594B] sm:text-sm">
-            {mathPreview ? `数学：${mathPreview}` : ""}
-            {mathPreview && englishPreview ? " ｜ " : ""}
-            {englishPreview ? `英语：${englishPreview}` : ""}
-          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {mathItems.map((item) => (
+              <button
+                key={`math:${item.skill_id}`}
+                type="button"
+                onClick={() => openItem(item, "math")}
+                className="rounded-full border border-[#B74D29]/30 bg-[#FFF5EE] px-2.5 py-1 text-[11px] font-extrabold text-[#9C441F] transition hover:bg-[#FDE6D4]"
+              >
+                数学 · {item.label}
+              </button>
+            ))}
+            {englishItems.map((item) => (
+              <button
+                key={`english:${item.skill_id}`}
+                type="button"
+                onClick={() => openItem(item, "english")}
+                className="rounded-full border border-[#256599]/30 bg-[#F2F8FE] px-2.5 py-1 text-[11px] font-extrabold text-[#1D4E7A] transition hover:bg-[#D8E9FA]"
+              >
+                英语 · {item.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -73,10 +97,7 @@ export function TodayReviewBanner({
         {reviewQueue.math_due_count > 0 && (
           <button
             type="button"
-            onClick={() => {
-              playTapPop();
-              onStartReviewTrack("math");
-            }}
+            onClick={() => openTopCategory(reviewQueue.math_due, "math")}
             className="tactile-btn min-h-11 rounded-full border-[#9C441F] bg-[#B74D29] px-4 py-1.5 text-sm font-extrabold text-white hover:bg-[#C55B34]"
           >
             玩数学
@@ -86,10 +107,7 @@ export function TodayReviewBanner({
         {reviewQueue.english_due_count > 0 && (
           <button
             type="button"
-            onClick={() => {
-              playTapPop();
-              onStartReviewTrack("english");
-            }}
+            onClick={() => openTopCategory(reviewQueue.english_due, "english")}
             className="tactile-btn min-h-11 rounded-full border-[#1D4E7A] bg-[#256599] px-4 py-1.5 text-sm font-extrabold text-white hover:bg-[#245C91]"
           >
             听英语

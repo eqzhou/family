@@ -60,6 +60,18 @@ export function useChildStars(childId: string, initialSummary?: ChildStarSummary
     }));
   }, [celebrate]);
 
+  const refreshStars = useCallback(async (celebrateDelta = 0) => {
+    const token = generation.current;
+    try {
+      const { summary } = await apiClient.getChildStars(childId, 5);
+      if (token !== generation.current || summary.child_id !== childId) return;
+      setBalance((prev) => reconcileBalance(prev, summary));
+      if (celebrateDelta > 0) celebrate(celebrateDelta);
+    } catch {
+      if (token === generation.current) setCappedNote("星星罐暂时没同步，可以先玩。");
+    }
+  }, [childId, celebrate]);
+
   return {
     sessionStars,
     availableStars: balance.available_stars,
@@ -69,5 +81,6 @@ export function useChildStars(childId: string, initialSummary?: ChildStarSummary
     cappedNote,
     recordClientStar,
     applyServerEarned,
+    refreshStars,
   };
 }

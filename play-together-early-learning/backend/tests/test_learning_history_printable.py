@@ -136,32 +136,16 @@ def test_printable_seed_subject_and_answer_key(
 
 
 def test_e3_words_have_supported_icons_and_are_selectable(tmp_path: Path) -> None:
-    assert len(CORE_VOCAB) == len(VOCAB_BY_ID) == 72
+    assert len(CORE_VOCAB) == len(VOCAB_BY_ID) >= 100
     advanced = [w for w in CORE_VOCAB if w.stage == "E3"]
-    assert len(advanced) == 24
+    assert len(advanced) >= 24
+    assert len({w.color_hex for w in advanced}) > 1
     # Fixed set of existing frontend illustration anchors; backend adds no new keys.
     supported = {
-        "goat",
-        "lion",
-        "octopus",
-        "zebra",
-        "dino",
-        "strawberry",
-        "watermelon",
-        "car",
-        "kite",
-        "umbrella",
-        "van",
-        "igloo",
-        "queen",
-        "rabbit",
-        "bear",
-        "cat",
-        "dog",
-        "cup",
-        "hat",
-        "jump",
-        "sleep",
+        "goat", "lion", "octopus", "zebra", "dino", "strawberry", "watermelon",
+        "car", "kite", "umbrella", "van", "igloo", "queen", "rabbit", "bear",
+        "cat", "dog", "cup", "hat", "jump", "sleep", "color_pink", "color_brown",
+        "star", "star_blue", "fish",
     }
     assert all(w.icon_key in supported and w.phonics_sound and w.parent_note_zh for w in advanced)
     assert all(w.id.replace("_", "").isalpha() and w.id.islower() for w in advanced)
@@ -170,11 +154,12 @@ def test_e3_words_have_supported_icons_and_are_selectable(tmp_path: Path) -> Non
         for w in advanced
         if w.cvc_letters
     )
-    selected = select_i_plus_one_words(set(), stage="E3", count=72, seed=1)
+    total = len(CORE_VOCAB)
+    selected = select_i_plus_one_words(set(), stage="E3", count=total, seed=1)
     assert {w.id for w in selected.target_words} == set(VOCAB_BY_ID)
     assert not {w.id for w in advanced} & {
-        w.id for w in select_i_plus_one_words(set(), stage="E2", count=72).target_words
+        w.id for w in select_i_plus_one_words(set(), stage="E2", count=total).target_words
     }
     _, _, bob, _, _, _ = accounts(tmp_path)
     child = add_child(bob)
-    assert len(bob.get(f"/api/vocab/{child}").json()["words"]) == 72
+    assert len(bob.get(f"/api/vocab/{child}").json()["words"]) == total

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections.abc import Collection
 from typing import Literal
 
 from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
@@ -48,19 +49,127 @@ class EnglishActivity(BaseModel):
     answer_word_id: str
     options: list[VocabCardDTO] = Field(default_factory=list)
     cvc_target: VocabCardDTO | None = None
+    cvc_missing_index: int | None = None
+    cvc_choices: list[str] = Field(default_factory=list)
     story_pages: list[StoryPageDTO] = Field(default_factory=list)
     magic_slots: dict[str, list[VocabCardDTO]] = Field(default_factory=dict)
+
+
+_VOWEL_LETTERS: tuple[str, ...] = ("a", "e", "i", "o", "u")
+_CONSONANT_LETTERS: tuple[str, ...] = (
+    "b", "c", "d", "f", "g", "h", "j", "k", "l", "m",
+    "n", "p", "r", "s", "t", "v", "w", "z",
+)
+_STAGE_ALLOWLIST: dict[str, frozenset[str]] = {
+    "E0": frozenset({"E0"}),
+    "E1": frozenset({"E0", "E1"}),
+    "E2": frozenset({"E0", "E1", "E2"}),
+    "E3": frozenset({"E0", "E1", "E2", "E3"}),
+}
+_CONFUSABLE_ONSETS: dict[str, frozenset[str]] = {
+    "c": frozenset({"c", "k"}),
+    "k": frozenset({"c", "k"}),
+}
+
+
+def _infer_allowed_stages(stage: str | None, pool: list[VocabCardDTO]) -> frozenset[str]:
+    if stage and stage in _STAGE_ALLOWLIST:
+        return _STAGE_ALLOWLIST[stage]
+    highest = "E0"
+    order = ("E0", "E1", "E2", "E3")
+    for card in pool:
+        entry = VOCAB_BY_ID.get(card.id)
+        if entry and order.index(entry.stage) > order.index(highest):
+            highest = entry.stage
+    return _STAGE_ALLOWLIST[highest]
+
+
+def _build_cvc_quiz_choices(
+    letters: tuple[str, str, str], rng: random.Random
+) -> tuple[int, list[str]]:
+    missing_index = rng.choice([0, 1])
+    target_ch = letters[missing_index].lower()
+    if missing_index == 1:
+        candidates = [ch for ch in _VOWEL_LETTERS if ch != target_ch]
+    else:
+        banned = _CONFUSABLE_ONSETS.get(target_ch, frozenset({target_ch}))
+        candidates = [ch for ch in _CONSONANT_LETTERS if ch not in banned]
+    distractors = rng.sample(candidates, 2)
+    choices = [target_ch, *distractors]
+    rng.shuffle(choices)
+    return missing_index, choices
+
+
+def _pick_listen_pick_options(
+    *,
+    focus_card: VocabCardDTO,
+    pool: list[VocabCardDTO],
+    allowed_stages: frozenset[str],
+    avoid_option_ids: Collection[str] | None,
+    rng: random.Random,
+) -> list[VocabCardDTO]:
+    # Pull distractors from the wider stage-eligible CORE_VOCAB pool while always
+    # deduplicating icon_key and preferring same-category words when available.
+    stage_vocab = [
+        to_vocab_dto(w)
+        for w in CORE_VOCAB
+        if w.stage in allowed_stages and w.icon_key != focus_card.icon_key
+    ]
+    pool_others = [w for w in pool if w.icon_key != focus_card.icon_key]
+    same_cat: dict[str, VocabCardDTO] = {}
+    other_cat: dict[str, VocabCardDTO] = {}
+
+    for candidate in [*rng.sample(stage_vocab, len(stage_vocab)), *rng.sample(pool_others, len(pool_others))]:
+        bucket = same_cat if candidate.category == focus_card.category else other_cat
+        if candidate.icon_key not in same_cat and candidate.icon_key not in other_cat:
+            bucket[candidate.icon_key] = candidate
+
+    ordered_candidates = [
+        *rng.sample(list(same_cat.values()), len(same_cat)),
+        *rng.sample(list(other_cat.values()), len(other_cat)),
+    ]
+    if len(ordered_candidates) < 2:
+        for word in rng.sample(CORE_VOCAB, len(CORE_VOCAB)):
+            if word.icon_key == focus_card.icon_key:
+                continue
+            if all(c.icon_key != word.icon_key for c in ordered_candidates):
+                ordered_candidates.append(to_vocab_dto(word))
+            if len(ordered_candidates) >= 2:
+                break
+
+    avoided_set = frozenset(avoid_option_ids) if avoid_option_ids else None
+    chosen: list[VocabCardDTO] = []
+    if len(ordered_candidates) >= 2:
+        # Try several draws that prefer same-category yet avoid repeating the previous 3-option set.
+        same_list = list(same_cat.values())
+        for _ in range(8):
+            if len(same_list) >= 2:
+                pair = rng.sample(same_list, 2)
+            elif len(same_list) == 1 and other_cat:
+                pair = [same_list[0], rng.choice(list(other_cat.values()))]
+            else:
+                pair = rng.sample(ordered_candidates, 2)
+            candidate_ids = frozenset([focus_card.id, pair[0].id, pair[1].id])
+            if avoided_set is None or candidate_ids != avoided_set:
+                chosen = pair
+                break
+        if not chosen:
+            chosen = ordered_candidates[:2]
+    options = [focus_card, *chosen]
+    rng.shuffle(options)
+    return options
 
 
 def build_default_story_pages(words: WordSelection) -> list[StoryPageDTO]:
     """Deterministic 4-page i+1 micro picture-book fallback when offline."""
     pool = words.target_words
-    edible_ids = {"apple", "banana", "milk", "egg"}
+    edible_ids = {"apple", "banana", "milk", "egg", "strawberry", "watermelon"}
     animal = next((w for w in pool if w.category == "animal"), to_vocab_dto(VOCAB_BY_ID["rabbit"]))
     color = next((w for w in pool if w.category == "color"), to_vocab_dto(VOCAB_BY_ID["red"]))
     food = next((w for w in pool if w.id in edible_ids), to_vocab_dto(VOCAB_BY_ID["apple"]))
     action = next((w for w in pool if w.category == "action"), to_vocab_dto(VOCAB_BY_ID["jump"]))
 
+    article = "an" if color.word[:1].lower() in "aeiou" else "a"
     return [
         StoryPageDTO(
             page_number=1,
@@ -73,7 +182,7 @@ def build_default_story_pages(words: WordSelection) -> list[StoryPageDTO]:
             page_number=2,
             english_text=f"I see {color.word} {food.word}!"
             if food.word == "milk"
-            else f"I see a {color.word} {food.word}.",
+            else f"I see {article} {color.word} {food.word}.",
             highlight_word=color.word,
             icon_key=food.icon_key,
             accent_color=color.color_hex,
@@ -103,6 +212,8 @@ def build_english_activity(
     seed: int | None = None,
     *,
     known_word_ids: set[str] | None = None,
+    stage: str | None = None,
+    avoid_option_ids: Collection[str] | None = None,
 ) -> EnglishActivity:
     """Build a zero-Chinese-translation English interactive step."""
     rng = random.Random(seed)
@@ -116,13 +227,16 @@ def build_english_activity(
         )
         dto = to_vocab_dto(picked_vocab)
         letters = picked_vocab.cvc_letters or ("c", "a", "t")
+        missing_index, choices = _build_cvc_quiz_choices(letters, rng)
         return EnglishActivity(
             activity_id=aid,
             kind="cvc_blend",
             spoken_english=build_cvc_phonics_spoken(letters, picked_vocab.word),
-            coach_intro_zh="自然拼读积木：依次点亮三个字母听自然发音，拼出整个单词吧！",
+            coach_intro_zh="自然拼读积木：先听发音，选出空缺的字母拼出单词，也可以点字母听自然音！",
             answer_word_id=dto.id,
             cvc_target=dto,
+            cvc_missing_index=missing_index,
+            cvc_choices=choices,
         )
 
     if kind == "micro_story":
@@ -151,17 +265,14 @@ def build_english_activity(
 
     pool = words.target_words
     focus_card = pool[focus_index % len(pool)]
-    # Several vocabulary entries share an illustration. Hidden labels must not
-    # leave the child choosing between two visually identical cards.
-    distractors = {w.icon_key: w for w in pool if w.icon_key != focus_card.icon_key}
-    if len(distractors) < 2:
-        for word in rng.sample(CORE_VOCAB, len(CORE_VOCAB)):
-            if word.stage == "E0" and word.icon_key != focus_card.icon_key:
-                distractors.setdefault(word.icon_key, to_vocab_dto(word))
-            if len(distractors) >= 2:
-                break
-    options = [focus_card, *rng.sample(list(distractors.values()), 2)]
-    rng.shuffle(options)
+    allowed_stages = _infer_allowed_stages(stage, pool)
+    options = _pick_listen_pick_options(
+        focus_card=focus_card,
+        pool=pool,
+        allowed_stages=allowed_stages,
+        avoid_option_ids=avoid_option_ids,
+        rng=rng,
+    )
 
     return EnglishActivity(
         activity_id=aid,

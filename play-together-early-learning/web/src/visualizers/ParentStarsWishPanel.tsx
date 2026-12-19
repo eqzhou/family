@@ -1,6 +1,7 @@
-import { Gift, Plus, Sparkles, Star } from "lucide-react";
+import { Compass, Gift, Plus, Sparkles, Star } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { isOutingWish } from "../services/outingHelpers";
 import type { ChildProfile, ChildStarSummary, StarWish } from "../types/api";
 import { ParentWishRow } from "./ParentWishRow";
 
@@ -8,6 +9,7 @@ interface Props {
   child: ChildProfile;
   starSummary: ChildStarSummary | null;
   wishes: StarWish[];
+  onOpenOuting?: (wishTitle: string) => void;
   onRefresh: () => void;
 }
 
@@ -30,6 +32,7 @@ export function ParentStarsWishPanel({
   child,
   starSummary,
   wishes,
+  onOpenOuting,
   onRefresh,
 }: Props): ReactElement {
   const [praiseReason, setPraiseReason] = useState("");
@@ -40,17 +43,23 @@ export function ParentStarsWishPanel({
   const [showLedger, setShowLedger] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [redeemedOutingWish, setRedeemedOutingWish] = useState("");
   const [errMsg, setErrMsg] = useState("");
 
   const avail = starSummary?.available_stars ?? 0;
   const total = starSummary?.total_earned ?? 0;
   const today = starSummary?.today_earned ?? 0;
 
-  const runAction = async (task: () => Promise<void>, okText: string) => {
+  const runAction = async (
+    task: () => Promise<void>,
+    okText: string,
+    preserveOutingWish = false,
+  ) => {
     if (busy) return;
     setBusy(true);
     setErrMsg("");
     setNotice("");
+    if (!preserveOutingWish) setRedeemedOutingWish("");
     try {
       await task();
       setNotice(okText);
@@ -85,9 +94,13 @@ export function ParentStarsWishPanel({
   };
 
   const handleRedeemWish = (wish: StarWish) => {
+    setRedeemedOutingWish("");
     void runAction(async () => {
       await apiClient.redeemChildWish(child.id, wish.id);
-    }, `已兑现「${wish.title_zh}」（消耗 ${wish.cost_stars} ⭐）`);
+      if (isOutingWish(wish)) {
+        setRedeemedOutingWish(wish.title_zh);
+      }
+    }, `已兑现「${wish.title_zh}」（消耗 ${wish.cost_stars} ⭐）`, true);
   };
 
   const handleUpdateWish = (wish: StarWish, patch: { titleZh: string; costStars: number }) => {
@@ -123,9 +136,18 @@ export function ParentStarsWishPanel({
       </div>
 
       {notice && (
-        <p className="rounded-xl bg-[#EDF9F2] px-3 py-2 text-xs font-extrabold text-[#225C3E]">
-          {notice}
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EDF9F2] px-3 py-2 text-xs font-extrabold text-[#225C3E]">
+          <span>{notice}</span>
+          {redeemedOutingWish && onOpenOuting && (
+            <button
+              type="button"
+              onClick={() => onOpenOuting(redeemedOutingWish)}
+              className="inline-flex items-center gap-1 rounded-full bg-[#388660] px-3 py-1 text-[11px] font-extrabold text-white"
+            >
+              <Compass className="h-3.5 w-3.5" /> 创建周末出游计划 →
+            </button>
+          )}
+        </div>
       )}
       {errMsg && (
         <p className="rounded-xl bg-[#FFF5EE] px-3 py-2 text-xs font-extrabold text-[#D96B43]">

@@ -1,9 +1,9 @@
-import { BookOpen, Eye, Mic, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
-import { getLetterPhonemeTts } from "../data/phonicsCatalog";
-import { canUseMicrophone, recordAndTranscribe, speakText } from "../speech/speechBridge";
-import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
+import { BookOpen, Eye, Volume2 } from "lucide-react";
+import { type ReactElement, useState } from "react";
+import { speakText } from "../speech/speechBridge";
+import { playTapPop } from "../speech/soundEffects";
 import type { EnglishActivity } from "../types/api";
+import { CvcBlendChallenge } from "./CvcBlendChallenge";
 import { TokenIllustration } from "./SvgIcons";
 
 interface EnglishProps {
@@ -19,22 +19,9 @@ export function EnglishActivityBoard({
   feedbackStatus = "idle",
   onComplete,
 }: EnglishProps): ReactElement {
-  const [litLetters, setLitLetters] = useState<number[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
-  const [voiceMessage, setVoiceMessage] = useState("");
-  const [recording, setRecording] = useState(false);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [showWordText, setShowWordText] = useState(false);
-  const mountedRef = useRef(true);
-  const recordAbortRef = useRef<AbortController | null>(null);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      recordAbortRef.current?.abort();
-    };
-  }, []);
 
   if (activity.kind === "listen_pick") {
     return (
@@ -88,90 +75,13 @@ export function EnglishActivityBoard({
   }
 
   if (activity.kind === "cvc_blend" && activity.cvc_target) {
-    const target = activity.cvc_target;
-    const letters = target.cvc_letters.length === 3 ? target.cvc_letters : ["c", "a", "t"];
-    const allLit = litLetters.length >= 3;
-
-    const handleTapLetter = (idx: number, ch: string) => {
-      playMarimbaStep(idx);
-      void speakText(getLetterPhonemeTts(ch), "en-US", { style: "phonics_clear" });
-      if (!litLetters.includes(idx)) {
-        setLitLetters((prev) => [...prev, idx]);
-      }
-    };
-
-    const handleVoiceRead = async () => {
-      if (recording || disabled) return;
-      const controller = new AbortController();
-      recordAbortRef.current = controller;
-      setRecording(true);
-      try {
-        setVoiceMessage("");
-        const transcript = await recordAndTranscribe(2400, { language: "en", signal: controller.signal });
-        if (!mountedRef.current || controller.signal.aborted) return;
-        if (transcript) {
-          onComplete(transcript);
-        } else {
-          setVoiceMessage("这次没听清。可以再读一次，或点「拼读完成」。");
-        }
-      } finally {
-        if (recordAbortRef.current === controller) {
-          recordAbortRef.current = null;
-        }
-        if (mountedRef.current) {
-          setRecording(false);
-        }
-      }
-    };
-
     return (
-      <div className="flex flex-col items-center gap-6">
-        <TokenIllustration iconKey={target.icon_key} size={92} tintHex={target.color_hex} />
-        <div className="flex items-center gap-2 sm:gap-4">
-          {letters.map((ch, idx) => {
-            const active = litLetters.includes(idx);
-            return (
-              <button
-                key={idx}
-                type="button"
-                disabled={disabled || recording}
-                onClick={() => handleTapLetter(idx, ch)}
-                className={`flex size-16 items-center sm:size-20 justify-center rounded-2xl border-2 border-[#2B241E] text-4xl font-extrabold transition disabled:opacity-50 ${
-                  active ? "bg-[#F6D58E] scale-105" : "bg-[#FFFDF8]"
-                }`}
-              >
-                {ch}
-              </button>
-            );
-          })}
-        </div>
-        {voiceMessage && <p role="status">{voiceMessage}</p>}
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {canUseMicrophone() && (
-            <button
-              type="button"
-              disabled={!allLit || recording || disabled}
-              onClick={() => void handleVoiceRead()}
-              className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-6 py-3 text-base font-bold text-white disabled:opacity-45"
-            >
-              <Mic className="h-5 w-5" />
-              {recording ? "正在听你读..." : `按一下跟读 "${target.word}"`}
-            </button>
-          )}
-          <button
-            type="button"
-            disabled={!allLit || disabled || recording}
-            onClick={() => {
-              playTapPop();
-              onComplete(target.id);
-            }}
-            className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#D96B43] px-6 py-3 text-base font-bold text-white disabled:opacity-45"
-          >
-            <Volume2 className="h-5 w-5" />
-            拼读完成：{target.word}!
-          </button>
-        </div>
-      </div>
+      <CvcBlendChallenge
+        activity={activity}
+        disabled={disabled}
+        feedbackStatus={feedbackStatus}
+        onComplete={onComplete}
+      />
     );
   }
 

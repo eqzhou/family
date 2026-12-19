@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from datetime import UTC, date, datetime, tzinfo
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_APP_TIMEZONE = "Asia/Shanghai"
+_LOG = logging.getLogger(__name__)
+_WARNED_MISSING_TZ: set[str] = set()
 
 
 def app_timezone() -> tzinfo:
@@ -15,6 +18,9 @@ def app_timezone() -> tzinfo:
     try:
         return ZoneInfo(raw)
     except ZoneInfoNotFoundError:
+        if raw not in _WARNED_MISSING_TZ:
+            _WARNED_MISSING_TZ.add(raw)
+            _LOG.warning("Timezone %r not found; falling back to UTC", raw)
         return UTC
 
 

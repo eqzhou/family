@@ -5,6 +5,7 @@ import { formatLearningDuration } from "../services/historyTrend";
 import { describeWeekDelta, formatWeekRange } from "../services/weeklySummaryUi";
 import type { WeeklyGrowthSummary } from "../types/api";
 import { InlineRetryCard } from "./InlineRetryCard";
+import { WeeklyPrintPreview } from "./WeeklyPrintPreview";
 
 interface Props {
   childId: string;
@@ -16,6 +17,7 @@ export function WeeklyGrowthCard({ childId }: Props): ReactElement {
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [printOpen, setPrintOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -91,7 +93,7 @@ export function WeeklyGrowthCard({ childId }: Props): ReactElement {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setPrintOpen(true)}
             className="inline-flex items-center gap-1 rounded-lg border border-[#2B241E]/20 bg-white px-2.5 py-1 text-xs font-bold text-[#2B241E] hover:bg-[#F3EAD8]"
           >
             <Printer className="h-3.5 w-3.5" /> 打印
@@ -201,6 +203,7 @@ export function WeeklyGrowthCard({ childId }: Props): ReactElement {
           <span>{summary.dinner_table_prompt_zh}</span>
         </div>
       )}
+      {printOpen && <WeeklyPrintPreview summary={summary} onClose={() => setPrintOpen(false)} />}
     </div>
   );
 }

@@ -14,10 +14,18 @@ from qinzi_hub.domain.stars import (
     StarWish,
     build_star_summary,
     compute_capped_delta,
-    compute_starter_backfill_stars,
 )
 from qinzi_hub.repository.schema import initialize_database
 from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.star_backfill import (
+    backfill_all_legacy_children as _backfill_all_legacy_children,
+)
+from qinzi_hub.repository.star_backfill import (
+    backfill_child_starter_stars as _backfill_child_starter_stars,
+)
+from qinzi_hub.repository.star_revoke import (
+    revoke_stars_by_source_key_in_conn as _revoke_stars_by_source_key_in_conn,
+)
 from qinzi_hub.repository.star_wishes_store import (
     InsufficientStarsError as InsufficientStarsError,
 )
@@ -110,70 +118,11 @@ class StarsRepository:
 
     def backfill_child_starter_stars(self, user_id: str, child_id: str) -> int:
         """One-time idempotent starter star backfill from historical achievements."""
-        with self._connect() as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            self._require_child(conn, user_id, child_id)
-            has_any = conn.execute(
-                "SELECT 1 FROM star_events WHERE user_id = ? AND child_id = ? LIMIT 1",
-                (user_id, child_id),
-            ).fetchone()
-            if has_any is not None:
-                return 0
-            skills = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM mastery WHERE user_id = ? AND child_id = ? AND level >= 1",
-                    (user_id, child_id),
-                ).fetchone()[0]
-            )
-            books = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM storybooks WHERE user_id = ? AND child_id = ?",
-                    (user_id, child_id),
-                ).fetchone()[0]
-            )
-            stickers = int(
-                conn.execute(
-                    "SELECT COUNT(*) FROM stickers WHERE user_id = ? AND child_id = ?",
-                    (user_id, child_id),
-                ).fetchone()[0]
-            )
-            starter, reason = compute_starter_backfill_stars(
-                mastered_skills=skills, storybook_count=books, sticker_count=stickers
-            )
-            if starter <= 0:
-                return 0
-            now_iso = app_now().isoformat(timespec="seconds")
-            conn.execute(
-                """INSERT OR IGNORE INTO star_events
-                   (id, user_id, child_id, delta, source, source_key, reason_zh, event_date, created_at)
-                   VALUES (?, ?, ?, ?, 'starter_backfill', 'backfill:v1:starter', ?, ?, ?)""",
-                (
-                    f"star_{uuid.uuid4().hex[:12]}",
-                    user_id,
-                    child_id,
-                    starter,
-                    reason,
-                    app_today().isoformat(),
-                    now_iso,
-                ),
-            )
-            ensure_default_wishes(conn, user_id, child_id)
-            return starter
+        return _backfill_child_starter_stars(self._connect, self._require_child, user_id, child_id)
 
     def backfill_all_legacy_children(self) -> int:
         """Idempotently grant starter stars to all pre-existing children on app startup."""
-        with self._connect() as conn:
-            pairs = [
-                (str(r["user_id"]), str(r["id"]))
-                for r in conn.execute("SELECT user_id, id FROM children").fetchall()
-            ]
-        total_granted = 0
-        for user_id, child_id in pairs:
-            try:
-                total_granted += self.backfill_child_starter_stars(user_id, child_id)
-            except KeyError:
-                continue
-        return total_granted
+        return _backfill_all_legacy_children(self._connect, self._require_child)
 
     def get_summary(
         self, user_id: str, child_id: str, *, recent_limit: int = 8
@@ -289,6 +238,21 @@ class StarsRepository:
             summary=self._build_summary_in_conn(conn, user_id, child_id),
         )
 
+    def revoke_stars_by_source_key_in_conn(
+        self,
+        conn: sqlite3.Connection,
+        user_id: str,
+        child_id: str,
+        *,
+        source: str,
+        source_key: str,
+    ) -> int:
+        """Atomically revert one idempotent star award inside a caller-owned write transaction."""
+        self._require_child(conn, user_id, child_id)
+        return _revoke_stars_by_source_key_in_conn(
+            conn, user_id, child_id, source=source, source_key=source_key
+        )
+
     def award_stars(
         self,
         user_id: str,
@@ -322,6 +286,22 @@ class StarsRepository:
                    ORDER BY created_at DESC, rowid DESC
                    LIMIT ?""",
                 (user_id, child_id, max(1, min(limit, 100))),
+            ).fetchall()
+            return [self._row_to_event(r) for r in rows]
+
+    def list_wish_redeem_events(
+        self, user_id: str, child_id: str, *, limit: int = 100
+    ) -> list[StarEvent]:
+        """Return historical wish-redemption ledger entries unaffected by generic recent limits."""
+        with self._connect() as conn:
+            self._require_child(conn, user_id, child_id)
+            rows = conn.execute(
+                """SELECT * FROM star_events
+                   WHERE user_id = ? AND child_id = ?
+                     AND (source = 'wish_redeem' OR delta < 0)
+                   ORDER BY created_at DESC, rowid DESC
+                   LIMIT ?""",
+                (user_id, child_id, max(1, min(limit, 200))),
             ).fetchall()
             return [self._row_to_event(r) for r in rows]
 

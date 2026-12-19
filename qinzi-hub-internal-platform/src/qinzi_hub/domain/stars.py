@@ -23,7 +23,11 @@ StarSource = Literal[
     "drawing_create",
     "growth_milestone",
     "family_habit",
+    "weekend_outing",
     "parent_bonus",
+    "printable_worksheet",
+    "daily_plan_bonus",
+    "sibling_coplay",
     "starter_backfill",
     "wish_redeem",
 ]
@@ -62,6 +66,8 @@ DAILY_SOURCE_CAPS: dict[str, int] = {
     "vocab_wall": 10,
     "storybook_read": 6,
     "bedtime_read": 6,
+    "printable_worksheet": 6,
+    "sibling_coplay": 6,
 }
 
 MAX_CLIENT_DELTA_BY_SOURCE: dict[str, int] = {
@@ -73,6 +79,8 @@ MAX_CLIENT_DELTA_BY_SOURCE: dict[str, int] = {
     "vocab_wall": 1,
     "storybook_read": 2,
     "bedtime_read": 2,
+    "printable_worksheet": 3,
+    "sibling_coplay": 1,
 }
 
 DEFAULT_WISH_TEMPLATES: tuple[tuple[str, str, int], ...] = (
@@ -129,6 +137,7 @@ class StarWish(BaseModel):
     cost_stars: int = Field(ge=1)
     redeemed_count: int = Field(default=0, ge=0)
     is_active: bool = True
+    ready_to_redeem: bool = False
     created_at: str
     updated_at: str
 
@@ -217,15 +226,15 @@ def compute_capped_delta(
 
 
 def pick_next_wish(wishes: list[StarWish], available_stars: int) -> StarWish | None:
-    """Pick the most motivating active wish: first affordable or nearest upcoming wish."""
+    """Prioritize the highest-value affordable wish, else the nearest upcoming wish."""
     active = [w for w in wishes if w.is_active]
     if not active:
         return None
     active.sort(key=lambda w: (w.cost_stars, w.created_at))
-    upcoming = [w for w in active if w.cost_stars > available_stars]
-    if upcoming:
-        return upcoming[0]
-    return active[-1]
+    affordable = [w for w in active if w.cost_stars <= available_stars]
+    if affordable:
+        return affordable[-1].model_copy(update={"ready_to_redeem": True})
+    return active[0].model_copy(update={"ready_to_redeem": False})
 
 
 def build_star_summary(

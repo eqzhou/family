@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
+import { updateStorybookDraft } from "../services/storybookDraft";
 import type { ChildProfile, ChildStarSummary, HeartbeatSource, ResumeCursor } from "../types/api";
 import {
   BedtimeNestView,
@@ -16,18 +17,26 @@ import {
   ToddlerEnglishView,
   ToddlerPlaygroundView,
   VocabWallView,
+  WeekendOutingView,
 } from "./lazyViews";
 
 export interface StudioRenderContext {
   child: ChildProfile;
+  siblings?: ChildProfile[];
   initialCursor?: ResumeCursor;
   starSummary?: ChildStarSummary | null;
   onBack: () => void;
   onSelectStudio: (studio: StudioChoice, cursor?: ResumeCursor) => void;
+  onSelectChildStudio?: (
+    targetChild: ChildProfile,
+    studio: StudioChoice,
+    cursor?: ResumeCursor,
+  ) => void;
 }
 
 interface StudioRegistration {
   heartbeatSource: HeartbeatSource;
+  exemptTimeLock?: boolean;
   render: (ctx: StudioRenderContext) => ReactElement;
 }
 
@@ -112,57 +121,102 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
   },
   storybook: {
     heartbeatSource: "storybook",
-    render: ({ child, initialCursor, onBack }) => (
+    render: ({ child, initialCursor, starSummary, onBack, onSelectStudio }) => (
       <StorybookStudioView
         key={child.id}
         child={child}
         initialCursor={initialCursor}
+        starSummary={starSummary}
         onBack={onBack}
+        onOpenBedtime={(bookId) => onSelectStudio("bedtime_nest", { book_id: bookId, page_idx: 0 })}
       />
     ),
   },
   bedtime_nest: {
     heartbeatSource: "storybook",
-    render: ({ child, initialCursor, onBack }) => (
+    exemptTimeLock: true,
+    render: ({ child, initialCursor, starSummary, onBack }) => (
       <BedtimeNestView
         key={child.id}
         child={child}
         initialCursor={initialCursor}
+        starSummary={starSummary}
         onBack={onBack}
       />
     ),
   },
   drawing_book: {
     heartbeatSource: "canvas",
-    render: ({ child, initialCursor, starSummary, onBack }) => (
+    render: ({ child, initialCursor, starSummary, onBack, onSelectStudio }) => (
       <MagicDrawingBookView
         child={child}
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
+        onCreateStorybook={(idea) => {
+          updateStorybookDraft(child.id, { customIdea: idea });
+          onSelectStudio("storybook", { tab: "create" });
+        }}
       />
     ),
   },
   growth_album: {
     heartbeatSource: "general",
+    exemptTimeLock: true,
     render: ({ child, initialCursor, starSummary, onBack, onSelectStudio }) => (
       <GrowthAlbumView
         child={child}
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
-        onOpenStorybook={(bookId) => onSelectStudio("storybook", { book_id: bookId, page_idx: 0 })}
+        onOpenStorybook={(bookId, isBedtime) =>
+          onSelectStudio(isBedtime ? "bedtime_nest" : "storybook", {
+            book_id: bookId,
+            page_idx: 0,
+          })
+        }
       />
     ),
   },
   family_moments: {
     heartbeatSource: "general",
-    render: ({ child, initialCursor, starSummary, onBack }) => (
+    exemptTimeLock: true,
+    render: ({ child, siblings, initialCursor, starSummary, onBack }) => (
       <FamilyMomentsView
         child={child}
+        siblings={siblings}
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
+      />
+    ),
+  },
+  weekend_outing: {
+    heartbeatSource: "general",
+    exemptTimeLock: true,
+    render: ({
+      child,
+      siblings,
+      initialCursor,
+      onBack,
+      onSelectStudio,
+      onSelectChildStudio,
+    }) => (
+      <WeekendOutingView
+        child={child}
+        siblings={siblings}
+        initialCursor={initialCursor}
+        onBack={onBack}
+        onOpenBedtimeMemory={(seedText, targetChildId) => {
+          const targetChild =
+            (targetChildId && siblings?.find((c) => c.id === targetChildId)) || child;
+          const cursor: ResumeCursor = seedText ? { day_memory: seedText } : {};
+          if (onSelectChildStudio) {
+            onSelectChildStudio(targetChild, "bedtime_nest", cursor);
+          } else {
+            onSelectStudio("bedtime_nest", cursor);
+          }
+        }}
       />
     ),
   },
@@ -170,7 +224,12 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
     heartbeatSource: "general",
     render: ({ child, starSummary, onBack, onSelectStudio }) =>
       child.mode === "director" ? (
-        <BrotherDirectorView child={child} track="math" onExit={onBack} />
+        <BrotherDirectorView
+          child={child}
+          track="math"
+          starSummary={starSummary}
+          onExit={onBack}
+        />
       ) : (
         <SisterExplorerView
           child={child}
@@ -185,7 +244,12 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
     heartbeatSource: "general",
     render: ({ child, starSummary, onBack, onSelectStudio }) =>
       child.mode === "director" ? (
-        <BrotherDirectorView child={child} track="english" onExit={onBack} />
+        <BrotherDirectorView
+          child={child}
+          track="english"
+          starSummary={starSummary}
+          onExit={onBack}
+        />
       ) : (
         <SisterExplorerView
           child={child}
@@ -200,6 +264,10 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
 
 export function getStudioHeartbeatSource(studio: StudioChoice): HeartbeatSource {
   return STUDIO_REGISTRY[studio].heartbeatSource;
+}
+
+export function isStudioTimeLockExempt(studio: StudioChoice): boolean {
+  return Boolean(STUDIO_REGISTRY[studio].exemptTimeLock);
 }
 
 export function renderStudioView(studio: StudioChoice, ctx: StudioRenderContext): ReactElement {

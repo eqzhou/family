@@ -4,8 +4,14 @@ import {
   ParentConsoleView,
   prefetchHubAndTopStudios,
   PrintableWorksheetView,
+  SiblingCoPlayView,
+  StickerAlbumView,
 } from "./routes/lazyViews";
-import { getStudioHeartbeatSource, renderStudioView } from "./routes/studioRegistry";
+import {
+  getStudioHeartbeatSource,
+  isStudioTimeLockExempt,
+  renderStudioView,
+} from "./routes/studioRegistry";
 import { apiClient, AuthRequiredError } from "./services/apiClient";
 import { AuthProvider, useAuth } from "./services/authContext";
 import { useAppNavigation } from "./services/useAppNavigation";
@@ -36,6 +42,7 @@ function AppShell(): ReactElement {
   const { route, navigateTo } = useAppNavigation(user?.id ?? "", boot?.children ?? []);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [parentPinVerified, setParentPinVerified] = useState(false);
+  const [parentPin, setParentPin] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const bootSeqRef = useRef(0);
   const prevRouteKindRef = useRef(route.kind);
@@ -73,6 +80,7 @@ function AppShell(): ReactElement {
     bootSeqRef.current += 1;
     setBoot(null);
     setParentPinVerified(false);
+    setParentPin("");
     setErrorMsg("");
     if (activeUserId) {
       void loadBootstrap();
@@ -93,9 +101,13 @@ function AppShell(): ReactElement {
     prevRouteKindRef.current = route.kind;
     if (route.kind !== "parent" && route.kind !== "printable") {
       setParentPinVerified(false);
+      setParentPin("");
     }
     if (!activeUserId) return;
-    if ((prev === "studio" || prev === "parent") && (route.kind === "hub" || route.kind === "home")) {
+    if (
+      (prev === "studio" || prev === "parent" || prev === "sticker_album" || prev === "co_play") &&
+      (route.kind === "hub" || route.kind === "home")
+    ) {
       void loadBootstrap();
     }
   }, [route.kind, activeUserId, loadBootstrap]);
@@ -134,24 +146,26 @@ function AppShell(): ReactElement {
     return <PageLoadingCard label="正在加载家庭数据..." hint="同步星星罐与上次学习进度" />;
   }
 
-  const handleToggleChildMode = async (child: ChildProfile, nextMode: AgeInteractionMode) => {
+  const handleToggleChildMode = async (
+    child: ChildProfile,
+    nextMode: AgeInteractionMode,
+    verifiedPin?: string,
+  ) => {
     setSwitchingMode(true);
     setErrorMsg("");
     const mySeq = bootSeqRef.current + 1;
     bootSeqRef.current = mySeq;
     try {
-      const updated = await apiClient.updateChildProfile(child.id, { mode: nextMode });
+      const patch = verifiedPin ? { mode: nextMode, parent_pin: verifiedPin } : { mode: nextMode };
+      const updated = await apiClient.updateChildProfile(child.id, patch);
       if (bootSeqRef.current !== mySeq) {
         await loadBootstrap();
         return;
       }
-      setBoot((prev) => prev && ({
-        ...prev,
-        children: prev.children.map((c) => c.id === updated.id ? updated : c),
-      }));
+      setBoot((prev) => prev && ({ ...prev, children: prev.children.map((c) => c.id === updated.id ? updated : c) }));
     } catch (err: unknown) {
       if (err instanceof AuthRequiredError || bootSeqRef.current !== mySeq) return;
-      setErrorMsg("切换模式失败，请检查网络后重试");
+      setErrorMsg(err instanceof Error ? err.message : "切换模式失败，请检查网络后重试");
     } finally {
       setSwitchingMode(false);
     }
@@ -159,44 +173,60 @@ function AppShell(): ReactElement {
 
   const resolveLatestChild = (fallback: ChildProfile): ChildProfile =>
     boot?.children.find((c) => c.id === fallback.id) ?? fallback;
-
+  const consoleLockEnabled = Boolean(boot.parent_pin_status?.console_lock_enabled);
   const rateLimitBanner = rateLimitMessage ? (
     <div className="mx-auto mt-4 flex max-w-5xl items-center justify-between gap-3 rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
       <span>{rateLimitMessage}</span>
-      <button
-        type="button"
-        onClick={clearRateLimitMessage}
-        className="shrink-0 rounded-lg border border-[#D96B43]/40 bg-white px-2.5 py-1 text-xs font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]"
-      >
-        知道了
-      </button>
+      <button type="button" onClick={clearRateLimitMessage} className="shrink-0 rounded-lg border border-[#D96B43]/40 bg-white px-2.5 py-1 text-xs font-extrabold text-[#D96B43] hover:bg-[#FFEDE4]">知道了</button>
     </div>
   ) : null;
+  const wrapLazy = (node: ReactElement): ReactElement => (
+    <>{rateLimitBanner}<ChunkErrorBoundary><Suspense fallback={chunkFallback}>{node}</Suspense></ChunkErrorBoundary></>
+  );
 
   if (route.kind === "hub") {
     const activeChild = resolveLatestChild(route.child);
-    return (
-      <>
-        {rateLimitBanner}
-        <ChunkErrorBoundary>
-          <Suspense fallback={chunkFallback}>
-            <ChildSubjectHub
-              child={activeChild}
-              reviewQueue={boot.review_queues?.[activeChild.id] ?? null}
-              starSummary={boot.star_summaries?.[activeChild.id] ?? null}
-              resumeState={boot.resume_states?.[activeChild.id] ?? null}
-              switchingMode={switchingMode}
-              errorMsg={errorMsg}
-              onToggleMode={(nextMode) => void handleToggleChildMode(activeChild, nextMode)}
-              onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
-              onResumeStudio={(studio, initialCursor) =>
-                navigateTo({ kind: "studio", child: activeChild, studio, initialCursor })
-              }
-              onBackHome={() => navigateTo({ kind: "home" }, true)}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      </>
+    return wrapLazy(
+      <ChildSubjectHub
+        child={activeChild}
+        reviewQueue={boot.review_queues?.[activeChild.id] ?? null}
+        starSummary={boot.star_summaries?.[activeChild.id] ?? null}
+        jarSkin={boot.star_jar_skins?.[activeChild.id] ?? "honey"}
+        consoleLockEnabled={consoleLockEnabled}
+        resumeState={boot.resume_states?.[activeChild.id] ?? null}
+        switchingMode={switchingMode}
+        errorMsg={errorMsg}
+        onToggleMode={(nextMode, pin) => void handleToggleChildMode(activeChild, nextMode, pin)}
+        onSelectStudio={(studio) => navigateTo({ kind: "studio", child: activeChild, studio })}
+        onResumeStudio={(studio, initialCursor) => navigateTo({ kind: "studio", child: activeChild, studio, initialCursor })}
+        onOpenStickerAlbum={() => navigateTo({ kind: "sticker_album", child: activeChild })}
+        onStarsUpdated={() => void loadBootstrap()}
+        onBackHome={() => navigateTo({ kind: "home" }, true)}
+      />,
+    );
+  }
+
+  if (route.kind === "sticker_album") {
+    const child = resolveLatestChild(route.child);
+    return wrapLazy(
+      <StickerAlbumView
+        child={child}
+        onBack={() => navigateTo({ kind: "hub", child }, true)}
+        onJarSkinChanged={(cid, skin) =>
+          setBoot((prev) => prev && ({ ...prev, star_jar_skins: { ...(prev.star_jar_skins ?? {}), [cid]: skin } }))
+        }
+      />,
+    );
+  }
+
+  if (route.kind === "co_play") {
+    return wrapLazy(
+      <SiblingCoPlayView
+        childrenList={boot.children}
+        consoleLockEnabled={consoleLockEnabled}
+        onBack={() => navigateTo({ kind: "home" }, true)}
+        onStarsUpdated={() => void loadBootstrap()}
+      />,
     );
   }
 
@@ -204,80 +234,73 @@ function AppShell(): ReactElement {
     const child = resolveLatestChild(route.child);
     const { studio } = route;
     const backToHub = () => navigateTo({ kind: "hub", child }, true);
-
-    return (
-      <>
-        {rateLimitBanner}
-        <ChunkErrorBoundary>
-          <Suspense fallback={chunkFallback}>
-            <LearningTimeGuard
-              key={`${child.id}:${studio}`}
-              childId={child.id}
-              source={getStudioHeartbeatSource(studio)}
-              onBack={backToHub}
-            >
-              {renderStudioView(studio, {
-                child,
-                initialCursor: route.initialCursor,
-                starSummary: boot.star_summaries?.[child.id] ?? null,
-                onBack: backToHub,
-                onSelectStudio: (nextStudio, nextCursor) =>
-                  navigateTo({
-                    kind: "studio",
-                    child,
-                    studio: nextStudio,
-                    initialCursor: nextCursor,
-                  }),
-              })}
-            </LearningTimeGuard>
-          </Suspense>
-        </ChunkErrorBoundary>
-      </>
+    return wrapLazy(
+      <LearningTimeGuard
+        key={`${child.id}:${studio}`}
+        childId={child.id}
+        source={getStudioHeartbeatSource(studio)}
+        exemptTimeLock={isStudioTimeLockExempt(studio)}
+        onBack={backToHub}
+      >
+        {renderStudioView(studio, {
+          child,
+          siblings: boot.children,
+          initialCursor: route.initialCursor,
+          starSummary: boot.star_summaries?.[child.id] ?? null,
+          onBack: backToHub,
+          onSelectStudio: (nextStudio, nextCursor) =>
+            navigateTo({ kind: "studio", child, studio: nextStudio, initialCursor: nextCursor }),
+          onSelectChildStudio: (targetChild, nextStudio, nextCursor) =>
+            navigateTo({
+              kind: "studio",
+              child: targetChild,
+              studio: nextStudio,
+              initialCursor: nextCursor,
+            }),
+        })}
+      </LearningTimeGuard>,
     );
   }
 
   if (route.kind === "parent") {
-    const needsPin = Boolean(boot.parent_pin_status?.console_lock_enabled) && !parentPinVerified;
-    if (needsPin) {
+    if (consoleLockEnabled && !parentPinVerified) {
       return (
         <>
           {rateLimitBanner}
           <ParentPinGateModal
-            onVerified={() => setParentPinVerified(true)}
+            onVerified={(verifiedPin) => {
+              setParentPin(verifiedPin);
+              setParentPinVerified(true);
+            }}
             onCancel={() => navigateTo({ kind: "home" }, true)}
           />
         </>
       );
     }
-    return (
-      <>
-        {rateLimitBanner}
-        <ChunkErrorBoundary>
-          <Suspense fallback={chunkFallback}>
-            <ParentConsoleView
-              onExit={() => navigateTo({ kind: "home" }, true)}
-              onOpenPrintable={(cid) => navigateTo({ kind: "printable", childId: cid })}
-              onPinStatusChanged={(next) => {
-                setParentPinVerified(true);
-                setBoot((prev) => (prev ? { ...prev, parent_pin_status: next } : prev));
-              }}
-            />
-          </Suspense>
-        </ChunkErrorBoundary>
-      </>
+    return wrapLazy(
+      <ParentConsoleView
+        parentPin={parentPin}
+        onExit={() => navigateTo({ kind: "home" }, true)}
+        onOpenPrintable={(cid, weakOnly) => navigateTo({ kind: "printable", childId: cid, weakOnly })}
+        onOpenChildStudio={(child, studio, initialCursor) =>
+          navigateTo({ kind: "studio", child, studio, initialCursor })
+        }
+        onPinStatusChanged={(next, verifiedPin) => {
+          setParentPinVerified(true);
+          if (verifiedPin !== undefined) setParentPin(verifiedPin);
+          setBoot((prev) => (prev ? { ...prev, parent_pin_status: next } : prev));
+        }}
+      />,
     );
   }
 
   if (route.kind === "printable") {
-    return (
-      <ChunkErrorBoundary>
-        <Suspense fallback={chunkFallback}>
-          <PrintableWorksheetView
-            childId={route.childId}
-            onBack={() => navigateTo({ kind: "parent" }, true)}
-          />
-        </Suspense>
-      </ChunkErrorBoundary>
+    return wrapLazy(
+      <PrintableWorksheetView
+        childId={route.childId}
+        initialWeakOnly={Boolean(route.weakOnly)}
+        onBack={() => navigateTo({ kind: "parent" }, true)}
+      />,
     );
   }
 
@@ -289,6 +312,12 @@ function AppShell(): ReactElement {
         errorMsg={errorMsg}
         onRetry={() => void loadBootstrap()}
         onOpenParent={() => navigateTo({ kind: "parent" })}
+        onOpenCoPlay={() => navigateTo({ kind: "co_play" })}
+        onOpenWeekendOuting={
+          boot.children.length > 0
+            ? () => navigateTo({ kind: "studio", child: boot.children[0], studio: "weekend_outing" })
+            : undefined
+        }
         onSelectChild={(child) => navigateTo({ kind: "hub", child })}
         onResumeChildStudio={(child, studio, initialCursor) =>
           navigateTo({ kind: "studio", child, studio, initialCursor })

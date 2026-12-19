@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 
 from early_learning.agents.storybook_studio import (
     fill_storybook_images,
@@ -13,21 +14,24 @@ from early_learning.agents.storybook_studio import (
 )
 from early_learning.api.auth_deps import require_principal, verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
-from early_learning.api.schemas import FillMissingReq, RepaintReq
+from early_learning.api.math_lab_routes import build_math_lab_router
+from early_learning.api.schemas import DrawingStyleKey, FillMissingReq, RepaintReq
+from early_learning.api.storybook_extra_routes import build_storybook_extra_router
 from early_learning.artwork import (
     DrawingCreationError,
     remove_owned_drawing_file,
 )
 from early_learning.curriculum.catalog import CORE_VOCAB, VOCAB_BY_ID
-from early_learning.math_engine.generator import build_problem
-from early_learning.math_engine.models import MathProblem
+from early_learning.english_engine.phonics_data import build_contextual_listen_sentence
 from early_learning.quota_gateway import QuotaGateway
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from qinzi_hub.domain.models import IllustratedStorybook, LearningAttempt
+from qinzi_hub.domain.models import IllustratedStorybook
+from qinzi_hub.domain.spaced_repetition import compute_next_review_date
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
+from qinzi_hub.time_utils import app_today
 
 
 class CreateStorybookReq(BaseModel):
@@ -36,27 +40,14 @@ class CreateStorybookReq(BaseModel):
     setting: str = Field(default="", max_length=160)
     theme: str = Field(default="", max_length=120)
     custom_idea: str = Field(default="", max_length=2000)
+    art_style_key: DrawingStyleKey = "watercolor"
+    page_count: Literal[4, 6, 8] | None = None
+    include_child_profile: bool = False
     wait_for_images: bool = False
 
 
 class PracticeWordReq(BaseModel):
     word_id: str = Field(min_length=1, max_length=64)
-
-
-class RecordMathLabReq(BaseModel):
-    skill_id: str = Field(min_length=1, max_length=64)
-    correct: bool = True
-    attempt_number: int = Field(default=1, ge=1, le=100)
-    detail_note: str = Field(default="", max_length=300)
-
-
-_LAB_SKILL_MAP: dict[str, str] = {
-    "flash": "flash_subitize",
-    "number_line": "number_line_hop",
-    "plate_split": "plate_split",
-    "compare_diff": "compare_diff",
-    "mini_shop": "mini_shop_coins",
-}
 
 
 def build_content_router(
@@ -71,6 +62,16 @@ def build_content_router(
     # Single-worker guard for the short read-and-mark illustrating claim; image rendering runs outside.
     fill_lock = Lock()
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
+    router.include_router(build_math_lab_router(repo=repo))
+    router.include_router(
+        build_storybook_extra_router(
+            repo=repo,
+            book_store=book_store,
+            gateway_for_user=gateway_for_user,
+            drawings_dir=drawings_dir,
+            stars_store=stars_store,
+        )
+    )
 
     @router.get("/api/vocab/{child_id}")
     def get_child_vocab_wall(principal: PrincipalDep, child_id: str) -> dict[str, object]:
@@ -81,9 +82,11 @@ def build_content_router(
         mastery_map = {
             m.skill_id: m for m in repo.list_mastery(principal.user_id, child_id, domain="english")
         }
+        today = app_today()
         items = []
         for w in CORE_VOCAB:
             rec = mastery_map.get(w.id)
+            next_due = compute_next_review_date(rec, as_of=today) if rec else None
             items.append(
                 {
                     "id": w.id,
@@ -94,8 +97,16 @@ def build_content_router(
                     "color_hex": w.color_hex,
                     "phonics_sound": w.phonics_sound,
                     "cvc_letters": list(w.cvc_letters) if w.cvc_letters else [],
+                    "badge_emoji": w.badge_emoji,
+                    "visual_hint_zh": w.visual_hint_zh,
+                    "example_sentence_en": build_contextual_listen_sentence(w.word, w.category, 0),
                     "mastery_level": rec.level if rec else 0,
                     "practiced_count": rec.total_attempts + rec.listen_count if rec else 0,
+                    "needs_review": bool(rec.needs_review) if rec else False,
+                    "streak": rec.streak if rec else 0,
+                    "wrong_streak": rec.wrong_streak if rec else 0,
+                    "next_review_date": next_due.isoformat() if next_due else None,
+                    "due_for_review": bool(next_due is not None and next_due <= today),
                 }
             )
         return {"words": items}
@@ -132,6 +143,9 @@ def build_content_router(
                 setting=req.setting,
                 theme=req.theme,
                 custom_idea=req.custom_idea,
+                art_style_key=req.art_style_key,
+                page_count=req.page_count,
+                include_child_profile=req.include_child_profile,
                 drawings_dir=drawings_dir,
                 background_render=not req.wait_for_images,
             )
@@ -153,12 +167,21 @@ def build_content_router(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @router.get("/api/storybooks/{child_id}")
-    def list_storybooks(principal: PrincipalDep, child_id: str) -> list[IllustratedStorybook]:
+    def list_storybooks(
+        principal: PrincipalDep,
+        child_id: str,
+        kind: Literal["all", "storybook", "bedtime"] = "all",
+    ) -> list[IllustratedStorybook]:
         try:
             _ = repo.get_child(principal.user_id, child_id)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
-        return book_store.list_books(principal.user_id, child_id)
+        books = book_store.list_books(principal.user_id, child_id)
+        if kind == "storybook":
+            return [b for b in books if not b.theme.startswith("bedtime:")]
+        if kind == "bedtime":
+            return [b for b in books if b.theme.startswith("bedtime:")]
+        return books
 
     @router.get("/api/storybooks/{child_id}/{book_id}")
     def get_storybook_detail(
@@ -242,49 +265,5 @@ def build_content_router(
                 allow_legacy_root=principal.is_legacy_owner,
             )
         return {"deleted": True}
-
-    @router.get("/api/math-labs/{child_id}/challenge")
-    def get_math_lab_challenge(
-        principal: PrincipalDep,
-        child_id: str,
-        lab: str = "flash",
-        difficulty: int = 1,
-        exclude_answer: str = Query(default="", max_length=16),
-        exclude_icon: str = Query(default="", max_length=32),
-    ) -> MathProblem:
-        try:
-            _ = repo.get_child(principal.user_id, child_id)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        skill_id = _LAB_SKILL_MAP.get(lab)
-        if skill_id is None:
-            raise HTTPException(status_code=400, detail=f"未知数感实验模块: {lab}")
-        return build_problem(
-            skill_id=skill_id,
-            difficulty=max(1, min(2, difficulty)),
-            exclude_answer=exclude_answer.strip(),
-            exclude_icon=exclude_icon.strip(),
-        )
-
-    @router.post("/api/math-labs/{child_id}/record")
-    def record_math_lab_practice(
-        principal: PrincipalDep, child_id: str, req: RecordMathLabReq
-    ) -> dict[str, object]:
-        try:
-            _ = repo.get_child(principal.user_id, child_id)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        updated = repo.record_attempt(
-            principal.user_id,
-            LearningAttempt(
-                child_id=child_id,
-                domain="math",
-                skill_id=req.skill_id,
-                correct=req.correct,
-                attempt_number=req.attempt_number,
-                detail_note=req.detail_note[:120],
-            ),
-        )
-        return {"mastery": updated}
 
     return router

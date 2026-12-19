@@ -1,4 +1,4 @@
-import { ArrowLeft, RefreshCw, Star, Volume2 } from "lucide-react";
+import { ArrowLeft, Award, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
 import { speakText } from "../speech/speechBridge";
@@ -10,8 +10,11 @@ import type {
   ResumeCursor,
   ResumeState,
   ReviewQueueSummary,
+  StarJarSkinId,
 } from "../types/api";
+import { ChildModeToggleControl } from "../visualizers/ChildModeToggleButton";
 import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
+import { DailyAdventureCard } from "../visualizers/DailyAdventureCard";
 import { type CompanionGroupRow, HubCompanionSection } from "../visualizers/HubCompanionSection";
 import { StarJarModal } from "../visualizers/StarJarModal";
 import { TokenIllustration } from "../visualizers/SvgIcons";
@@ -23,12 +26,16 @@ interface Props {
   child: ChildProfile;
   reviewQueue?: ReviewQueueSummary | null;
   starSummary?: ChildStarSummary | null;
+  jarSkin?: StarJarSkinId;
+  consoleLockEnabled?: boolean;
   resumeState?: ResumeState | null;
   switchingMode?: boolean;
   errorMsg?: string;
-  onToggleMode: (nextMode: AgeInteractionMode) => void;
+  onToggleMode: (nextMode: AgeInteractionMode, parentPin?: string) => void;
   onSelectStudio: (choice: StudioChoice) => void;
   onResumeStudio?: (choice: StudioChoice, cursor: ResumeCursor) => void;
+  onOpenStickerAlbum?: () => void;
+  onStarsUpdated?: () => void;
   onBackHome: () => void;
 }
 
@@ -36,49 +43,57 @@ export function ChildSubjectHub({
   child,
   reviewQueue = null,
   starSummary = null,
+  jarSkin = "honey",
+  consoleLockEnabled = false,
   resumeState = null,
   switchingMode = false,
   errorMsg = "",
   onToggleMode,
   onSelectStudio,
   onResumeStudio,
+  onOpenStickerAlbum,
+  onStarsUpdated,
   onBackHome,
 }: Props): ReactElement {
   const [starJarOpen, setStarJarOpen] = useState(false);
   const [showMore, setShowMore] = useState(false);
-  const [confirmMode, setConfirmMode] = useState(false);
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
   const showReview = !isDirector && (!isToddler || showMore) && reviewQueue && reviewQueue.due_total > 0;
 
-  const featuredIds: [StudioChoice, StudioChoice] = isDirector
+  const hiddenSet = new Set<string>(child.hidden_studios ?? []);
+  const featuredCandidates: StudioChoice[] = isDirector
     ? ["math", "english"]
     : isToddler
     ? ["toddler_play", "toddler_english"]
     : ["math_lab", "phonics_lab"];
+  const featuredIds = featuredCandidates.filter((id) => !hiddenSet.has(id));
 
-  const groupRows: CompanionGroupRow[] = [];
+  const rawRows: CompanionGroupRow[] = [];
   if (isDirector) {
-    groupRows.push({
+    rawRows.push({
       heading: "亲子互动工坊",
       ids: isToddler
         ? ["toddler_play", "toddler_english", "forest_theater"]
         : ["math_lab", "phonics_lab", "spatial_time", "forest_theater"],
     });
   } else if (!isToddler || showMore) {
-    groupRows.push({ heading: "分科学习", ids: ["math", "english"] });
-    groupRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
-    if (isToddler) groupRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
+    rawRows.push({ heading: "分科学习", ids: ["math", "english"] });
+    rawRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
+    if (isToddler) rawRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
   }
-  groupRows.push({
+  rawRows.push({
     heading: "绘本共读、故事窝与涂鸦创作",
     ids: ["storybook", "bedtime_nest", "drawing_book", "vocab_wall"],
   });
-  groupRows.push({
+  rawRows.push({
     heading: "家庭时光陪伴与小脚印成长册",
-    ids: ["family_moments", "growth_album"],
+    ids: ["family_moments", "growth_album", "weekend_outing"],
   });
+  const groupRows = rawRows
+    .map((row) => ({ ...row, ids: row.ids.filter((id) => !hiddenSet.has(id)) }))
+    .filter((row) => row.ids.length > 0);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
@@ -110,36 +125,28 @@ export function ChildSubjectHub({
             )}
           </button>
 
-          <button
-            type="button"
-            aria-expanded={confirmMode}
-            disabled={switchingMode}
-            onClick={() => {
-              playTapPop();
-              setConfirmMode((open) => !open);
-            }}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
-            {isDirector ? "陪玩模式" : "点玩模式"} · 家长切换
-          </button>
+          {onOpenStickerAlbum && (
+            <button
+              type="button"
+              onClick={() => {
+                playTapPop();
+                onOpenStickerAlbum();
+              }}
+              className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E]/20 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+            >
+              <Award className="h-3.5 w-3.5 text-[#D96B43]" /> 贴纸册
+            </button>
+          )}
+
+          <ChildModeToggleControl
+            isDirector={isDirector}
+            switchingMode={switchingMode}
+            consoleLockEnabled={consoleLockEnabled}
+            onToggleMode={onToggleMode}
+          />
         </div>
       </header>
 
-      {confirmMode && (
-        <section className="paper-card flex flex-wrap items-center gap-3 rounded-2xl p-4">
-          <p className="flex-1 basis-56 text-sm font-semibold">
-            {isDirector ? "切换后，孩子可以自己点图答题。" : "切换后，由大人拿着游戏卡陪孩子玩。"}
-            数学和英语会换成对应模式的活动。
-          </p>
-          <button type="button" className="min-h-11 px-3 font-bold" onClick={() => setConfirmMode(false)}>保持原样</button>
-          <button type="button" className="min-h-11 rounded-full bg-[#327451] px-5 font-bold text-white"
-            onClick={() => {
-              setConfirmMode(false);
-              onToggleMode(isDirector ? "explorer" : "director");
-            }}>确认切换</button>
-        </section>
-      )}
       {errorMsg && (
         <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
           {errorMsg}
@@ -153,8 +160,14 @@ export function ChildSubjectHub({
             size={84}
           />
           <div>
-            <h1 className="text-xl font-extrabold text-[#2B241E] sm:text-3xl">
-              {child.display_name}想先玩哪一个呀？
+            <h1 className="flex items-center gap-2 text-xl font-extrabold text-[#2B241E] sm:text-3xl">
+              <span
+                aria-hidden="true"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FEF6E0] text-xl ring-1 ring-[#2B241E]/12 sm:h-11 sm:w-11 sm:text-2xl"
+              >
+                {child.avatar_emoji || "🌟"}
+              </span>
+              <span>{child.display_name}想先玩哪一个呀？</span>
             </h1>
             <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
               点卡片开始，点喇叭听玩法。
@@ -176,6 +189,16 @@ export function ChildSubjectHub({
           <Volume2 className="h-6 w-6" />
         </button>
       </section>
+
+      <DailyAdventureCard
+        childId={child.id}
+        childName={child.display_name}
+        onOpenStep={(studio, cursor) => {
+          if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
+          else onSelectStudio(studio);
+        }}
+        onGrandSlamAwarded={onStarsUpdated}
+      />
 
       {(resumeState && allCards[resumeState.studio]) || showReview ? (
         <div
@@ -201,13 +224,17 @@ export function ChildSubjectHub({
             <TodayReviewBanner
               childName={child.display_name}
               reviewQueue={reviewQueue}
-              onStartReviewTrack={onSelectStudio}
+              onStartReviewTrack={(studio, cursor) => {
+                if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
+                else onSelectStudio(studio);
+              }}
             />
           )}
         </div>
       ) : null}
 
       {/* Featured Dual Core Studios */}
+      {featuredIds.length > 0 && (
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         {featuredIds.map((id) => {
           const st = allCards[id];
@@ -269,6 +296,7 @@ export function ChildSubjectHub({
           );
         })}
       </section>
+      )}
 
       {isToddler && !isDirector && (
         <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)}
@@ -288,6 +316,8 @@ export function ChildSubjectHub({
         <StarJarModal
           child={child}
           initialSummary={starSummary}
+          jarSkin={jarSkin}
+          onOpenStickerAlbum={onOpenStickerAlbum}
           onClose={() => setStarJarOpen(false)}
         />
       )}

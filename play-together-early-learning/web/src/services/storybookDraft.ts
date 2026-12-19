@@ -1,4 +1,5 @@
 import { STORYBOOK_PROTAGONISTS, STORYBOOK_SETTINGS, STORYBOOK_THEMES } from "../data/storybookTemplates.ts";
+import type { DrawingStyleKey } from "../data/drawingCatalog.ts";
 import { getCurrentUserId } from "./userScope.ts";
 
 export interface StorybookCreateDraft {
@@ -6,6 +7,9 @@ export interface StorybookCreateDraft {
   readonly setting: string;
   readonly theme: string;
   readonly customIdea: string;
+  readonly artStyleKey?: DrawingStyleKey;
+  readonly pageCount?: 4 | 6 | 8;
+  readonly includeChildProfile?: boolean;
 }
 
 export const MAX_STORY_IDEA_LENGTH = 2000;
@@ -49,11 +53,21 @@ function restoreDraft(childId: string): StorybookCreateDraft {
     const saved: unknown = JSON.parse(json);
     if (!saved || typeof saved !== "object") return EMPTY_DRAFT;
     const fields = saved as Record<string, unknown>;
+    const validStyles = new Set(["watercolor", "clay", "sticker", "guofeng", "crayon"]);
+    const rawStyle = typeof fields.artStyleKey === "string" && validStyles.has(fields.artStyleKey)
+      ? (fields.artStyleKey as DrawingStyleKey)
+      : undefined;
+    const rawPages = fields.pageCount === 4 || fields.pageCount === 6 || fields.pageCount === 8
+      ? fields.pageCount
+      : undefined;
     return {
       protagonist: STORYBOOK_PROTAGONISTS.find((p) => p.id === fields.protagonist)?.id ?? "",
       setting: STORYBOOK_SETTINGS.find((s) => s.id === fields.setting)?.id ?? "",
       theme: STORYBOOK_THEMES.find((t) => t === fields.theme) ?? "",
       customIdea: typeof fields.customIdea === "string" ? fields.customIdea : "",
+      ...(rawStyle ? { artStyleKey: rawStyle } : {}),
+      ...(rawPages ? { pageCount: rawPages } : {}),
+      ...(fields.includeChildProfile === true ? { includeChildProfile: true } : {}),
     };
   } catch {
     // An unavailable browser store or an old, unreadable draft still allows editing.

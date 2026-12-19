@@ -6,7 +6,8 @@ from typing import Annotated
 
 from early_learning.api.auth_deps import require_principal, verify_csrf
 from early_learning.api.auth_routes import PrincipalDep
-from fastapi import APIRouter, Depends, HTTPException, Query
+from early_learning.api.pin_guard import require_parent_pin_if_locked
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 from qinzi_hub.domain.progress import ALLOWED_STUDIO_IDS, ChildResumeBundle, ResumeState
 from qinzi_hub.domain.stars import (
@@ -15,8 +16,10 @@ from qinzi_hub.domain.stars import (
     StarAwardResult,
     StarWish,
 )
+from qinzi_hub.repository.parent_settings import ParentSettingsRepository
 from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.stars_store import InsufficientStarsError, StarsRepository
+from qinzi_hub.safety.session_auth import DualDimensionRateLimiter
 
 NonEmptyReason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 NonEmptyWishTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
@@ -56,9 +59,25 @@ def build_progress_router(
     *,
     stars_store: StarsRepository,
     progress_store: ProgressRepository,
+    parent_settings: ParentSettingsRepository | None = None,
+    pin_limiter: DualDimensionRateLimiter | None = None,
+    trusted_proxy_ips: tuple[str, ...] = (),
 ) -> APIRouter:
     """Create APIRouter for child stars, parent family wishes, and studio resume pointers."""
     router = APIRouter(dependencies=[Depends(require_principal), Depends(verify_csrf)])
+    limiter = pin_limiter or DualDimensionRateLimiter(
+        ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
+    )
+
+    def _guard_parent(request: Request, user_id: str, detail: str) -> None:
+        require_parent_pin_if_locked(
+            parent_settings=parent_settings,
+            pin_limiter=limiter,
+            request=request,
+            user_id=user_id,
+            trusted_proxy_ips=trusted_proxy_ips,
+            detail=detail,
+        )
 
     @router.get("/api/children/{child_id}/stars")
     def get_child_stars(
@@ -88,8 +107,9 @@ def build_progress_router(
 
     @router.post("/api/parent/children/{child_id}/stars/bonus")
     def grant_parent_bonus_stars(
-        principal: PrincipalDep, child_id: str, req: ParentBonusStarReq
+        principal: PrincipalDep, child_id: str, req: ParentBonusStarReq, request: Request
     ) -> StarAwardResult:
+        _guard_parent(request, principal.user_id, "已开启家长门禁，发放奖励星请先验证家长 PIN")
         return stars_store.award_stars(
             principal.user_id,
             child_id,
@@ -105,8 +125,9 @@ def build_progress_router(
 
     @router.post("/api/parent/children/{child_id}/wishes", status_code=201)
     def create_child_wish(
-        principal: PrincipalDep, child_id: str, req: CreateWishReq
+        principal: PrincipalDep, child_id: str, req: CreateWishReq, request: Request
     ) -> StarWish:
+        _guard_parent(request, principal.user_id, "已开启家长门禁，管理心愿请先验证家长 PIN")
         try:
             return stars_store.create_wish(
                 principal.user_id,
@@ -120,8 +141,9 @@ def build_progress_router(
 
     @router.patch("/api/parent/children/{child_id}/wishes/{wish_id}")
     def update_child_wish(
-        principal: PrincipalDep, child_id: str, wish_id: str, req: UpdateWishReq
+        principal: PrincipalDep, child_id: str, wish_id: str, req: UpdateWishReq, request: Request
     ) -> StarWish:
+        _guard_parent(request, principal.user_id, "已开启家长门禁，修改心愿请先验证家长 PIN")
         try:
             return stars_store.update_wish(
                 principal.user_id,
@@ -136,15 +158,17 @@ def build_progress_router(
 
     @router.delete("/api/parent/children/{child_id}/wishes/{wish_id}")
     def delete_child_wish(
-        principal: PrincipalDep, child_id: str, wish_id: str
+        principal: PrincipalDep, child_id: str, wish_id: str, request: Request
     ) -> dict[str, bool]:
+        _guard_parent(request, principal.user_id, "已开启家长门禁，删除心愿请先验证家长 PIN")
         stars_store.delete_wish(principal.user_id, child_id, wish_id)
         return {"deleted": True}
 
     @router.post("/api/parent/children/{child_id}/wishes/{wish_id}/redeem")
     def redeem_child_wish(
-        principal: PrincipalDep, child_id: str, wish_id: str
+        principal: PrincipalDep, child_id: str, wish_id: str, request: Request
     ) -> dict[str, object]:
+        _guard_parent(request, principal.user_id, "已开启家长门禁，兑现心愿请先验证家长 PIN")
         try:
             wish, summary = stars_store.redeem_wish(principal.user_id, child_id, wish_id)
             return {"wish": wish, "summary": summary}

@@ -7,6 +7,7 @@ import {
   Sparkles,
   Star,
   SunMedium,
+  Users,
 } from "lucide-react";
 import { type ReactElement } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
@@ -24,6 +25,8 @@ interface Props {
   onOpenParent: () => void;
   onSelectChild: (child: ChildProfile) => void;
   onResumeChildStudio: (child: ChildProfile, studio: StudioChoice, cursor: ResumeCursor) => void;
+  onOpenCoPlay?: () => void;
+  onOpenWeekendOuting?: () => void;
   user: PublicUser | null;
   logoutPending?: boolean;
   onLogout: () => void;
@@ -37,6 +40,8 @@ export function HomeLandingView({
   onOpenParent,
   onSelectChild,
   onResumeChildStudio,
+  onOpenCoPlay,
+  onOpenWeekendOuting,
   user,
   logoutPending = false,
   onLogout,
@@ -183,10 +188,16 @@ export function HomeLandingView({
                       </span>
                     )}
                     {nextWish && wishProg && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-white/85 px-2.5 py-0.5 text-[11px] font-bold text-[#5C4E41] ring-1 ring-[#2B241E]/10">
-                        <Gift className="h-3 w-3 text-[#D96B43]" />
-                        {wishProg.ready
-                          ? `「${nextWish.title_zh}」可兑现`
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${
+                          wishProg.ready || nextWish.ready_to_redeem
+                            ? "bg-[#EDF9F2] text-[#225C3E] ring-[#388660]/30"
+                            : "bg-white/85 text-[#5C4E41] ring-[#2B241E]/10"
+                        }`}
+                      >
+                        <Gift className={`h-3 w-3 ${wishProg.ready || nextWish.ready_to_redeem ? "text-[#388660]" : "text-[#D96B43]"}`} />
+                        {wishProg.ready || nextWish.ready_to_redeem
+                          ? `✨ 已攒够可兑现！「${nextWish.title_zh}」`
                           : `距「${nextWish.title_zh}」差 ${wishProg.remaining}⭐`}
                       </span>
                     )}
@@ -194,8 +205,16 @@ export function HomeLandingView({
                 </div>
 
                 <div>
-                  <h2 className="text-2xl font-extrabold text-[#2B241E] [overflow-wrap:anywhere]">
-                    {child.display_name}（{child.age_years} 岁）
+                  <h2 className="flex items-center gap-2 text-2xl font-extrabold text-[#2B241E] [overflow-wrap:anywhere]">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/90 text-xl ring-1 ring-[#2B241E]/12"
+                    >
+                      {child.avatar_emoji || "🌟"}
+                    </span>
+                    <span>
+                      {child.display_name}（{child.age_years} 岁）
+                    </span>
                   </h2>
                   <p className="mt-1.5 text-sm leading-relaxed text-[#68594B]">
                     {child.mode === "director" ? "大人拿着游戏卡，一起玩数学、听英语。"
@@ -229,6 +248,44 @@ export function HomeLandingView({
           );
         })}
           </main>
+          {boot && boot.children.length >= 2 && onOpenCoPlay && (
+            <section className="paper-card paper-card-hover mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-[#D89216]/35 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#EDF9F2] px-5 py-4 sm:px-7">
+              <div className="min-w-0 flex-1">
+                <h2 className="inline-flex items-center gap-2 text-lg font-extrabold text-[#2B241E]">
+                  <Users className="h-5 w-5 text-[#388660]" /> 姐弟一起玩双人桌
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
+                  小老师考考你一起赢星星，还能合力攒满全家大心愿！
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenCoPlay}
+                className="tactile-btn inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-[#225C3E] bg-[#388660] px-5 py-2 text-sm font-extrabold text-white"
+              >
+                打开双人桌 →
+              </button>
+            </section>
+          )}
+          {boot && boot.children.length > 0 && onOpenWeekendOuting && (
+            <section className="paper-card paper-card-hover mb-6 flex flex-wrap items-center justify-between gap-4 rounded-3xl border-2 border-[#388660]/30 bg-gradient-to-r from-[#EDF9F2] via-[#FFFDF8] to-[#FEF6E0] px-5 py-4 sm:px-7">
+              <div className="min-w-0 flex-1">
+                <h2 className="inline-flex items-center gap-2 text-lg font-extrabold text-[#2B241E]">
+                  <Compass className="h-5 w-5 text-[#388660]" /> 周末亲子 · 出游副驾驶
+                </h2>
+                <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
+                  晴雨双方案、零屏寻宝 BINGO 打印，复盘同步成长册、户外打卡与晚安故事。
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenWeekendOuting}
+                className="tactile-btn inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-[#225C3E] bg-[#388660] px-5 py-2 text-sm font-extrabold text-white"
+              >
+                规划周末出游 →
+              </button>
+            </section>
+          )}
         </>
       )}
 

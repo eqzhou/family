@@ -22,7 +22,10 @@ from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
 from early_learning.api.insights_routes import build_insights_router
 from early_learning.api.learning_routes import build_learning_router
+from early_learning.api.media_routes import build_media_router
 from early_learning.api.progress_routes import build_progress_router
+from early_learning.api.w4a_routes import build_w4a_router
+from early_learning.english_engine.theater_collection_store import TheaterCollectionStore
 from early_learning.orchestrator.session import LearningSessionOrchestrator
 from early_learning.quota_gateway import QuotaGateway
 from family_moments.api.routes import build_family_moments_router
@@ -36,20 +39,30 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from qinzi_hub.gateway.env_slots import AuthRuntimeConfig, load_auth_runtime_config, load_env_map
 from qinzi_hub.gateway.llm_gateway import LLMGateway, OpenAIAdapter
+from qinzi_hub.repository.achievement_store import AchievementStore
 from qinzi_hub.repository.ai_usage_repo import AiUsageRepository
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.bedtime_memory_store import BedtimeMemoryStore
+from qinzi_hub.repository.coplay_store import CoPlayStore
+from qinzi_hub.repository.media_store import MediaStore
 from qinzi_hub.repository.parent_settings import ParentSettingsRepository
 from qinzi_hub.repository.progress_store import ProgressRepository
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
-from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
+from qinzi_hub.safety.session_auth import (
+    DualDimensionRateLimiter,
+    is_secure_request,
+    set_session_cookie,
+)
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 from story_nest.api.routes import build_bedtime_router
 from tiny_steps.api.routes import build_growth_album_router
 from tiny_steps.service import GrowthMilestoneStore
+from weekend_outing.api.routes import build_weekend_outing_router
+from weekend_outing.store import WeekendOutingStore
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -81,6 +94,15 @@ def create_app(
     progress_store = ProgressRepository(resolved_db)
     milestone_store = GrowthMilestoneStore(resolved_db)
     moments_store = FamilyMomentsStore(resolved_db)
+    outing_store = WeekendOutingStore(resolved_db)
+    theater_collection_store = TheaterCollectionStore(resolved_db)
+    media_store = MediaStore(resolved_db, resolved_db.parent / "media")
+    bedtime_memory_store = BedtimeMemoryStore(resolved_db)
+    achievement_store = AchievementStore(resolved_db)
+    coplay_store = CoPlayStore(resolved_db)
+    pin_limiter = DualDimensionRateLimiter(
+        ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
+    )
     drawings_dir = resolved_db.parent / "drawings"
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
@@ -201,7 +223,9 @@ def create_app(
 
     app.include_router(build_auth_router(auth_repo, usage, config))
     app.include_router(
-        build_account_router(auth_repo, parent_settings, config.trusted_proxy_ips)
+        build_account_router(
+            auth_repo, parent_settings, config.trusted_proxy_ips, pin_limiter=pin_limiter
+        )
     )
     app.include_router(build_admin_router(auth_repo, usage, config))
     app.include_router(
@@ -215,8 +239,25 @@ def create_app(
             usage=usage,
             config=config,
             parent_settings=parent_settings,
+            stars_store=stars_store,
+            media_store=media_store,
+            achievement_store=achievement_store,
+            pin_limiter=pin_limiter,
         )
     )
+    app.include_router(
+        build_w4a_router(
+            db_path=resolved_db,
+            repo=repo,
+            stars_store=stars_store,
+            achievement_store=achievement_store,
+            coplay_store=coplay_store,
+            parent_settings=parent_settings,
+            pin_limiter=pin_limiter,
+            trusted_proxy_ips=config.trusted_proxy_ips,
+        )
+    )
+    app.include_router(build_media_router(media_store=media_store))
     app.include_router(
         build_content_router(
             repo=repo,
@@ -228,12 +269,21 @@ def create_app(
     )
     app.include_router(
         build_english_router(
-            repo=repo, gateway_for_user=gateway_for_user, stars_store=stars_store
+            repo=repo,
+            gateway_for_user=gateway_for_user,
+            stars_store=stars_store,
+            theater_collection_store=theater_collection_store,
         )
     )
     app.include_router(build_insights_router(repo=repo))
     app.include_router(
-        build_progress_router(stars_store=stars_store, progress_store=progress_store)
+        build_progress_router(
+            stars_store=stars_store,
+            progress_store=progress_store,
+            parent_settings=parent_settings,
+            pin_limiter=pin_limiter,
+            trusted_proxy_ips=config.trusted_proxy_ips,
+        )
     )
     app.include_router(
         build_bedtime_router(
@@ -243,6 +293,9 @@ def create_app(
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
             stars_store=stars_store,
+            memory_store=bedtime_memory_store,
+            media_store=media_store,
+            drawings_dir=drawings_dir,
         )
     )
     app.include_router(
@@ -253,6 +306,7 @@ def create_app(
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
             stars_store=stars_store,
+            media_store=media_store,
         )
     )
     app.include_router(
@@ -262,6 +316,18 @@ def create_app(
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
             stars_store=stars_store,
+            media_store=media_store,
+        )
+    )
+    app.include_router(
+        build_weekend_outing_router(
+            repo=repo,
+            outing_store=outing_store,
+            gateway_for_user=gateway_for_user,
+            require_principal_dep=require_principal,
+            verify_csrf_dep=verify_csrf,
+            stars_store=stars_store,
+            media_store=media_store,
         )
     )
     dist = web_dist_dir or (repo_root / "play-together-early-learning" / "web" / "dist")

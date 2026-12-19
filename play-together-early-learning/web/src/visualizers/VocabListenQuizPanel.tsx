@@ -8,13 +8,15 @@ import { TokenIllustration } from "./SvgIcons";
 
 interface Props {
   pool: VocabWallItem[];
-  onSolvedWord: (word: VocabWallItem, firstTry: boolean) => void;
+  onSolvedWord: (word: VocabWallItem, firstTry: boolean, attemptNumber: number) => void;
+  onWrongPick?: (target: VocabWallItem, picked: VocabWallItem, attemptNumber: number) => void;
   onResetFilters: () => void;
 }
 
 export function VocabListenQuizPanel({
   pool,
   onSolvedWord,
+  onWrongPick,
   onResetFilters,
 }: Props): ReactElement {
   const [streak, setStreak] = useState(0);
@@ -61,6 +63,7 @@ export function VocabListenQuizPanel({
   const handlePick = (item: VocabWallItem) => {
     if (solved || missedIds.includes(item.id)) return;
     playTokenRef.current += 1;
+    const attemptNumber = missedIds.length + 1;
     if (item.id === round.target.id) {
       const firstTry = missedIds.length === 0;
       playSuccessChime();
@@ -68,13 +71,14 @@ export function VocabListenQuizPanel({
       const nextStreak = firstTry ? streak + 1 : 0;
       setStreak(nextStreak);
       setHintText(firstTry ? `找对啦！${item.word}（${item.phonics_sound}）` : `找到啦！${item.word}`);
-      onSolvedWord(item, firstTry);
+      onSolvedWord(item, firstTry, attemptNumber);
       void speakText(`Awesome! ${item.word}!`, "en-US");
     } else {
       playGentleNudge();
       setMissedIds((prev) => [...prev, item.id]);
       setStreak(0);
       setHintText(`这张是 ${item.word}，再竖起小耳朵听一遍目标词吧！`);
+      onWrongPick?.(round.target, item, attemptNumber);
       void speakSequence([
         { text: item.word, lang: "en-US" },
         { text: `Listen again: ${round.target.word}!`, lang: "en-US" },
@@ -114,6 +118,29 @@ export function VocabListenQuizPanel({
       <p role="status" className="min-h-6 text-center text-sm font-extrabold text-[#225C3E]">
         {hintText || "听一听刚才读的是哪张水彩图卡？"}
       </p>
+
+      {solved && (() => {
+        const liveTarget = pool.find((w) => w.id === round.target.id) ?? round.target;
+        const dots = Math.min(3, Math.max(0, liveTarget.streak ?? 0));
+        return liveTarget.mastery_level < 3 ? (
+          <div className="inline-flex items-center gap-2 rounded-full bg-[#FAF6EE] px-3.5 py-1 text-xs font-extrabold text-[#68594B]">
+            <span>连对进度</span>
+            <span className="flex items-center gap-1" aria-label={`连对进度 ${dots}/3`}>
+              {[1, 2, 3].map((dot) => (
+                <span
+                  key={dot}
+                  className={`h-2 w-2 rounded-full ${dot <= dots ? "bg-[#388660]" : "bg-[#2B241E]/18"}`}
+                />
+              ))}
+            </span>
+            <span>{dots}/3 升星</span>
+          </div>
+        ) : (
+          <span className="rounded-full bg-[#DDF2E5] px-3 py-1 text-xs font-extrabold text-[#225C3E]">
+            已满 3 星掌握
+          </span>
+        );
+      })()}
 
       <div
         className={`grid w-full max-w-2xl gap-3.5 ${

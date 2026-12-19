@@ -82,20 +82,71 @@ class StepSubmissionResult(BaseModel):
     stars_earned: int = 0
 
 
+PrintablePrintKind = Literal[
+    "ten_frame",
+    "bond",
+    "number_line",
+    "balance",
+    "compare_lr",
+    "coins",
+    "pattern",
+    "fair_share",
+    "count",
+]
+
+
 class PrintableMathItem(BaseModel):
     prompt_zh: str
     equation_display: str
     icon_key: str
     count_a: int
     count_b: int = 0
+    skill_id: str = ""
+    print_kind: PrintablePrintKind = "count"
+    visual_payload: dict[str, object] = Field(default_factory=dict)
 
 
-PrintableSubject = Literal["both", "math", "english"]
+PrintableSubject = Literal["both", "math", "english", "tracing", "spatial"]
+
+
+class PrintableEnglishMatchRight(BaseModel):
+    code: str
+    word_id: str
+    word: str
+    phonics_sound: str
+
+
+class PrintableEnglishPairAnswer(BaseModel):
+    left_index: int
+    right_code: str
+    word_id: str
+    word: str
+
+
+class PrintableEnglishMatchDTO(BaseModel):
+    left_items: list[VocabCardDTO]
+    right_items: list[PrintableEnglishMatchRight]
+    answer_pairs: list[PrintableEnglishPairAnswer]
+
+
+class PrintableTracingItem(BaseModel):
+    kind: Literal["number", "letter"]
+    glyph: str
+    secondary_glyph: str = ""
+    stroke_hint: str
+    vocab_word: str = ""
+    icon_key: str = ""
+
+
+class PrintableSpatialItem(BaseModel):
+    kind: Literal["cvc_initial", "clock_draw", "mirror_grid"]
+    prompt_zh: str
+    payload: dict[str, object] = Field(default_factory=dict)
 
 
 class PrintableAnswerItem(BaseModel):
     index: int
-    section: Literal["math", "english"]
+    section: Literal["math", "english", "spatial"]
     label: str
     answer: str
     hint_zh: str
@@ -111,9 +162,17 @@ class PrintableWorksheetDTO(BaseModel):
     english_stage: str
     seed: int
     subject: PrintableSubject
+    difficulty: int = 1
+    weak_only: bool = False
+    theme_icon_key: str = ""
+    theme_label_zh: str = ""
+    skill_ids: list[str] = Field(default_factory=list)
     answer_key: list[PrintableAnswerItem]
     math_items: list[PrintableMathItem]
     english_items: list[VocabCardDTO]
+    english_match_pairs: PrintableEnglishMatchDTO | None = None
+    tracing_items: list[PrintableTracingItem] = Field(default_factory=list)
+    spatial_items: list[PrintableSpatialItem] = Field(default_factory=list)
     offline_game_tip_zh: str
 
 
@@ -122,6 +181,7 @@ class BootstrapDTO(BaseModel):
     time_gates: dict[str, TimeGateState]
     review_queues: dict[str, ReviewQueueSummary] = Field(default_factory=dict)
     star_summaries: dict[str, ChildStarSummary] = Field(default_factory=dict)
+    star_jar_skins: dict[str, str] = Field(default_factory=dict)
     resume_states: dict[str, ResumeState | None] = Field(default_factory=dict)
     budget: BudgetSummary
 

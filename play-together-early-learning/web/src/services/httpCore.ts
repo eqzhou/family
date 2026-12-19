@@ -35,6 +35,11 @@ export class RateLimitError extends Error {
 let authRequiredHandler: (() => void) | null = null;
 let rateLimitHandler: ((message: string) => void) | null = null;
 let lockedGateHandler: ((gate: TimeGateState) => void) | null = null;
+let activeParentPin = "";
+
+export function setActiveParentPin(pin: string): void {
+  activeParentPin = pin.trim();
+}
 
 export function setLockedGateHandler(handler: ((gate: TimeGateState) => void) | null): void {
   lockedGateHandler = handler;
@@ -82,6 +87,9 @@ function requestJsonHeaders(init?: RequestInit): HeadersInit {
   // X-Requested-With: fetch to satisfy the backend CSRF contract.
   const headers = new Headers(init?.headers);
   headers.set("X-Requested-With", "fetch");
+  if (activeParentPin && !headers.has("X-Parent-Pin")) {
+    headers.set("X-Parent-Pin", activeParentPin);
+  }
   const method = (init?.method ?? "GET").toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
     headers.set("Content-Type", "application/json");

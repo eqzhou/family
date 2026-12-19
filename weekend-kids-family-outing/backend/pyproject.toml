@@ -1,0 +1,17 @@
+[project]
+name = "weekend-outing"
+version = "0.1.0"
+description = "Weekend Kids Family Outing (周末亲子) dual-weather planner, BINGO & recap hub on qinzi-hub"
+requires-python = ">=3.12"
+dependencies = [
+    "qinzi-hub",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.34.0",
+]
+
+[tool.uv.sources]
+qinzi-hub = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.7.0,<0.12.0"]
+build-backend = "uv_build"

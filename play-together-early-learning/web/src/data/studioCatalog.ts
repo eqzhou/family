@@ -14,7 +14,8 @@ export type StudioChoice =
   | "bedtime_nest"
   | "drawing_book"
   | "growth_album"
-  | "family_moments";
+  | "family_moments"
+  | "weekend_outing";
 
 export interface StudioCardDef {
   id: StudioChoice;
@@ -200,6 +201,17 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       cardBg: "bg-gradient-to-br from-[#FFF7F0] to-[#FFFDF8] hover:bg-[#FEEFE2]",
       badgeBg: "bg-[#FDE6D4] text-[#9C441F]",
       ctaColor: "text-[#B74D29]",
+    },
+    weekend_outing: {
+      id: "weekend_outing",
+      title: "周末亲子",
+      voiceLabel: "周末亲子出游副驾驶！规划晴天和雨天两套行程，打印寻宝卡，把快乐留进成长册和晚安故事！",
+      subtitle: "晴雨双方案 · 寻宝 BINGO 打印 · 打包与复盘",
+      badge: "零屏出游",
+      artIcon: "kite",
+      cardBg: "bg-gradient-to-br from-[#EDF9F2] to-[#FEF9EC] hover:bg-[#E5F4EC]",
+      badgeBg: "bg-[#DDF2E5] text-[#225C3E]",
+      ctaColor: "text-[#225C3E]",
     },
   };
 }

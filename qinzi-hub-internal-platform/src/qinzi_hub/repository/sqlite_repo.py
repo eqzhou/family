@@ -47,14 +47,7 @@ class SQLiteLearnerRepository(ChildProfiles):
             query = "SELECT * FROM mastery WHERE user_id = ? AND child_id = ?" + (
                 " AND domain = ?" if domain else ""
             )
-            params = (
-                (user_id, child_id, domain)
-                if domain
-                else (
-                    user_id,
-                    child_id,
-                )
-            )
+            params = (user_id, child_id, domain) if domain else (user_id, child_id)
             rows = conn.execute(query, params).fetchall()
             return [
                 MasteryRecord(**{**dict(r), "needs_review": bool(r["needs_review"])}) for r in rows
@@ -136,6 +129,25 @@ class SQLiteLearnerRepository(ChildProfiles):
                 ),
             ).fetchone()
             return MasteryRecord(**dict(saved))
+
+    def mark_skill_for_review(
+        self, user_id: str, child_id: str, domain: str, skill_id: str
+    ) -> MasteryRecord:
+        """Pin a skill or vocabulary item into today's priority spaced-repetition review queue."""
+        now_iso = app_now().isoformat(timespec="seconds")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._require_child(conn, user_id, child_id)
+            row = conn.execute(
+                """INSERT INTO mastery (user_id, child_id, domain, skill_id, needs_review, last_practiced)
+                   VALUES (?, ?, ?, ?, 1, ?)
+                   ON CONFLICT (child_id, domain, skill_id) DO UPDATE SET
+                       needs_review = 1, last_practiced = COALESCE(mastery.last_practiced, excluded.last_practiced)
+                   WHERE mastery.user_id = excluded.user_id
+                   RETURNING *""",
+                (user_id, child_id, domain, skill_id, now_iso),
+            ).fetchone()
+            return MasteryRecord(**{**dict(row), "needs_review": bool(row["needs_review"])})
 
     def get_session_stats(
         self, user_id: str, child_id: str, on_date: date | None = None
@@ -244,12 +256,13 @@ class SQLiteLearnerRepository(ChildProfiles):
                 """
                 INSERT INTO stickers
                 (user_id, id, child_id, english_phrase, icon_key, color_hex, quantity,
-                 image_url, sketch_url, model_used, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 image_url, sketch_url, audio_url, model_used, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     english_phrase=excluded.english_phrase, icon_key=excluded.icon_key,
                     color_hex=excluded.color_hex, quantity=excluded.quantity,
                     image_url=excluded.image_url, sketch_url=excluded.sketch_url,
+                    audio_url=excluded.audio_url,
                     model_used=excluded.model_used, created_at=excluded.created_at
                 WHERE stickers.user_id = excluded.user_id AND stickers.child_id = excluded.child_id
                 """,
@@ -263,10 +276,33 @@ class SQLiteLearnerRepository(ChildProfiles):
                     sticker.quantity,
                     sticker.image_url,
                     sticker.sketch_url,
+                    sticker.audio_url,
                     sticker.model_used,
                     sticker.created_at,
                 ),
             )
+
+    def get_sticker(self, user_id: str, child_id: str, sticker_id: str) -> EarnedSticker | None:
+        self.get_child(user_id, child_id)
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM stickers WHERE user_id = ? AND child_id = ? AND id = ?",
+                (user_id, child_id, sticker_id),
+            ).fetchone()
+            return EarnedSticker(**dict(row)) if row else None
+
+    def update_sticker_audio(
+        self, user_id: str, child_id: str, sticker_id: str, audio_url: str | None
+    ) -> EarnedSticker | None:
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            self._require_child(conn, user_id, child_id)
+            row = conn.execute(
+                """UPDATE stickers SET audio_url = ?
+                   WHERE user_id = ? AND child_id = ? AND id = ? RETURNING *""",
+                (audio_url, user_id, child_id, sticker_id),
+            ).fetchone()
+            return EarnedSticker(**dict(row)) if row else None
 
     def list_stickers(self, user_id: str, child_id: str) -> list[EarnedSticker]:
         self.get_child(user_id, child_id)

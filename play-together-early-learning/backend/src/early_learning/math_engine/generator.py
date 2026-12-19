@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import random
 import uuid
+from collections.abc import Sequence
 
 from early_learning.curriculum.catalog import COUNTABLE_ICONS
 from early_learning.math_engine.m0_m1 import build_m0_m1_problem
@@ -19,10 +20,15 @@ def build_problem(
     *,
     exclude_answer: str = "",
     exclude_icon: str = "",
+    compare_kind: str = "",
+    preferred_icons: Sequence[str] | None = None,
 ) -> MathProblem:
     """Deterministically generate a math problem and exact visual spec."""
     rng = random.Random(seed)
-    icon_pool = [item for item in COUNTABLE_ICONS if item[0] != exclude_icon] or list(COUNTABLE_ICONS)
+    base_pool = [item for item in COUNTABLE_ICONS if item[0] != exclude_icon] or list(COUNTABLE_ICONS)
+    pref_set = {k for k in (preferred_icons or ()) if k}
+    pref_pool = [item for item in base_pool if item[0] in pref_set] if pref_set else []
+    icon_pool = pref_pool if (pref_pool and rng.random() < 0.7) else base_pool
     icon_key, unit_zh = rng.choice(icon_pool)
     pid = f"math-{skill_id}-{uuid.uuid4().hex[:8]}"
 
@@ -34,6 +40,7 @@ def build_problem(
         icon_key,
         unit_zh,
         exclude_answer=exclude_answer,
+        compare_kind=compare_kind,
     )
     if ns_prob is not None:
         if exclude_answer and seed is None and ns_prob.expected_answer == exclude_answer:
@@ -47,6 +54,7 @@ def build_problem(
                     retry_icon,
                     retry_unit,
                     exclude_answer=exclude_answer,
+                    compare_kind=compare_kind,
                 )
                 if retry_prob is not None and retry_prob.expected_answer != exclude_answer:
                     return retry_prob
@@ -55,7 +63,7 @@ def build_problem(
     m0_m1 = build_m0_m1_problem(skill_id, pid, difficulty, rng, icon_key, unit_zh)
     if m0_m1 is not None:
         return m0_m1
-    return build_m2_m3_problem(skill_id, pid, rng, icon_key, unit_zh)
+    return build_m2_m3_problem(skill_id, pid, rng, icon_key, unit_zh, difficulty=difficulty)
 
 
 def build_buggy_robot_case(

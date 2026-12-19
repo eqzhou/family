@@ -33,6 +33,8 @@ class ReviewItem(BaseModel):
     next_review_date: str
     priority_score: float
     last_practiced: str | None = None
+    target_studio: str = ""
+    target_tab: str | None = None
 
 
 class ReviewQueueSummary(BaseModel):
@@ -92,6 +94,8 @@ def evaluate_review_item(
     *,
     label: str,
     as_of: date | None = None,
+    target_studio: str = "",
+    target_tab: str | None = None,
 ) -> ReviewItem | None:
     """Return a prioritized ReviewItem when the skill/word is due on or before ``as_of``."""
     today = as_of or app_today()
@@ -122,6 +126,8 @@ def evaluate_review_item(
         next_review_date=next_due.isoformat(),
         priority_score=round(priority, 2),
         last_practiced=record.last_practiced,
+        target_studio=target_studio,
+        target_tab=target_tab,
     )
 
 
@@ -136,28 +142,44 @@ def build_review_queue(
     math_skill_titles: Mapping[str, str],
     supported_math_skills: Collection[str],
     vocab_words: Mapping[str, str],
+    math_routes: Mapping[str, tuple[str, str | None]] | None = None,
+    english_routes: Mapping[str, tuple[str, str | None]] | None = None,
     as_of: date | None = None,
     max_items_per_domain: int = 8,
 ) -> ReviewQueueSummary:
-    """Build a deterministic due-review queue for math skills and English vocabulary."""
+    """Build a deterministic due-review queue for math skills and English vocabulary/phonics."""
     today = as_of or app_today()
     math_items: list[ReviewItem] = []
     english_items: list[ReviewItem] = []
 
     for rec in mastery:
         if rec.domain == "math" and rec.skill_id in supported_math_skills:
+            studio, tab = (
+                math_routes.get(rec.skill_id, ("math", None))
+                if math_routes is not None
+                else ("math", None)
+            )
             item = evaluate_review_item(
                 rec,
                 label=math_skill_titles.get(rec.skill_id, rec.skill_id),
                 as_of=today,
+                target_studio=studio,
+                target_tab=tab,
             )
             if item is not None:
                 math_items.append(item)
         elif rec.domain == "english" and rec.skill_id in vocab_words:
+            studio, tab = (
+                english_routes.get(rec.skill_id, ("vocab_wall", "quiz"))
+                if english_routes is not None
+                else ("vocab_wall", "quiz")
+            )
             item = evaluate_review_item(
                 rec,
                 label=vocab_words[rec.skill_id],
                 as_of=today,
+                target_studio=studio,
+                target_tab=tab,
             )
             if item is not None:
                 english_items.append(item)

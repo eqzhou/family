@@ -37,8 +37,8 @@ def test_phonics_letter_sounds_cover_all_26_and_avoid_letter_names() -> None:
     assert "frog" in ctx_sentence and len(ctx_sentence.split()) >= 5
 
 
-def test_brother_18_card_living_room_english_deck_sampling() -> None:
-    assert len(_LIVING_ROOM_ENGLISH_DECK) == 18
+def test_brother_19_card_living_room_english_deck_sampling() -> None:
+    assert len(_LIVING_ROOM_ENGLISH_DECK) == 19
     cards = sample_living_room_english_cards(known_word_ids={"red"}, interests=["小恐龙"], seed=42)
     assert len(cards) == 3
     assert len({c.skill_id for c in cards}) == 3
@@ -57,7 +57,8 @@ def test_forest_theater_and_english_lab_api_endpoints(tmp_path: Path) -> None:
     res_list = client.get("/api/english/roleplay/scenarios")
     assert res_list.status_code == 200
     scenarios = res_list.json()["scenarios"]
-    assert len(scenarios) == 8
+    assert len(scenarios) == 9
+    assert sum(1 for sc in scenarios if sc["category_tag"] == "睡前晚安") == 2
     illustrations_dir = Path(__file__).resolve().parents[2] / "web" / "public" / "illustrations"
     for sc in scenarios:
         assert len(sc["acts"]) == 3

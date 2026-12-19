@@ -1,4 +1,7 @@
 import type { AgeInteractionMode, EnglishStageCode, MathStageCode } from "./auth";
+import type { BuggyRobotProblem, BuggyStep, MathProblem, MathVisualSpec } from "./math";
+
+export type { BuggyRobotProblem, BuggyStep, MathProblem, MathVisualSpec };
 
 export type TrainingTrack = "math" | "english" | "storybook" | "mixed";
 
@@ -13,90 +16,34 @@ export interface TimeGateState {
 export interface VocabWallItem {
   id: string;
   word: string;
-  category: "color" | "number" | "animal" | "food" | "object" | "body_family" | "action";
+  category:
+    | "color"
+    | "number"
+    | "animal"
+    | "food"
+    | "object"
+    | "body"
+    | "family"
+    | "weather"
+    | "feeling"
+    | "home"
+    | "action"
+    | "body_family";
   stage: EnglishStageCode;
   icon_key: string;
   color_hex: string;
   phonics_sound: string;
   cvc_letters: string[];
+  badge_emoji?: string;
+  visual_hint_zh?: string;
+  example_sentence_en?: string;
   mastery_level: number;
   practiced_count: number;
-}
-
-export interface MathVisualSpec {
-  kind:
-    | "ten_frame"
-    | "number_bond"
-    | "compare_groups"
-    | "pattern_train"
-    | "balance_scale"
-    | "flash_dots"
-    | "number_line"
-    | "plate_split"
-    | "compare_diff"
-    | "mini_shop";
-  icon_key: string;
-  secondary_icon_key: string;
-  frame_cells: number;
-  primary_count: number;
-  secondary_count: number;
-  interactive_make_ten: boolean;
-  whole: number;
-  part_a: number;
-  part_b: number;
-  missing_slot: "whole" | "part_b";
-  left_count: number;
-  right_count: number;
-  compare_target: "more" | "less";
-  sequence_icons: string[];
-  choice_options: string[];
-  left_total: number;
-  right_known: number;
-  flash_ms?: number;
-  flash_layout?: "dice" | "split_groups" | "scattered";
-  flash_group_a?: number;
-  flash_group_b?: number;
-  line_max?: number;
-  line_start?: number;
-  line_delta?: number;
-  line_mode?: "hop" | "estimate";
-  shop_item_name_zh?: string;
-  shop_price?: number;
-  shop_paid?: number;
-  shop_mode?: "pay_exact" | "make_change";
-}
-
-export interface MathProblem {
-  problem_id: string;
-  stage: "M0" | "M1" | "M2" | "M3";
-  skill_id: string;
-  skill_title_zh: string;
-  prompt_zh: string;
-  equation_display: string;
-  input_mode: "keypad" | "choice";
-  choices: string[];
-  expected_answer: string;
-  socratic_hints?: string[];
-  visual_spec: MathVisualSpec;
-}
-
-export interface BuggyStep {
-  step_index: number;
-  text_zh: string;
-  math_expr: string;
-}
-
-export interface BuggyRobotProblem {
-  problem_id: string;
-  skill_id: string;
-  robot_name: string;
-  intro_voice_zh: string;
-  question_expr: string;
-  steps: BuggyStep[];
-  buggy_step_index: number;
-  robot_wrong_answer: string;
-  true_answer: string;
-  explain_fix_zh: string;
+  needs_review?: boolean;
+  streak?: number;
+  wrong_streak?: number;
+  next_review_date?: string | null;
+  due_for_review?: boolean;
 }
 
 export interface VocabCardDTO {
@@ -107,6 +54,8 @@ export interface VocabCardDTO {
   color_hex: string;
   phonics_sound: string;
   cvc_letters: string[];
+  badge_emoji?: string;
+  visual_hint_zh?: string;
 }
 
 export interface StoryPageDTO {
@@ -125,6 +74,8 @@ export interface EnglishActivity {
   answer_word_id: string;
   options: VocabCardDTO[];
   cvc_target: VocabCardDTO | null;
+  cvc_missing_index?: number | null;
+  cvc_choices?: string[];
   story_pages: StoryPageDTO[];
   magic_slots: Record<string, VocabCardDTO[]>;
 }
@@ -139,6 +90,10 @@ export interface DirectorCard {
   props_needed_zh: string;
   icon_key: string;
   duration_minutes: number;
+  scene_tag?: string;
+  tip_2yo_zh?: string;
+  tip_4yo_zh?: string;
+  related_vocab_ids?: string[];
 }
 
 export interface MissionStep {
@@ -235,6 +190,8 @@ export interface ReviewItem {
   next_review_date: string;
   priority_score: number;
   last_practiced: string | null;
+  target_studio?: string;
+  target_tab?: string | null;
 }
 
 export interface ReviewQueueSummary {
@@ -304,34 +261,73 @@ export interface ChildHeartbeatResponse {
   time_gate: TimeGateState;
 }
 
-export interface PrintableAnswerItem {
-  index: number;
-  section: "math" | "english";
-  label: string;
-  answer: string;
-  hint_zh: string;
+export type {
+  CompletePrintableReq,
+  CompletePrintableRes,
+  PrintableAnswerItem,
+  PrintableEnglishMatchDTO,
+  PrintableEnglishMatchRight,
+  PrintableEnglishPairAnswer,
+  PrintableMathItem,
+  PrintablePrintKind,
+  PrintableSpatialItem,
+  PrintableSubject,
+  PrintableTracingItem,
+  PrintableVisualPayload,
+  PrintableWorksheetDTO,
+} from "./printable";
+
+export interface StageProgressInfo {
+  current_stage: string;
+  next_stage: string | null;
+  goal_zh: string;
+  mastered_count: number;
+  required_count: number;
+  percent: number;
+  age_ceiling: string;
+  held_by_struggle: boolean;
+  ceiling_reached: boolean;
 }
 
-export type PrintableSubject = "both" | "math" | "english";
+export interface VocabMatrixItem {
+  id: string;
+  word: string;
+  category: string;
+  stage: string;
+  status: "mastered" | "practicing" | "needs_review" | "unseen";
+  level: number;
+  streak: number;
+  wrong_streak: number;
+  total_attempts: number;
+  listen_count: number;
+  needs_review: boolean;
+  next_review_date: string | null;
+}
 
-export interface PrintableWorksheetDTO {
-  child_name: string;
-  age_years: number;
-  generated_date: string;
-  math_stage: string;
-  english_stage: string;
-  seed: number;
-  subject: PrintableSubject;
-  math_items: Array<{
-    prompt_zh: string;
-    equation_display: string;
-    icon_key: string;
-    count_a: number;
-    count_b: number;
-  }>;
-  english_items: VocabCardDTO[];
-  answer_key: PrintableAnswerItem[];
-  offline_game_tip_zh: string;
+export interface WeakSkillItem {
+  domain: "math" | "english";
+  skill_id: string;
+  label: string;
+  level: number;
+  wrong_streak: number;
+  total_attempts: number;
+  needs_review: boolean;
+  next_review_date: string | null;
+}
+
+export interface ParentActionOverview {
+  child_id: string;
+  math_progress: StageProgressInfo;
+  english_progress: StageProgressInfo;
+  vocab_summary: {
+    mastered: number;
+    practicing: number;
+    needs_review: number;
+    unseen: number;
+  };
+  vocab_matrix: VocabMatrixItem[];
+  weak_math_skills: WeakSkillItem[];
+  weak_phonics_skills: WeakSkillItem[];
 }
 
 export type { AgeInteractionMode, EnglishStageCode, MathStageCode };

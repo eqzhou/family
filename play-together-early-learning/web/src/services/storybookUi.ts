@@ -2,6 +2,17 @@ import type { IllustratedStorybook } from "../types/api";
 
 export type StorybookSpeechMode = "bilingual" | "zh" | "en";
 export type StorybookSpeechSpeed = "relaxed" | "standard";
+export type CuratedNarrationVoice = "marin" | "coral" | "sage" | "fable";
+
+export const CURATED_NARRATION_VOICES: ReadonlyArray<{
+  id: CuratedNarrationVoice;
+  label: string;
+}> = [
+  { id: "marin", label: "温柔姐姐 (Marin)" },
+  { id: "coral", label: "暖心妈妈 (Coral)" },
+  { id: "sage", label: "清澈老师 (Sage)" },
+  { id: "fable", label: "绘本叔叔 (Fable)" },
+];
 
 export const SPEECH_MODE_LABELS: Record<StorybookSpeechMode, string> = {
   bilingual: "双语伴读",

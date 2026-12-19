@@ -5,9 +5,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from qinzi_hub.domain.auth import Principal
 from qinzi_hub.gateway.env_slots import AuthRuntimeConfig, load_auth_runtime_config, load_env_map
 from qinzi_hub.repository.auth_repo import AuthRepository
+from qinzi_hub.repository.media_store import MediaStore
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
@@ -54,6 +56,7 @@ def create_app(
     book_store = StorybookRepository(resolved_db)
     stars_store = StarsRepository(resolved_db)
     milestone_store = GrowthMilestoneStore(resolved_db)
+    media_store = MediaStore(resolved_db, resolved_db.parent / "media")
     allowed_origins = frozenset(config.csrf_allowed_origins)
 
     def require_principal(request: Request) -> Principal:
@@ -83,6 +86,17 @@ def create_app(
 
     app = FastAPI(title="Tiny Steps · 小脚印成长时间轴", version="0.1.0")
 
+    @app.exception_handler(KeyError)
+    async def not_found_error(_request: Request, _exc: KeyError) -> JSONResponse:
+        return JSONResponse(status_code=404, content={"detail": "未找到该资源"})
+
+    @app.middleware("http")
+    async def private_cache_headers(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/") and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
+
     @app.get("/api/health")
     def healthcheck() -> dict[str, object]:
         return {"ok": True, "product": "tiny-steps-growth-album"}
@@ -93,6 +107,7 @@ def create_app(
             milestone_store=milestone_store,
             book_store=book_store,
             stars_store=stars_store,
+            media_store=media_store,
             require_principal_dep=require_principal,
             verify_csrf_dep=verify_csrf,
         )

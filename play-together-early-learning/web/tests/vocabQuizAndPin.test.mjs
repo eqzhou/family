@@ -85,7 +85,7 @@ test("buildVocabQuizRound returns null for <2 words and adapts choices from 3 to
   assert.equal(round2.choices.length, 4);
 });
 
-test("studioCatalog registers 14 studios including growth_album & family_moments and 72-word vocab subtitle", () => {
+test("studioCatalog registers 15 studios including weekend_outing and 72-word vocab subtitle", () => {
   const catalog = buildStudioCatalog({
     id: "ch_1",
     display_name: "姐姐",
@@ -97,7 +97,7 @@ test("studioCatalog registers 14 studios including growth_album & family_moments
     english_stage: "E1",
     daily_limit_seconds: 900,
   });
-  assert.equal(STUDIO_CHOICES.length, 14);
+  assert.equal(STUDIO_CHOICES.length, 15);
   for (const id of STUDIO_CHOICES) {
     assert.ok(catalog[id], `missing catalog entry for ${id}`);
   }

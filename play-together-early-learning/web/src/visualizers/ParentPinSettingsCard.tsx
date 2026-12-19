@@ -8,7 +8,7 @@ import { AccountMessage } from "./AccountMessage";
 export function ParentPinSettingsCard({
   onPinStatusChanged,
 }: {
-  onPinStatusChanged?: (next: ParentPinStatus) => void;
+  onPinStatusChanged?: (next: ParentPinStatus, verifiedPin?: string) => void;
 } = {}): ReactElement {
   const [status, setStatus] = useState<ParentPinStatus | null>(null);
   const [currentPin, setCurrentPin] = useState("");
@@ -67,7 +67,7 @@ export function ParentPinSettingsCard({
         accountPassword: usePasswordReset ? accountPassword : "",
       });
       setStatus(updated);
-      onPinStatusChanged?.(updated);
+      onPinStatusChanged?.(updated, newPin.trim());
       setCurrentPin("");
       setNewPin("");
       setConfirmPin("");
@@ -96,7 +96,7 @@ export function ParentPinSettingsCard({
         lockPin.trim(),
       );
       setStatus(next);
-      onPinStatusChanged?.(next);
+      onPinStatusChanged?.(next, lockPin.trim());
       setLockPin("");
       setMsg(
         next.console_lock_enabled

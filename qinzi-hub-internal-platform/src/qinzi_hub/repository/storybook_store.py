@@ -60,6 +60,52 @@ class StorybookRepository:
         with self._connect() as conn:
             return self._read_book(conn, user_id, child_id, book_id)
 
+    def get_book_by_id(self, user_id: str, book_id: str) -> IllustratedStorybook | None:
+        """Load a single storybook strictly scoped by authenticated ``user_id``."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM storybooks WHERE user_id = ? AND id = ?",
+                (user_id, book_id),
+            ).fetchone()
+            return IllustratedStorybook.model_validate_json(row["payload_json"]) if row else None
+
+    def replace_book(self, user_id: str, book: IllustratedStorybook) -> IllustratedStorybook:
+        """Persist an atomically modified book strictly owned by ``user_id``."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            cur = conn.execute(
+                "UPDATE storybooks SET payload_json = ? WHERE user_id = ? AND child_id = ? AND id = ?",
+                (book.model_dump_json(), user_id, book.child_id, book.id),
+            )
+            if cur.rowcount == 0:
+                raise KeyError("未找到该绘本")
+        return book
+
+    def patch_book_atomic(
+        self,
+        user_id: str,
+        book_id: str,
+        patch_fn,
+    ) -> tuple[IllustratedStorybook, list[str]]:
+        """Read, reject illustrating concurrency, patch, and write inside one BEGIN IMMEDIATE txn."""
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT payload_json FROM storybooks WHERE user_id = ? AND id = ?",
+                (user_id, book_id),
+            ).fetchone()
+            if row is None:
+                raise KeyError("未找到该绘本")
+            existing = IllustratedStorybook.model_validate_json(row["payload_json"])
+            if existing.status == "illustrating":
+                raise RuntimeError("绘本正在绘制插画中，请完成后再编辑")
+            updated, removed_urls = patch_fn(existing)
+            conn.execute(
+                "UPDATE storybooks SET payload_json = ? WHERE user_id = ? AND child_id = ? AND id = ?",
+                (updated.model_dump_json(), user_id, existing.child_id, book_id),
+            )
+            return updated, removed_urls
+
     @staticmethod
     def _read_book(
         conn: sqlite3.Connection, user_id: str, child_id: str, book_id: str

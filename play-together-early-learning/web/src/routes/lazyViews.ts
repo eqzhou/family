@@ -15,8 +15,11 @@ export const loadTheaterChunk = () => import("../views/ForestTheaterView");
 export const loadToddlerEnglishChunk = () => import("../views/ToddlerEnglishView");
 export const loadGrowthAlbumChunk = () => import("../views/GrowthAlbumView");
 export const loadFamilyMomentsChunk = () => import("../views/FamilyMomentsView");
+export const loadWeekendOutingChunk = () => import("../views/WeekendOutingView");
 export const loadParentChunk = () => import("../views/ParentConsoleView");
 export const loadPrintableChunk = () => import("../views/PrintableWorksheet");
+export const loadStickerAlbumChunk = () => import("../views/StickerAlbumView");
+export const loadSiblingCoPlayChunk = () => import("../views/SiblingCoPlayView");
 
 export const ChildSubjectHub = lazy(() =>
   loadHubChunk().then((m) => ({ default: m.ChildSubjectHub })),
@@ -63,11 +66,20 @@ export const GrowthAlbumView = lazy(() =>
 export const FamilyMomentsView = lazy(() =>
   loadFamilyMomentsChunk().then((m) => ({ default: m.FamilyMomentsView })),
 );
+export const WeekendOutingView = lazy(() =>
+  loadWeekendOutingChunk().then((m) => ({ default: m.WeekendOutingView })),
+);
 export const ParentConsoleView = lazy(() =>
   loadParentChunk().then((m) => ({ default: m.ParentConsoleView })),
 );
 export const PrintableWorksheetView = lazy(() =>
   loadPrintableChunk().then((m) => ({ default: m.PrintableWorksheetView })),
+);
+export const StickerAlbumView = lazy(() =>
+  loadStickerAlbumChunk().then((m) => ({ default: m.StickerAlbumView })),
+);
+export const SiblingCoPlayView = lazy(() =>
+  loadSiblingCoPlayChunk().then((m) => ({ default: m.SiblingCoPlayView })),
 );
 
 export function prefetchHubAndTopStudios(inHub: boolean): void {

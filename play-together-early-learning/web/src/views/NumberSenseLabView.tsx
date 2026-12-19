@@ -50,6 +50,10 @@ export function NumberSenseLabView({
     starState.recordClientStar("math_lab", `数感实验室·${tabMeta?.title ?? "探索"}`);
   };
 
+  const earnBonusStar = (reasonZh: string, sourceKey: string) => {
+    starState.recordClientStar("math_lab", reasonZh, 1, sourceKey);
+  };
+
   return (
     <WorkshopShell
       workshopTitle={`${child.display_name} · 数感实验室`}
@@ -64,12 +68,26 @@ export function NumberSenseLabView({
       onBack={onBack}
     >
       {activeTab === "flash" && (
-        <FlashSubitizeLab childId={child.id} onStarEarned={earnStar} onRestBack={onBack} />
+        <FlashSubitizeLab
+          childId={child.id}
+          onStarEarned={earnStar}
+          onBonusStar={earnBonusStar}
+          onRestBack={onBack}
+        />
       )}
-      {activeTab === "number_line" && <NumberLineLab childId={child.id} onStarEarned={earnStar} />}
-      {activeTab === "plate_split" && <PlateSplitLab childId={child.id} onStarEarned={earnStar} />}
+      {activeTab === "number_line" && (
+        <NumberLineLab childId={child.id} onStarEarned={earnStar} onRestBack={onBack} />
+      )}
+      {activeTab === "plate_split" && (
+        <PlateSplitLab
+          childId={child.id}
+          onStarEarned={earnStar}
+          onBonusStar={earnBonusStar}
+          onRestBack={onBack}
+        />
+      )}
       {activeTab === "compare_shop" && (
-        <CompareAndShopLab childId={child.id} onStarEarned={earnStar} />
+        <CompareAndShopLab childId={child.id} onStarEarned={earnStar} onRestBack={onBack} />
       )}
     </WorkshopShell>
   );

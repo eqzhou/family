@@ -17,6 +17,8 @@ class VocabCardDTO(BaseModel):
     color_hex: str
     phonics_sound: str
     cvc_letters: list[str] = Field(default_factory=list)
+    badge_emoji: str = ""
+    visual_hint_zh: str = ""
 
 
 class WordSelection(BaseModel):
@@ -36,6 +38,8 @@ def to_vocab_dto(w: VocabWord) -> VocabCardDTO:
         color_hex=w.color_hex,
         phonics_sound=w.phonics_sound,
         cvc_letters=list(w.cvc_letters) if w.cvc_letters else [],
+        badge_emoji=w.badge_emoji,
+        visual_hint_zh=w.visual_hint_zh,
     )
 
 

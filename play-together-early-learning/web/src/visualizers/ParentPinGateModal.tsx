@@ -3,11 +3,12 @@ import { type FormEvent, type ReactElement, useEffect, useState } from "react";
 import { apiClient } from "../services/apiClient";
 
 interface Props {
-  onVerified: () => void;
+  onVerified: (verifiedPin: string) => void;
   onCancel: () => void;
+  description?: string;
 }
 
-export function ParentPinGateModal({ onVerified, onCancel }: Props): ReactElement {
+export function ParentPinGateModal({ onVerified, onCancel, description }: Props): ReactElement {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState("");
@@ -31,8 +32,9 @@ export function ParentPinGateModal({ onVerified, onCancel }: Props): ReactElemen
         setErrMsg("家长 PIN 码不正确，请重试");
         return;
       }
+      const verified = pin.trim();
       setPin("");
-      onVerified();
+      onVerified(verified);
     } catch (err: unknown) {
       setErrMsg(err instanceof Error ? err.message : "验证失败，请稍后重试");
     } finally {
@@ -70,7 +72,7 @@ export function ParentPinGateModal({ onVerified, onCancel }: Props): ReactElemen
         </div>
 
         <p className="mt-2 text-xs font-semibold leading-relaxed text-[#68594B]">
-          已开启家长档案台防误触门禁，验证通过后即可管理档案、心愿与打印练习纸。
+          {description ?? "已开启家长档案台防误触门禁，验证通过后即可管理档案、心愿与打印练习纸。"}
         </p>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 flex flex-col gap-3">

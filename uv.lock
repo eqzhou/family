@@ -10,6 +10,7 @@ members = [
     "qinzi-hub",
     "story-nest",
     "tiny-steps",
+    "weekend-outing",
 ]
 
 [[package]]
@@ -82,6 +83,7 @@ dependencies = [
     { name = "story-nest" },
     { name = "tiny-steps" },
     { name = "uvicorn" },
+    { name = "weekend-outing" },
 ]
 
 [package.metadata]
@@ -93,6 +95,7 @@ requires-dist = [
     { name = "story-nest", editable = "story-nest-bedtime-tales/backend" },
     { name = "tiny-steps", editable = "tiny-steps-growth-album/backend" },
     { name = "uvicorn", specifier = ">=0.34.0" },
+    { name = "weekend-outing", editable = "weekend-kids-family-outing/backend" },
 ]
 
 [[package]]
@@ -122,6 +125,7 @@ dependencies = [
     { name = "qinzi-hub" },
     { name = "story-nest" },
     { name = "tiny-steps" },
+    { name = "weekend-outing" },
 ]
 
 [package.dev-dependencies]
@@ -138,6 +142,7 @@ requires-dist = [
     { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
     { name = "story-nest", editable = "story-nest-bedtime-tales/backend" },
     { name = "tiny-steps", editable = "tiny-steps-growth-album/backend" },
+    { name = "weekend-outing", editable = "weekend-kids-family-outing/backend" },
 ]
 
 [package.metadata.requires-dev]
@@ -710,4 +715,21 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/60/32/ed1b49f4eca183639f1048bc48494c8e24386c865dce1357cd108d5871ea/uvicorn-0.55.0.tar.gz", hash = "sha256:b65ae5f0f30cdcbc26a104b93d7d19723aa5f46fec3915a6c247d5795449331c", size = 114540, upload-time = "2026-11-28T13:03:51.048Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d2/05/3f8e143f2180eb21ed5e28b3c319143960c797c68852744c4d9116480928/uvicorn-0.55.0-py3-none-any.whl", hash = "sha256:bee604c5af6e15fb0584913c632b222c09db1048c26fc05053203207c4b9e37d", size = 87457, upload-time = "2026-11-28T13:03:49.635Z" },
+]
+
+[[package]]
+name = "weekend-outing"
+version = "0.1.0"
+source = { editable = "weekend-kids-family-outing/backend" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "qinzi-hub" },
+    { name = "uvicorn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "qinzi-hub", editable = "qinzi-hub-internal-platform" },
+    { name = "uvicorn", specifier = ">=0.34.0" },
 ]

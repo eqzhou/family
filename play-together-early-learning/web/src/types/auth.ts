@@ -73,6 +73,10 @@ export interface CreateChildReq {
   math_stage?: MathStageCode;
   english_stage?: EnglishStageCode;
   daily_limit_seconds?: number;
+  birth_date?: string;
+  gender?: "" | "girl" | "boy" | "other";
+  hidden_studios?: string[];
+  bedtime_hour?: number;
 }
 
 export interface UpdateChildReq {
@@ -84,6 +88,11 @@ export interface UpdateChildReq {
   daily_limit_seconds?: number;
   math_stage?: MathStageCode;
   english_stage?: EnglishStageCode;
+  birth_date?: string;
+  gender?: "" | "girl" | "boy" | "other";
+  hidden_studios?: string[];
+  bedtime_hour?: number;
+  parent_pin?: string;
 }
 
 export interface CreateInviteReq {

@@ -85,7 +85,11 @@ export function useBedtimeResume({
         setHydrated(true);
       })
       .catch(() => {
-        if (!cancelled) console.warn("晚安故事进度读取失败，保留上次记录。");
+        if (!cancelled) {
+          console.warn("晚安故事进度读取失败，保留上次记录。");
+          settled = true;
+          setHydrated(true);
+        }
       });
     return () => {
       cancelled = true;

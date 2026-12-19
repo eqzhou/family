@@ -3,6 +3,7 @@ import { type FormEvent, type ReactElement, useState } from "react";
 import { apiClient } from "../services/apiClient";
 import { recommendEyeCareSeconds } from "../services/missionUi";
 import type { AgeInteractionMode, ChildProfile, CreateChildReq } from "../types/api";
+import { AVATAR_CHOICES } from "./ChildProfileEditor";
 
 interface Props {
   title: string;
@@ -20,6 +21,8 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
   const [ageText, setAgeText] = useState("5.0");
   const [mode, setMode] = useState<AgeInteractionMode>("explorer");
   const [modeTouched, setModeTouched] = useState(false);
+  const [avatar, setAvatar] = useState("🌟");
+  const [avatarTouched, setAvatarTouched] = useState(false);
   const [dailyLimit, setDailyLimit] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -29,6 +32,9 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
     const parsed = Number(value);
     if (!modeTouched && Number.isFinite(parsed) && parsed >= 1 && parsed <= 15) {
       setMode(suggestModeForAge(parsed));
+    }
+    if (!avatarTouched && Number.isFinite(parsed) && parsed >= 1 && parsed <= 15) {
+      setAvatar(parsed < 4.5 ? "🐣" : "🌟");
     }
   };
 
@@ -52,7 +58,7 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
         display_name: trimmed,
         age_years: age,
         mode,
-        avatar_emoji: age < 4.5 ? "🐣" : "🌟",
+        avatar_emoji: avatar,
         interests: [],
         math_stage: "M0",
         english_stage: "E0",
@@ -62,6 +68,8 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
       setName("");
       setDailyLimit(0);
       setModeTouched(false);
+      setAvatarTouched(false);
+      setAvatar("🌟");
       onCreated(created);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "创建宝贝档案失败，请重试");
@@ -104,6 +112,24 @@ export function AddChildCard({ title, description, submitLabel, onCreated }: Pro
             onChange={(e) => handleAgeChange(e.target.value)}
             className="w-24 rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2.5 py-2"
           />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-bold text-[#2B241E]">
+          头像表情
+          <select
+            aria-label="孩子头像"
+            value={avatar}
+            onChange={(e) => {
+              setAvatarTouched(true);
+              setAvatar(e.target.value);
+            }}
+            className="rounded-xl border-2 border-[#2B241E]/20 bg-[#FAF5EB] px-2.5 py-2"
+          >
+            {AVATAR_CHOICES.map((emoji) => (
+              <option key={emoji} value={emoji}>
+                {emoji}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="flex flex-col gap-1 text-sm font-bold text-[#2B241E]">
           学习模式

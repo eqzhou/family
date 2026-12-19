@@ -8,11 +8,13 @@ from pathlib import Path
 
 from early_learning.agents.tutor_agents import EnglishBuddyAgent, PlannerAgent
 from early_learning.artwork import remove_owned_drawing_file
+from early_learning.english_engine.director_cards import DirectorCard
 from early_learning.orchestrator.dashboard_builder import (
     attach_completed_mission_report,
     build_bootstrap_dto,
     build_parent_dashboard_dto,
 )
+from early_learning.orchestrator.director_swap import swap_director_card_in_active_mission
 from early_learning.orchestrator.mission_persistence import (
     ActiveMissionCache,
     award_mission_stars,
@@ -93,12 +95,7 @@ class LearningSessionOrchestrator:
         )
 
     def start_mission(
-        self,
-        child_id: str,
-        track: TrainingTrack = "mixed",
-        *,
-        user_id: str,
-        resume: bool = True,
+        self, child_id: str, track: TrainingTrack = "mixed", *, user_id: str, resume: bool = True, scene: str = "all"
     ) -> MissionSession:
         child = self._repo.get_child(user_id, child_id)
         gate = self._gate_for(user_id, child)
@@ -125,11 +122,8 @@ class LearningSessionOrchestrator:
 
         session_id = f"sess-{uuid.uuid4().hex[:10]}"
         steps, practiced_words = build_steps_for_track(
-            child=child,
-            track=track,
-            mastery=mastery,
-            planner=self._planner,
-            english_buddy=EnglishBuddyAgent(self._gateway_for_user(user_id)),
+            child=child, track=track, mastery=mastery, planner=self._planner,
+            english_buddy=EnglishBuddyAgent(self._gateway_for_user(user_id)), scene=scene,
         )
         session = MissionSession(
             session_id=session_id,
@@ -215,6 +209,17 @@ class LearningSessionOrchestrator:
             )
             return result
 
+    def swap_director_card(
+        self, *, user_id: str, session_id: str, step_id: str, scene: str = "all", exclude_titles: list[str] | None = None
+    ) -> DirectorCard:
+        active = self._cache.get_or_restore(user_id, session_id)
+        if active is None:
+            raise KeyError("未找到学习会话")
+        return swap_director_card_in_active_mission(
+            repo=self._repo, progress_store=self._progress, active=active,
+            user_id=user_id, step_id=step_id, scene=scene, exclude_titles=exclude_titles,
+        )
+
     def record_heartbeat(
         self, session_id: str, child_id: str, delta_seconds: int, *, user_id: str
     ) -> TimeGateState:
@@ -236,30 +241,20 @@ class LearningSessionOrchestrator:
         return ok, self._gate_for(user_id, self._repo.get_child(user_id, child_id))
 
     def update_profile(
-        self,
-        user_id: str,
-        child_id: str,
-        *,
-        display_name: str | None = None,
-        age_years: float | None = None,
-        avatar_emoji: str | None = None,
-        mode: AgeInteractionMode | None = None,
-        interests: list[str] | None = None,
-        daily_limit_seconds: int | None = None,
-        math_stage: str | None = None,
-        english_stage: str | None = None,
+        self, user_id: str, child_id: str, *, display_name: str | None = None,
+        age_years: float | None = None, avatar_emoji: str | None = None,
+        mode: AgeInteractionMode | None = None, interests: list[str] | None = None,
+        daily_limit_seconds: int | None = None, math_stage: str | None = None,
+        english_stage: str | None = None, birth_date: str | None = None,
+        gender: str | None = None, hidden_studios: list[str] | None = None,
+        bedtime_hour: int | None = None,
     ) -> ChildProfile:
         return self._repo.update_child_preferences(
-            user_id,
-            child_id,
-            display_name=display_name,
-            age_years=age_years,
-            avatar_emoji=avatar_emoji,
-            mode=mode,
-            interests=interests,
-            daily_limit_seconds=daily_limit_seconds,
-            math_stage=math_stage,
-            english_stage=english_stage,
+            user_id, child_id, display_name=display_name, age_years=age_years,
+            avatar_emoji=avatar_emoji, mode=mode, interests=interests,
+            daily_limit_seconds=daily_limit_seconds, math_stage=math_stage,
+            english_stage=english_stage, birth_date=birth_date, gender=gender,
+            hidden_studios=hidden_studios, bedtime_hour=bedtime_hour,
         )
 
     def create_magic_sticker(
@@ -272,6 +267,7 @@ class LearningSessionOrchestrator:
         prep_phrase: str = "",
         custom_idea: str = "",
         sketch_data_url: str = "",
+        style: str = "watercolor",
     ) -> EarnedSticker:
         sticker = mint_magic_sticker(
             self._repo,
@@ -284,6 +280,7 @@ class LearningSessionOrchestrator:
             prep_phrase=prep_phrase,
             custom_idea=custom_idea,
             sketch_data_url=sketch_data_url,
+            style=style,
             drawings_dir=self._drawings_dir,
         )
         if self._stars is not None:
@@ -293,7 +290,7 @@ class LearningSessionOrchestrator:
                 delta=2,
                 source="drawing_create",
                 source_key=f"drawing:{sticker.id}",
-                reason_zh="完成一幅魔法水彩画",
+                reason_zh="完成一幅魔法绘本画",
             )
         return sticker
 
@@ -304,7 +301,7 @@ class LearningSessionOrchestrator:
         *,
         user_id: str,
         allow_legacy_root: bool = False,
-    ) -> None:
+    ) -> EarnedSticker:
         existing = self._repo.delete_sticker(user_id, child_id, sticker_id)
         if existing is None:
             raise KeyError("未找到该贴纸")
@@ -312,6 +309,7 @@ class LearningSessionOrchestrator:
             remove_owned_drawing_file(
                 self._drawings_dir, url, user_id=user_id, allow_legacy_root=allow_legacy_root
             )
+        return existing
 
     def list_child_stickers(self, user_id: str, child_id: str) -> list[EarnedSticker]:
         return self._repo.list_stickers(user_id, child_id)
@@ -332,7 +330,10 @@ class LearningSessionOrchestrator:
         *,
         seed: int | None = None,
         subject: PrintableSubject = "both",
+        difficulty: int = 1,
+        weak_only: bool = False,
     ) -> PrintableWorksheetDTO:
         return create_printable_worksheet(
-            self._repo, self._planner, user_id, child_id, seed=seed, subject=subject
+            self._repo, self._planner, user_id, child_id,
+            seed=seed, subject=subject, difficulty=difficulty, weak_only=weak_only,
         )

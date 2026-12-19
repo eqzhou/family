@@ -1,8 +1,9 @@
-import { ArrowLeft, RefreshCcw, Settings2, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Compass, RefreshCcw, Settings2, ShieldCheck, Users } from "lucide-react";
 import { type ReactElement, useCallback, useEffect, useRef, useState } from "react";
-import { apiClient } from "../services/apiClient";
+import { apiClient, setActiveParentPin } from "../services/apiClient";
 import { useAuth } from "../services/authContext";
-import type { ParentDashboardDTO, ParentPinStatus, UpdateChildReq } from "../types/api";
+import type { StudioChoice } from "../data/studioCatalog";
+import type { ChildProfile, ParentDashboardDTO, ParentPinStatus, ResumeCursor, UpdateChildReq } from "../types/api";
 import { AddChildCard } from "../visualizers/AddChildCard";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { InviteManagerPanel } from "../visualizers/InviteManagerPanel";
@@ -14,22 +15,31 @@ import { AdminUserGovernancePanel } from "../visualizers/AdminUserGovernancePane
 
 interface Props {
   onExit: () => void;
-  onOpenPrintable: (childId: string) => void;
-  onPinStatusChanged?: (next: ParentPinStatus) => void;
+  onOpenPrintable: (childId: string, weakOnly?: boolean) => void;
+  onOpenChildStudio?: (child: ChildProfile, studio: StudioChoice, cursor?: ResumeCursor) => void;
+  onPinStatusChanged?: (next: ParentPinStatus, verifiedPin?: string) => void;
+  parentPin?: string;
 }
 
 export function ParentConsoleView({
   onExit,
   onOpenPrintable,
+  onOpenChildStudio,
   onPinStatusChanged,
+  parentPin = "",
 }: Props): ReactElement {
   const [dash, setDash] = useState<ParentDashboardDTO | null>(null);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
-  const [savingId, setSavingId] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
   const reloadSeqRef = useRef(0);
   const { user } = useAuth();
   const [tab, setTab] = useState<"children" | "security" | "admin">("children");
+
+  useEffect(() => {
+    setActiveParentPin(parentPin);
+    return () => setActiveParentPin("");
+  }, [parentPin]);
 
   const reload = useCallback(async () => {
     const seq = reloadSeqRef.current + 1;
@@ -55,8 +65,8 @@ export function ParentConsoleView({
     task: () => Promise<unknown>,
     fallbackError: string,
   ) => {
-    if (savingId === childId) return;
-    setSavingId(childId);
+    if (savingIds.has(childId)) return;
+    setSavingIds((prev) => new Set(prev).add(childId));
     setActionError("");
     try {
       await task();
@@ -64,12 +74,17 @@ export function ParentConsoleView({
     } catch (err: unknown) {
       setActionError(err instanceof Error ? err.message : fallbackError);
     } finally {
-      setSavingId(null);
+      setSavingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(childId);
+        return next;
+      });
     }
   };
 
   const handleUpdateProfile = (childId: string, patch: UpdateChildReq, fallbackError: string) => {
-    void runChildTask(childId, () => apiClient.updateChildProfile(childId, patch), fallbackError);
+    const withPin = parentPin && patch.mode !== undefined ? { ...patch, parent_pin: parentPin } : patch;
+    void runChildTask(childId, () => apiClient.updateChildProfile(childId, withPin), fallbackError);
   };
 
   const handleDeleteChild = (childId: string) => {
@@ -95,13 +110,24 @@ export function ParentConsoleView({
             学习档案、心愿台与打印中心
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => void reload()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/15 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#43372C] transition hover:bg-[#F3EAD8] sm:text-sm"
-        >
-          <RefreshCcw className="h-3.5 w-3.5" /> 刷新数据
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {dash && dash.children.length > 0 && onOpenChildStudio && (
+            <button
+              type="button"
+              onClick={() => onOpenChildStudio(dash.children[0], "weekend_outing", { tab: "plans" })}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#388660]/40 bg-[#EDF9F2] px-3.5 py-1.5 text-xs font-extrabold text-[#225C3E] transition hover:bg-[#DDF2E5] sm:text-sm"
+            >
+              <Compass className="h-3.5 w-3.5" /> 周末亲子出游
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/15 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#43372C] transition hover:bg-[#F3EAD8] sm:text-sm"
+          >
+            <RefreshCcw className="h-3.5 w-3.5" /> 刷新数据
+          </button>
+        </div>
       </header>
 
       <nav
@@ -166,12 +192,13 @@ export function ParentConsoleView({
                 wishes={dash.wishes_by_child?.[child.id] ?? []}
                 report={dash.reports[child.id] ?? null}
                 stickers={dash.stickers_by_child[child.id] ?? []}
-                saving={savingId === child.id}
+                saving={savingIds.has(child.id)}
                 onUpdateProfile={(patch, fallbackError) =>
                   handleUpdateProfile(child.id, patch, fallbackError)
                 }
                 onDelete={() => handleDeleteChild(child.id)}
-                onOpenPrintable={() => onOpenPrintable(child.id)}
+                onOpenPrintable={(weakOnly) => onOpenPrintable(child.id, weakOnly)}
+                onOpenStudio={onOpenChildStudio ? (studio, cursor) => onOpenChildStudio(child, studio, cursor) : undefined}
                 onRefresh={() => void reload()}
               />
             ))}

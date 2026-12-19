@@ -6,6 +6,7 @@ import re
 
 from early_learning.agents import nuwa_retelling
 from pydantic import BaseModel, Field
+from qinzi_hub.safety.guardrails import DRAWING_STYLE_PROMPTS
 
 DEFAULT_ART_STYLE_EN = (
     "hand-painted watercolor and soft gouache with delicate colored-pencil outlines "
@@ -13,11 +14,17 @@ DEFAULT_ART_STYLE_EN = (
 )
 
 
+def resolve_storybook_art_style(art_style_key: str) -> str:
+    """Resolve one of the 5 curated art style keys to an English illustration clause."""
+    return DRAWING_STYLE_PROMPTS.get(art_style_key.strip().lower(), DEFAULT_ART_STYLE_EN)
+
+
 class ScriptPage(BaseModel):
     english_text: str
     chinese_caption: str
     highlight_words: list[str] = Field(min_length=1, max_length=3)
     scene_illustration_en: str
+    parent_prompt_zh: str = ""
 
 
 class StoryScriptSchema(BaseModel):
@@ -30,6 +37,7 @@ class StoryScriptSchema(BaseModel):
     setting_en: str = ""
     art_style_en: str = ""
     theme_summary_zh: str = ""
+    review_questions: list[str] = Field(default_factory=list, max_length=3)
     pages: list[ScriptPage] = Field(min_length=3, max_length=10)
 
 
@@ -40,6 +48,11 @@ def build_storybook_prompts(
     setting: str,
     theme: str,
     custom_idea: str,
+    art_style_key: str = "watercolor",
+    page_count: int | None = None,
+    child_name: str = "",
+    child_interests: list[str] | None = None,
+    sequel_context: str = "",
 ) -> tuple[str, str]:
     """Build system and user prompts enforcing cultural fidelity, rich prose, and tailored art."""
     sys_prompt = (
@@ -75,9 +88,24 @@ def build_storybook_prompts(
         "5. CONSISTENT VISUAL STORYBOARD: Lock `character_bible_en` (appearance, costume/features, props), "
         "`setting_en`, concise `protagonist_summary_zh` (2–10 Chinese chars), concise `theme_summary_zh` "
         "(2–10 Chinese chars), `split_reason_zh` (1 short Chinese sentence), and rich 35–65 word "
-        "`scene_illustration_en` per page (framing, pose, action, lighting, foreground/background)."
+        "`scene_illustration_en` per page (framing, pose, action, lighting, foreground/background). "
+        "6. INTERACTIVE CO-READING: For EVERY page include 1 gentle Chinese `parent_prompt_zh` question "
+        "for parent-child read-aloud, and include 2 playful comprehension `review_questions` in Chinese "
+        "at the end of the book."
     )
     lines = [f"Target reader age: {age_years} years old (parent-child read-aloud picture book)."]
+    if page_count in (4, 6, 8):
+        lines.append(f"Preferred page count: EXACTLY {page_count} well-paced pages.")
+    if art_style_key and art_style_key != "watercolor":
+        lines.append(f"Requested art style direction: {resolve_storybook_art_style(art_style_key)}.")
+    if child_name.strip():
+        interests_str = ", ".join((child_interests or [])[:4])
+        lines.append(
+            f"Weave the child's nickname '{child_name.strip()}' warmly into the protagonist/hero"
+            + (f" (favorite things: {interests_str})." if interests_str else ".")
+        )
+    if sequel_context.strip():
+        lines.append(sequel_context.strip())
     if custom_idea:
         lines.append(f"Primary story prompt / idea from parent or child: {custom_idea}")
     if protagonist:

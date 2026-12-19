@@ -24,9 +24,15 @@ COPY tiny-steps-growth-album/backend/pyproject.toml ./tiny-steps-growth-album/ba
 COPY tiny-steps-growth-album/backend/src ./tiny-steps-growth-album/backend/src
 COPY family-moments-companion/backend/pyproject.toml ./family-moments-companion/backend/pyproject.toml
 COPY family-moments-companion/backend/src ./family-moments-companion/backend/src
+COPY weekend-kids-family-outing/backend/pyproject.toml ./weekend-kids-family-outing/backend/pyproject.toml
+COPY weekend-kids-family-outing/backend/src ./weekend-kids-family-outing/backend/src
 COPY play-together-early-learning/web/dist ./play-together-early-learning/web/dist
 
-RUN uv sync --frozen --no-dev \
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tzdata \
+    && apt-get clean \
+    && find /var/lib/apt/lists -type f -delete \
+    && uv sync --frozen --no-dev \
     && groupadd --gid "${APP_GID}" --force appuser \
     && useradd --uid "${APP_UID}" --gid "${APP_GID}" --home-dir /app --no-create-home --shell /usr/sbin/nologin appuser \
     && mkdir -p /app/data \

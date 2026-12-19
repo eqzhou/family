@@ -29,6 +29,7 @@ export interface StarWish {
   cost_stars: number;
   redeemed_count: number;
   is_active: boolean;
+  ready_to_redeem?: boolean;
   created_at: string;
   updated_at: string;
 }

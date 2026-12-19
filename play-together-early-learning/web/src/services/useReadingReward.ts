@@ -5,10 +5,16 @@ import { formatLocalDateKey } from "./resumeUi";
 type ReadBook = { id: string; title_zh: string };
 
 // Only a completed narration or an explicit self-read action can call finish.
-export function useReadingReward(childId: string, studio: "storybook" | "bedtime") {
+export function useReadingReward(
+  childId: string,
+  studio: "storybook" | "bedtime",
+  onAwarded?: (delta: number) => void,
+) {
   const [starToast, setStarToast] = useState("");
   const [finishedIds, setFinishedIds] = useState<string[]>([]);
   const credited = useRef(new Set<string>());
+  const onAwardedRef = useRef(onAwarded);
+  onAwardedRef.current = onAwarded;
   useEffect(() => {
     const keys = new Set<string>();
     credited.current = keys;
@@ -42,8 +48,12 @@ export function useReadingReward(childId: string, studio: "storybook" | "bedtime
         return;
       }
       setFinishedIds((ids) => [...ids, book.id]);
-      if (res.awarded) setStarToast(`《${book.title_zh}》读完啦！星星罐 +${res.delta_applied} ⭐`);
-      else if (!bedtime) setStarToast("读完啦，合上书休息一下吧。");
+      if (res.awarded) {
+        onAwardedRef.current?.(res.delta_applied);
+        setStarToast(`《${book.title_zh}》读完啦！星星罐 +${res.delta_applied} ⭐`);
+      } else if (!bedtime) {
+        setStarToast("读完啦，合上书休息一下吧。");
+      }
     });
   };
   return { starToast, finish, finishedIds };

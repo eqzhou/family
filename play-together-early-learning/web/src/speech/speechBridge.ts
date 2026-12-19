@@ -12,6 +12,7 @@ import {
   fetchTtsBlob,
   hasActivePlayback,
   playAudioBlob,
+  setActiveAudioVolume,
   type SpeechLang,
   type SpeechVoiceOptions,
   speakWithBrowserFallback,
@@ -28,6 +29,7 @@ interface QueueItem {
   voice?: string;
   speed?: number;
   style?: string;
+  volume?: number;
   epoch: number;
   resolve: (completed: boolean) => void;
 }
@@ -39,6 +41,7 @@ let isCurrentlySpeaking = false;
 let lastStartedKey = "";
 let lastStartedAt = 0;
 let queueRunning = false;
+let speechFadeTimer: number | null = null;
 const speechQueue: QueueItem[] = [];
 const listeners = new Set<(speaking: boolean) => void>();
 
@@ -63,13 +66,50 @@ function flushQueue(): void {
   }
 }
 
+function clearSpeechFade(): void {
+  if (speechFadeTimer !== null && typeof window !== "undefined") {
+    window.clearInterval(speechFadeTimer);
+  }
+  speechFadeTimer = null;
+}
+
 export function stopSpeaking(): void {
+  clearSpeechFade();
   speechEpoch += 1;
   lastStartedKey = "";
   lastStartedAt = 0;
   flushQueue();
   cleanupActivePlayback();
   notifySpeaking(false);
+}
+
+export function fadeOutAndStopSpeech(seconds = 2.0): void {
+  clearSpeechFade();
+  if (typeof window === "undefined" || !hasActivePlayback()) {
+    stopSpeaking();
+    return;
+  }
+  const myEpoch = speechEpoch;
+  const totalMs = Math.max(250, Math.round(seconds * 1000));
+  const steps = 12;
+  const stepMs = Math.max(20, Math.round(totalMs / steps));
+  let step = 0;
+  const startVolume = setActiveAudioVolume(1);
+  if (startVolume !== null) setActiveAudioVolume(startVolume);
+  const baseVol = startVolume ?? 1;
+  speechFadeTimer = window.setInterval(() => {
+    if (myEpoch !== speechEpoch) {
+      clearSpeechFade();
+      return;
+    }
+    step += 1;
+    const ratio = Math.max(0, 1 - step / steps);
+    setActiveAudioVolume(baseVol * ratio);
+    if (step >= steps) {
+      clearSpeechFade();
+      stopSpeaking();
+    }
+  }, stepMs);
 }
 
 async function runSingleUtterance(
@@ -86,7 +126,13 @@ async function runSingleUtterance(
   if (!isCurrent()) return false;
 
   if (blob) {
-    const playedOk = await playAudioBlob(blob, text.length, isCurrent, notifySpeaking);
+    const playedOk = await playAudioBlob(
+      blob,
+      text.length,
+      isCurrent,
+      notifySpeaking,
+      voiceOpts?.volume ?? 1,
+    );
     if (playedOk) return isCurrent();
     if (!isCurrent()) return false;
   }
@@ -171,7 +217,14 @@ export function enqueueSpeech(
 }
 
 export function speakSequence(
-  items: Array<{ text: string; lang: SpeechLang; voice?: string; speed?: number; style?: string }>,
+  items: Array<{
+    text: string;
+    lang: SpeechLang;
+    voice?: string;
+    speed?: number;
+    style?: string;
+    volume?: number;
+  }>,
 ): Promise<boolean> {
   const clean = items
     .map((item) => ({ ...item, text: item.text.trim() }))

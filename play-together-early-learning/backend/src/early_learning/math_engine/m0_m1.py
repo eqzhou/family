@@ -115,9 +115,22 @@ def build_m0_m1_problem(
     if skill_id == "pattern_ab":
         icons = [item[0] for item in rng.sample(COUNTABLE_ICONS, 3)]
         a, b, c = icons[0], icons[1], icons[2]
-        is_aabb = difficulty >= 2
-        seq = [a, a, b, b, a] if is_aabb else [a, b, a, b, a]
-        ans_icon = a if is_aabb else b
+        blank_idx = -1
+        if difficulty >= 2:
+            mode = rng.choice(["AABB", "ABB", "ABC", "MID_AB"])
+            if mode == "AABB":
+                seq, ans_icon = [a, a, b, b, a], a
+            elif mode == "ABB":
+                seq, ans_icon = [a, b, b, a, b], b
+            elif mode == "ABC":
+                seq, ans_icon = [a, b, c, a, b], c
+            else:
+                full = [a, b, a, b, a, b]
+                blank_idx = rng.choice([1, 2, 3])
+                ans_icon = full[blank_idx]
+                seq = full
+        else:
+            seq, ans_icon = [a, b, a, b, a], b
         ans_name_zh = _ICON_NOUN_ZH.get(ans_icon, ans_icon)
         shuffled_choices = [a, b, c]
         rng.shuffle(shuffled_choices)
@@ -135,13 +148,14 @@ def build_m0_m1_problem(
             socratic_hints=[
                 "大声把车厢里的图案按顺序念出来，听听节奏是怎么重复的？",
                 "看看前面每几个图案是一组好朋友在排队呢？",
-                f"按照规律排下去，下一个轮到{ans_name_zh}上车啦！",
+                f"按照规律排下去，问号车厢轮到{ans_name_zh}上车啦！",
             ],
             visual_spec=MathVisualSpec(
                 kind="pattern_train",
                 icon_key=a,
                 sequence_icons=seq,
                 choice_options=shuffled_choices,
+                pattern_blank_index=blank_idx,
             ),
         )
 

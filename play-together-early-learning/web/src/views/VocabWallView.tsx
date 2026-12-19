@@ -1,15 +1,20 @@
-import { ArrowLeft, BookOpen, Headphones, Play, Square, Star } from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { ArrowLeft, BookOpen, Grid2X2, Headphones, Mic, Play, Square, Star } from "lucide-react";
+import { type ReactElement, useState } from "react";
 import { apiClient } from "../services/apiClient";
+import { readCursorString } from "../services/resumeUi";
 import { useChildStars } from "../services/useChildStars";
 import { useVocabWallResume } from "../services/useVocabWallResume";
-import { speakText, stopSpeaking } from "../speech/speechBridge";
-import { playMarimbaStep, playTapPop } from "../speech/soundEffects";
+import { useVocabWallState } from "../services/useVocabWallState";
+import { countDueVocabWords, filterVocabWords } from "../services/vocabWallFilter";
+import { playTapPop } from "../speech/soundEffects";
 import type { ChildProfile, ChildStarSummary, ResumeCursor, VocabWallItem } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { VocabBrowseGrid, VocabFilterBar } from "../visualizers/VocabBrowseGrid";
 import { VocabListenQuizPanel } from "../visualizers/VocabListenQuizPanel";
+import { VocabDetailModal } from "../visualizers/english/VocabDetailModal";
+import { VocabMemoryMatch } from "../visualizers/english/VocabMemoryMatch";
+import { VocabSpeakQuiz } from "../visualizers/english/VocabSpeakQuiz";
 
 interface Props {
   child: ChildProfile;
@@ -20,6 +25,7 @@ interface Props {
 }
 
 type WallMode = "browse" | "quiz";
+type QuizMode = "listen" | "speak" | "memory";
 
 export function VocabWallView({
   child,
@@ -29,155 +35,42 @@ export function VocabWallView({
   onStartEnglishQuiz,
 }: Props): ReactElement {
   const starState = useChildStars(child.id, starSummary);
-  const [words, setWords] = useState<VocabWallItem[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [listenNotice, setListenNotice] = useState("");
-  const [wallMode, setWallMode] = useState<WallMode>("browse");
+  const [wallMode, setWallMode] = useState<WallMode>(() =>
+    readCursorString(initialCursor, "tab") === "quiz" ? "quiz" : "browse",
+  );
+  const [quizMode, setQuizMode] = useState<QuizMode>("listen");
+  const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
-  const [autoPlaying, setAutoPlaying] = useState(false);
-  const [speakingId, setSpeakingId] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState("");
-  const [reloadSeq, setReloadSeq] = useState(0);
-  const autoSeqRef = useRef(0);
-  const lastTapRef = useRef<{ id: string; at: number }>({ id: "", at: 0 });
-  const mountedRef = useRef(true);
+  const [onlyDueReview, setOnlyDueReview] = useState(false);
+  const [onlyCvc, setOnlyCvc] = useState(false);
 
-  const stopContinuousListen = () => {
-    autoSeqRef.current += 1;
-    setListenNotice("");
-    setAutoPlaying(false);
-    setSpeakingId(null);
-    stopSpeaking();
-  };
-
+  const wall = useVocabWallState(child.id, (word) =>
+    starState.recordClientStar("vocab_wall", `单词墙听音找卡·${word}`),
+  );
   const { activeCat, activeStage, setActiveCat, setActiveStage } = useVocabWallResume(
     child.id,
     initialCursor,
-    stopContinuousListen,
+    wall.stopContinuousListen,
   );
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      autoSeqRef.current += 1;
-      stopSpeaking();
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoadError("");
-    setLoaded(false);
-    apiClient
-      .getVocabWall(child.id)
-      .then((res) => {
-        if (cancelled) return;
-        setWords(res.words);
-        setLoaded(true);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : "词典加载失败，请重试");
-        }
-      });
-    return () => {
-      cancelled = true;
-      stopSpeaking();
-    };
-  }, [child.id, reloadSeq]);
-
-  const filtered = words.filter((w) => {
-    if (activeCat !== "all" && w.category !== activeCat) return false;
-    if (activeStage !== "ALL" && w.stage !== activeStage) return false;
-    if (onlyUnmastered && w.mastery_level >= 1) return false;
-    return true;
+  const dueCount = countDueVocabWords(wall.words);
+  const filtered = filterVocabWords(wall.words, {
+    activeCat,
+    activeStage,
+    onlyUnmastered,
+    onlyDueReview,
+    onlyCvc,
   });
-
-  const syncWordPractice = (wordId: string) => {
-    void apiClient
-      .practiceVocabWord(child.id, wordId)
-      .then((res) => {
-        if (!mountedRef.current) return;
-        setWords((prev) =>
-          prev.map((w) =>
-            w.id === wordId
-              ? {
-                  ...w,
-                  mastery_level: Math.max(w.mastery_level, res.mastery.level),
-                  practiced_count: Math.max(res.practiced_count, w.practiced_count),
-                }
-              : w,
-          ),
-        );
-      })
-      .catch(() => {
-        if (mountedRef.current) setListenNotice("练习记录暂时没同步，可以继续听。");
-      });
+  const practicedTotal = wall.words.filter((w) => w.practiced_count > 0).length;
+  const detailItem = detailItemId ? wall.words.find((w) => w.id === detailItemId) ?? null : null;
+  const resetFilters = () => {
+    setWallMode("browse");
+    setActiveCat("all");
+    setActiveStage("ALL");
+    setOnlyUnmastered(false);
+    setOnlyDueReview(false);
+    setOnlyCvc(false);
   };
-
-  const handleTapWord = async (item: VocabWallItem) => {
-    const now = Date.now();
-    if (lastTapRef.current.id === item.id && now - lastTapRef.current.at < 350) return;
-    lastTapRef.current = { id: item.id, at: now };
-    stopContinuousListen();
-    const mySeq = autoSeqRef.current;
-    playMarimbaStep(item.practiced_count % 6);
-    setSpeakingId(item.id);
-    const completed = await speakText(item.word, "en-US");
-    if (mountedRef.current && autoSeqRef.current === mySeq) {
-      if (completed) syncWordPractice(item.id);
-      else setListenNotice("声音没播完，点图卡再听一次吧。");
-      setSpeakingId((cur) => (cur === item.id ? null : cur));
-    }
-  };
-
-  const handleToggleAutoListen = async () => {
-    playTapPop();
-    if (autoPlaying) {
-      stopContinuousListen();
-      return;
-    }
-    if (filtered.length === 0) return;
-    stopContinuousListen();
-    const token = autoSeqRef.current;
-    setAutoPlaying(true);
-    for (const item of filtered) {
-      if (!mountedRef.current || autoSeqRef.current !== token) break;
-      setSpeakingId(item.id);
-      const ok = await speakText(item.word, "en-US");
-      if (!mountedRef.current || autoSeqRef.current !== token) break;
-      if (!ok) {
-        setListenNotice("连播已暂停，点图卡可以再听一次。");
-        break;
-      }
-      syncWordPractice(item.id);
-    }
-    if (mountedRef.current && autoSeqRef.current === token) {
-      setAutoPlaying(false);
-      setSpeakingId(null);
-    }
-  };
-
-  const handleQuizSolved = (item: VocabWallItem, firstTry: boolean) => {
-    syncWordPractice(item.id);
-    apiClient.recordEnglishLabPracticeSafe(child.id, {
-      skillId: item.id,
-      correct: true,
-      attemptNumber: firstTry ? 1 : 2,
-      detailNote: "vocab_wall_quiz",
-    });
-    if (firstTry) {
-      starState.recordClientStar("vocab_wall", `单词墙听音找卡·${item.word}`);
-      setWords((prev) =>
-        prev.map((w) =>
-          w.id === item.id ? { ...w, mastery_level: Math.max(1, w.mastery_level) } : w,
-        ),
-      );
-    }
-  };
-
-  const practicedTotal = words.filter((w) => w.practiced_count > 0).length;
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-5 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
@@ -187,7 +80,7 @@ export function VocabWallView({
         <button
           type="button"
           onClick={() => {
-            stopContinuousListen();
+            wall.stopContinuousListen();
             onBack();
           }}
           className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
@@ -215,7 +108,7 @@ export function VocabWallView({
               aria-pressed={wallMode === "quiz"}
               onClick={() => {
                 playTapPop();
-                stopContinuousListen();
+                wall.stopContinuousListen();
                 setWallMode("quiz");
               }}
               className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 transition ${
@@ -251,27 +144,32 @@ export function VocabWallView({
             {child.display_name}的有声图画词典
           </h1>
           <p className="mt-0.5 text-xs font-semibold text-[#68594B] sm:text-sm">
-            {loaded ? `当前显示 ${filtered.length} / ${words.length} 词 · 已练习 ${practicedTotal} 词` : "听一听，找一找"}
+            {wall.loaded
+              ? `当前显示 ${filtered.length} / ${wall.words.length} 词 · 已练习 ${practicedTotal} 词`
+              : "听一听，找一找"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {wallMode === "browse" && filtered.length > 0 && (
             <button
               type="button"
-              aria-pressed={autoPlaying}
-              onClick={() => void handleToggleAutoListen()}
+              aria-pressed={wall.autoPlaying}
+              onClick={() => {
+                playTapPop();
+                void wall.toggleAutoListen(filtered);
+              }}
               className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
-                autoPlaying ? "bg-[#D96B43] text-white" : "bg-[#F6D58E] text-[#2B241E]"
+                wall.autoPlaying ? "bg-[#D96B43] text-white" : "bg-[#F6D58E] text-[#2B241E]"
               }`}
             >
-              {autoPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {autoPlaying ? "停止连播" : "连播本组磨耳朵"}
+              {wall.autoPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {wall.autoPlaying ? "停止连播" : "连播本组磨耳朵"}
             </button>
           )}
           <button
             type="button"
             onClick={() => {
-              stopContinuousListen();
+              wall.stopContinuousListen();
               onStartEnglishQuiz();
             }}
             className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-4 py-2 text-xs font-extrabold text-white shadow-2xs sm:text-sm"
@@ -285,40 +183,113 @@ export function VocabWallView({
         activeCat={activeCat}
         activeStage={activeStage}
         onlyUnmastered={onlyUnmastered}
+        onlyDueReview={onlyDueReview}
+        onlyCvc={onlyCvc}
+        dueCount={dueCount}
         onSelectCat={setActiveCat}
         onSelectStage={setActiveStage}
         onToggleUnmastered={(checked) => {
-          stopContinuousListen();
+          wall.stopContinuousListen();
           setOnlyUnmastered(checked);
+        }}
+        onToggleDueReview={(checked) => {
+          wall.stopContinuousListen();
+          setOnlyDueReview(checked);
+        }}
+        onToggleCvc={(checked) => {
+          wall.stopContinuousListen();
+          setOnlyCvc(checked);
         }}
       />
 
-      {listenNotice && <p role="status" className="text-center text-sm font-bold text-[#68594B]">{listenNotice}</p>}
-      {loadError ? (
+      {wall.listenNotice && (
+        <p role="status" className="text-center text-sm font-bold text-[#68594B]">
+          {wall.listenNotice}
+        </p>
+      )}
+      {wall.loadError ? (
         <InlineRetryCard
-          message={loadError}
-          onRetry={() => setReloadSeq((n) => n + 1)}
+          message={wall.loadError}
+          onRetry={wall.retryLoad}
           retryLabel="重新加载图画词典"
         />
-      ) : !loaded ? (
+      ) : !wall.loaded ? (
         <p role="status" className="text-center font-bold">正在准备图卡…</p>
       ) : wallMode === "quiz" ? (
-        <VocabListenQuizPanel
-          key={`${activeCat}:${activeStage}:${onlyUnmastered}`}
-          pool={filtered}
-          onSolvedWord={handleQuizSolved}
-          onResetFilters={() => {
-            setWallMode("browse");
-            setActiveCat("all");
-            setActiveStage("ALL");
-            setOnlyUnmastered(false);
-          }}
-        />
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {(
+              [
+                { id: "listen", label: "听词找卡", Icon: Headphones },
+                { id: "speak", label: "看图开口说", Icon: Mic },
+                { id: "memory", label: "听音翻牌配对", Icon: Grid2X2 },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={quizMode === id}
+                onClick={() => {
+                  playTapPop();
+                  setQuizMode(id);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
+                  quizMode === id
+                    ? "bg-[#388660] text-white"
+                    : "bg-[#FFFDF8] text-[#68594B] hover:bg-[#FFF9EB]"
+                }`}
+              >
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
+          {quizMode === "listen" ? (
+            <VocabListenQuizPanel
+              key={`listen:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
+              pool={filtered}
+              onSolvedWord={wall.handleQuizSolved}
+              onWrongPick={wall.handleQuizWrong}
+              onResetFilters={resetFilters}
+            />
+          ) : quizMode === "speak" ? (
+            <VocabSpeakQuiz
+              key={`speak:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
+              pool={filtered}
+              onSolvedWord={wall.handleQuizSolved}
+              onResetFilters={resetFilters}
+            />
+          ) : (
+            <VocabMemoryMatch
+              key={`memory:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
+              pool={filtered}
+              onCompleteRound={(matchedWords) => {
+                matchedWords.forEach((w) => {
+                  void apiClient.practiceVocabWord(child.id, w.id).catch(() => undefined);
+                });
+                starState.recordClientStar("vocab_wall", "单词墙听音翻牌配对通关");
+              }}
+              onResetFilters={resetFilters}
+            />
+          )}
+        </div>
       ) : (
         <VocabBrowseGrid
           items={filtered}
-          speakingId={speakingId}
-          onTapWord={(item) => void handleTapWord(item)}
+          speakingId={wall.speakingId}
+          onTapWord={(item) => void wall.handleTapWord(item)}
+          onOpenDetail={(item: VocabWallItem) => setDetailItemId(item.id)}
+        />
+      )}
+
+      {detailItem && (
+        <VocabDetailModal
+          item={detailItem}
+          onClose={() => setDetailItemId(null)}
+          onPlayWord={(item) => void wall.handleTapWord(item)}
+          onPracticeSpeak={(item, matched) => {
+            if (matched) wall.handleQuizSolved(item, true, 1);
+            else void apiClient.practiceVocabWord(child.id, item.id).catch(() => undefined);
+          }}
         />
       )}
     </div>

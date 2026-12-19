@@ -218,6 +218,7 @@ _LIVING_ROOM_EN_LABELS_ZH: dict[str, str] = {
     "living_room_en_wakeup": "早安伸懒腰",
     "living_room_en_brush": "刷牙洗脸歌",
     "living_room_en_hat": "神奇穿戴 Put On",
+    "living_room_en_picnic": "野餐篮里少了谁",
     "living_room_en_fruit": "水果篮点名会",
     "living_room_en_milk": "干杯喝牛奶",
     "living_room_en_more": "礼貌用语 Please",

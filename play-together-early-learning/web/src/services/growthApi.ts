@@ -3,9 +3,11 @@ import type {
   ChildHeartbeatResponse,
   ChildHistoryResponse,
   HeartbeatSource,
+  MasteryRecord,
+  ParentActionOverview,
   ReviewQueueSummary,
   WeeklyGrowthSummary,
-} from "../types/api";
+} from "../types/learning";
 import { requestJson } from "./httpCore.ts";
 
 export const growthApi = {
@@ -18,6 +20,26 @@ export const growthApi = {
   getChildReviewQueue(childId: string): Promise<ReviewQueueSummary> {
     return requestJson<ReviewQueueSummary>(
       `/api/children/${encodeURIComponent(childId)}/review-queue`,
+    );
+  },
+
+  prioritizeReviewItem(
+    childId: string,
+    domain: "math" | "english",
+    skillId: string,
+  ): Promise<{ mastery: MasteryRecord; review_queue: ReviewQueueSummary }> {
+    return requestJson<{ mastery: MasteryRecord; review_queue: ReviewQueueSummary }>(
+      `/api/children/${encodeURIComponent(childId)}/review-queue/prioritize`,
+      {
+        method: "POST",
+        body: JSON.stringify({ domain, skill_id: skillId }),
+      },
+    );
+  },
+
+  getChildActionOverview(childId: string): Promise<ParentActionOverview> {
+    return requestJson<ParentActionOverview>(
+      `/api/parent/children/${encodeURIComponent(childId)}/action-overview`,
     );
   },
 

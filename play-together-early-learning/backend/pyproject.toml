@@ -8,6 +8,7 @@ dependencies = [
     "story-nest",
     "tiny-steps",
     "family-moments",
+    "weekend-outing",
     "fastapi>=0.115.0",
     "uvicorn>=0.34.0",
     "python-multipart>=0.0.20",
@@ -18,6 +19,7 @@ qinzi-hub = { workspace = true }
 story-nest = { workspace = true }
 tiny-steps = { workspace = true }
 family-moments = { workspace = true }
+weekend-outing = { workspace = true }
 
 [build-system]
 requires = ["uv_build>=0.7.0,<0.12.0"]

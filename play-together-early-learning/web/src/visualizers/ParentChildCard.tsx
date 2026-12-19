@@ -1,5 +1,7 @@
-import { Printer, Trash2, Utensils } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { Footprints, HeartHandshake, Printer, Trash2, Utensils } from "lucide-react";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
+import type { StudioChoice } from "../data/studioCatalog";
+import { apiClient } from "../services/apiClient";
 import type {
   AgeInteractionMode,
   ChildProfile,
@@ -9,11 +11,14 @@ import type {
   MasteryRecord,
   MathStageCode,
   ParentReport,
+  ResumeCursor,
   ReviewQueueSummary,
   StarWish,
   UpdateChildReq,
 } from "../types/api";
+import type { ParentActionOverview } from "../types/learning";
 import { ParentMasteryPanel } from "./ParentMasteryPanel";
+import { ParentStageProgressCard } from "./ParentStageProgressCard";
 import { ParentStarsWishPanel } from "./ParentStarsWishPanel";
 import { TokenIllustration } from "./SvgIcons";
 import { ChildProfileEditor } from "./ChildProfileEditor";
@@ -31,7 +36,8 @@ interface Props {
   saving: boolean;
   onUpdateProfile: (patch: UpdateChildReq, fallbackError: string) => void;
   onDelete: () => void;
-  onOpenPrintable: () => void;
+  onOpenPrintable: (weakOnly?: boolean) => void;
+  onOpenStudio?: (studio: StudioChoice, cursor?: ResumeCursor) => void;
   onRefresh?: () => void;
 }
 
@@ -47,10 +53,37 @@ export function ParentChildCard({
   onUpdateProfile,
   onDelete,
   onOpenPrintable,
+  onOpenStudio,
   onRefresh,
 }: Props): ReactElement {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [newInterest, setNewInterest] = useState("");
+  const [actionOverview, setActionOverview] = useState<ParentActionOverview | null>(null);
+  const [actionError, setActionError] = useState("");
+
+  const loadActionOverview = useCallback(async () => {
+    try {
+      const data = await apiClient.getChildActionOverview(child.id);
+      setActionOverview(data);
+    } catch {
+      // Keep parent console usable even if optional matrix fetch temporarily fails.
+    }
+  }, [child.id]);
+
+  useEffect(() => {
+    void loadActionOverview();
+  }, [loadActionOverview, child.math_stage, child.english_stage, child.age_years, masteryList.length]);
+
+  const handlePrioritizeReview = async (domain: "math" | "english", skillId: string) => {
+    setActionError("");
+    try {
+      await apiClient.prioritizeReviewItem(child.id, domain, skillId);
+      await loadActionOverview();
+      onRefresh?.();
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "加入优先复习失败");
+    }
+  };
 
   const handleAddInterest = () => {
     if (saving) return;
@@ -64,8 +97,16 @@ export function ParentChildCard({
     <section className="flex flex-col gap-4 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-extrabold text-[#2B241E]">
-            {child.display_name}（{child.age_years} 岁）
+          <h2 className="flex items-center gap-2 text-xl font-extrabold text-[#2B241E]">
+            <span
+              aria-hidden="true"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FEF6E0] text-xl ring-1 ring-[#2B241E]/12"
+            >
+              {child.avatar_emoji || "🌟"}
+            </span>
+            <span>
+              {child.display_name}（{child.age_years} 岁）
+            </span>
           </h2>
           <p className="text-sm text-[#68594B]">
             已点亮技能 {masteryList.filter((m) => m.level >= 1).length} 项 · 魔法画作{" "}
@@ -73,12 +114,30 @@ export function ParentChildCard({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {onOpenStudio && (
+            <>
+              <button
+                type="button"
+                onClick={() => onOpenStudio("growth_album")}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#2B241E]/20 bg-[#FFF5EE] px-3 py-2 text-xs font-extrabold text-[#9C441F] hover:bg-[#FEEFE2]"
+              >
+                <Footprints className="h-3.5 w-3.5" /> 小脚印成长册
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenStudio("family_moments")}
+                className="inline-flex items-center gap-1 rounded-xl border border-[#388660]/35 bg-[#EDF9F2] px-3 py-2 text-xs font-extrabold text-[#225C3E] hover:bg-[#DDF2E5]"
+              >
+                <HeartHandshake className="h-3.5 w-3.5" /> 家庭时光
+              </button>
+            </>
+          )}
           <button
             type="button"
-            onClick={onOpenPrintable}
-            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#F6D58E] px-3.5 py-2 text-sm font-extrabold"
+            onClick={() => onOpenPrintable(false)}
+            className="inline-flex items-center gap-1.5 rounded-xl border-2 border-[#2B241E] bg-[#F6D58E] px-3.5 py-2 text-xs font-extrabold sm:text-sm"
           >
-            <Printer className="h-4 w-4" /> 打印今日 A4 练习纸
+            <Printer className="h-4 w-4" /> 打印 A4 练习纸
           </button>
           {confirmDelete ? (
             <>
@@ -174,54 +233,43 @@ export function ParentChildCard({
             ))}
           </select>
         </label>
+        {actionOverview && (
+          <div className="flex w-full flex-wrap gap-2 pt-1">
+            <ParentStageProgressCard label="数学" info={actionOverview.math_progress} accentColor="#D96B43" />
+            <ParentStageProgressCard label="英语" info={actionOverview.english_progress} accentColor="#2F72B0" />
+          </div>
+        )}
       </div>
+      {actionError && <p className="text-xs font-bold text-[#D96B43]">{actionError}</p>}
 
       <div className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="font-bold text-[#68594B]">孩子偏好主题（融入题目与故事）：</span>
         {child.interests.map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            disabled={saving}
-            onClick={() =>
-              onUpdateProfile(
-                { interests: child.interests.filter((t) => t !== tag) },
-                "兴趣标签保存失败，请稍后重试",
-              )
-            }
-            className="rounded-full border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-0.5 font-bold hover:bg-[#FFF5EE] disabled:opacity-50"
-            title="点击移除"
-          >
+          <button key={tag} type="button" disabled={saving} title="点击移除"
+            onClick={() => onUpdateProfile({ interests: child.interests.filter((t) => t !== tag) }, "兴趣标签保存失败，请稍后重试")}
+            className="rounded-full border border-[#2B241E]/20 bg-[#FFFDF8] px-2.5 py-0.5 font-bold hover:bg-[#FFF5EE] disabled:opacity-50">
             {tag} ×
           </button>
         ))}
         <div className="inline-flex items-center gap-1">
-          <input
-            type="text"
-            disabled={saving}
-            placeholder="+ 新兴趣"
-            value={newInterest}
+          <input type="text" disabled={saving} placeholder="+ 新兴趣" value={newInterest}
             onChange={(e) => setNewInterest(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                handleAddInterest();
-              }
-            }}
-            className="w-24 rounded-full border border-[#2B241E]/25 bg-white px-2.5 py-0.5 font-semibold disabled:opacity-50"
-          />
-          <button
-            type="button"
-            disabled={saving || !newInterest.trim()}
-            onClick={handleAddInterest}
-            className="rounded-full border border-[#2B241E]/25 bg-[#F6D58E] px-2 py-0.5 font-extrabold text-[#2B241E] disabled:opacity-40"
-          >
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); handleAddInterest(); } }}
+            className="w-24 rounded-full border border-[#2B241E]/25 bg-white px-2.5 py-0.5 font-semibold disabled:opacity-50" />
+          <button type="button" disabled={saving || !newInterest.trim()} onClick={handleAddInterest}
+            className="rounded-full border border-[#2B241E]/25 bg-[#F6D58E] px-2 py-0.5 font-extrabold text-[#2B241E] disabled:opacity-40">
             添加
           </button>
         </div>
       </div>
 
-      <ParentMasteryPanel masteryList={masteryList} reviewQueue={reviewQueue} />
+      <ParentMasteryPanel
+        masteryList={masteryList}
+        reviewQueue={reviewQueue}
+        actionOverview={actionOverview}
+        onPrioritizeReview={handlePrioritizeReview}
+        onOpenWeakPrintable={() => onOpenPrintable(true)}
+      />
 
       <WeeklyGrowthCard childId={child.id} />
 
@@ -263,6 +311,11 @@ export function ParentChildCard({
         child={child}
         starSummary={starSummary}
         wishes={wishes}
+        onOpenOuting={
+          onOpenStudio
+            ? (wishTitle) => onOpenStudio("weekend_outing", { tab: "plans", wish_title: wishTitle })
+            : undefined
+        }
         onRefresh={() => onRefresh?.()}
       />
 
@@ -271,22 +324,11 @@ export function ParentChildCard({
           <p className="mb-2 text-xs font-bold text-[#68594B]">英语魔法画笔贴纸收藏：</p>
           <div className="flex flex-wrap gap-2">
             {stickers.slice(0, 6).map((st) => (
-              <div
-                key={st.id}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/20 bg-[#FAF6EE] px-2.5 py-1 text-xs font-bold"
-              >
+              <div key={st.id} className="inline-flex items-center gap-1.5 rounded-xl border border-[#2B241E]/20 bg-[#FAF6EE] px-2.5 py-1 text-xs font-bold">
                 {st.image_url ? (
-                  <img
-                    src={st.image_url}
-                    alt={st.english_phrase}
-                    className="h-6 w-6 rounded-md object-cover"
-                  />
+                  <img src={st.image_url} alt={st.english_phrase} className="h-6 w-6 rounded-md object-cover" />
                 ) : (
-                  <TokenIllustration
-                    iconKey={st.icon_key}
-                    size={24}
-                    tintHex={st.color_hex}
-                  />
+                  <TokenIllustration iconKey={st.icon_key} size={24} tintHex={st.color_hex} />
                 )}
                 {st.english_phrase}
               </div>

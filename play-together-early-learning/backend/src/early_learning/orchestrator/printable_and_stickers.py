@@ -3,30 +3,22 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import uuid
 from pathlib import Path
 
-from early_learning.agents.tutor_agents import PlannerAgent
 from early_learning.artwork import DrawingCreationError, save_user_drawing_file
 from early_learning.artwork import remove_owned_drawing_file as remove_owned_drawing_file
 from early_learning.curriculum.catalog import VOCAB_BY_ID
-from early_learning.english_engine.vocabulary import select_i_plus_one_words
-from early_learning.math_engine.generator import build_problem
-from early_learning.orchestrator.models import (
-    PrintableAnswerItem,
-    PrintableMathItem,
-    PrintableSubject,
-    PrintableWorksheetDTO,
+from early_learning.orchestrator.printable_builder import (
+    create_printable_worksheet as create_printable_worksheet,
 )
 from pydantic import BaseModel
 from qinzi_hub.domain.models import EarnedSticker, LearningAttempt
-from qinzi_hub.domain.spaced_repetition import prioritized_english_review_ids
 from qinzi_hub.gateway.image_studio import ImageRenderResult
 from qinzi_hub.gateway.llm_gateway import LLMGateway
 from qinzi_hub.repository.sqlite_repo import LearnerRepository
 from qinzi_hub.safety.guardrails import sanitize_magic_canvas_prompt
-from qinzi_hub.time_utils import app_now, app_today
+from qinzi_hub.time_utils import app_now
 
 _IRREGULAR_PLURALS = {
     "fish": "fish",
@@ -34,6 +26,8 @@ _IRREGULAR_PLURALS = {
     "bus": "buses",
     "box": "boxes",
     "strawberry": "strawberries",
+    "foot": "feet",
+    "tooth": "teeth",
 }
 _MAX_SKETCH_BYTES = 5 * 1024 * 1024
 _PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
@@ -45,6 +39,8 @@ def _pluralize_noun(noun: str, qty: int) -> str:
         return noun
     if noun in _IRREGULAR_PLURALS:
         return _IRREGULAR_PLURALS[noun]
+    if noun.endswith(("s", "x", "z", "ch", "sh")):
+        return f"{noun}es"
     if len(noun) >= 2 and noun.endswith("y") and noun[-2] not in "aeiou":
         return f"{noun[:-1]}ies"
     return f"{noun}s"
@@ -74,7 +70,11 @@ def _decode_image_data_url(
         return None
     if not raw or len(raw) > _MAX_SKETCH_BYTES:
         return None
-    if require_png and not raw.startswith(_PNG_SIGNATURE):
+    if norm_header == "data:image/png;base64" and not raw.startswith(_PNG_SIGNATURE):
+        return None
+    if norm_header == "data:image/webp;base64" and not (
+        len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"
+    ):
         return None
     return raw
 
@@ -111,9 +111,10 @@ def mint_magic_sticker(
     prep_phrase: str = "",
     custom_idea: str = "",
     sketch_data_url: str = "",
+    style: str = "watercolor",
     drawings_dir: Path | None = None,
 ) -> EarnedSticker:
-    """Render a watercolor picture-book artwork (from sketch via sunburst or prompt via flare)."""
+    """Render a picture-book artwork (from sketch via edit or prompt via t2i) in 5 styles."""
     _ = repo.get_child(user_id, child_id)
     qty_map = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
     qty = qty_map.get(number_word.lower().strip(), 1)
@@ -133,7 +134,7 @@ def mint_magic_sticker(
     sketch_url: str | None = None
 
     safe_prompt = sanitize_magic_canvas_prompt(
-        phrase, "", "", "", has_child_sketch=sketch_bytes is not None
+        phrase, "", "", "", has_child_sketch=sketch_bytes is not None, style=style
     )
 
     render_fn = getattr(gateway, "render_drawing", None)
@@ -166,6 +167,9 @@ def mint_magic_sticker(
 
     color_vocab = VOCAB_BY_ID.get(color_word.lower().strip())
     noun_vocab = VOCAB_BY_ID.get(base_noun)
+    model_tag = render_res.model_used
+    if style and style != "watercolor" and model_tag:
+        model_tag = f"{model_tag}:{style}"
     sticker = EarnedSticker(
         id=sticker_id,
         child_id=child_id,
@@ -175,7 +179,7 @@ def mint_magic_sticker(
         quantity=qty,
         image_url=saved_url,
         sketch_url=sketch_url,
-        model_used=render_res.model_used,
+        model_used=model_tag,
         created_at=app_now().isoformat(timespec="seconds"),
     )
     repo.save_sticker(user_id, sticker)
@@ -190,104 +194,3 @@ def mint_magic_sticker(
         ),
     )
     return sticker
-
-
-def create_printable_worksheet(
-    repo: LearnerRepository,
-    planner: PlannerAgent,
-    user_id: str,
-    child_id: str,
-    *,
-    seed: int | None = None,
-    subject: PrintableSubject = "both",
-) -> PrintableWorksheetDTO:
-    """Assemble structured A4 math & English exercises for offline paper practice."""
-    child = repo.get_child(user_id, child_id)
-    mastery = repo.list_mastery(user_id, child_id)
-    math_count = 0 if subject == "english" else 6 if subject == "math" else 4
-    english_count = 0 if subject == "math" else 6 if subject == "english" else 4
-    skills = (
-        planner.select_today_math_skills(child.math_stage, mastery, count=math_count)
-        if math_count
-        else []
-    )
-    math_items: list[PrintableMathItem] = []
-    today = app_today()
-    day_seed = today.toordinal() if seed is None else seed
-    child_seed = day_seed + int.from_bytes(hashlib.sha256(child_id.encode()).digest()[:4])
-    answers: list[PrintableAnswerItem] = []
-    for idx, sid in enumerate(skills):
-        # Pattern train isn't representable by simple count_a/count_b rows on paper; use subitize_5
-        printable_sid = "subitize_5" if sid == "pattern_ab" else sid
-        prob = build_problem(printable_sid, difficulty=1, seed=child_seed + idx * 17)
-        spec = prob.visual_spec
-        if spec.kind == "number_line":
-            cnt_a = max(1, spec.line_start)
-            cnt_b = abs(spec.line_delta)
-        elif spec.kind == "mini_shop":
-            cnt_a = max(1, spec.shop_price)
-            cnt_b = spec.shop_paid
-        elif spec.kind == "number_bond" and prob.skill_id in ("add_sub_10", "break_ten_sub"):
-            cnt_a = spec.whole
-            cnt_b = 0
-        else:
-            cnt_a = spec.primary_count or spec.part_a or spec.left_count or spec.left_total or 3
-            cnt_b = spec.secondary_count or spec.right_count or spec.right_known or 0
-        answers.append(
-            PrintableAnswerItem(
-                index=idx + 1,
-                section="math",
-                label=prob.equation_display or prob.prompt_zh,
-                answer=prob.expected_answer,
-                hint_zh=prob.socratic_hints[0] if prob.socratic_hints else "数一数，再想一想",
-            )
-        )
-        math_items.append(
-            PrintableMathItem(
-                prompt_zh=prob.prompt_zh,
-                equation_display=prob.equation_display,
-                icon_key=spec.icon_key,
-                count_a=cnt_a,
-                count_b=cnt_b,
-            )
-        )
-
-    known = {m.skill_id for m in mastery if m.domain == "english" and m.level >= 1}
-    due_words = prioritized_english_review_ids(mastery, allowed_vocab_ids=VOCAB_BY_ID, as_of=today)
-    words = (
-        select_i_plus_one_words(
-            known,
-            stage=child.english_stage,
-            count=english_count,
-            seed=child_seed,
-            due_word_ids=due_words,
-        ).target_words
-        if english_count
-        else []
-    )
-    answers.extend(
-        PrintableAnswerItem(
-            index=idx + 1,
-            section="english",
-            label=w.word,
-            answer=VOCAB_BY_ID[w.id].parent_note_zh,
-            hint_zh=w.phonics_sound,
-        )
-        for idx, w in enumerate(words)
-    )
-    return PrintableWorksheetDTO(
-        child_name=child.display_name,
-        age_years=child.age_years,
-        generated_date=today.isoformat(),
-        math_stage=child.math_stage,
-        english_stage=child.english_stage,
-        math_items=math_items,
-        english_items=words,
-        seed=day_seed,
-        subject=subject,
-        answer_key=answers,
-        offline_game_tip_zh=(
-            "💡 纸面亲子玩法：先让孩子用手指点着图案大声数数、涂上喜欢的颜色，"
-            "英语卡片由爸妈念单词、孩子用彩笔连线，不考中文默写！"
-        ),
-    )

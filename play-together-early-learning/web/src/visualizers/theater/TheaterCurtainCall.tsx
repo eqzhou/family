@@ -8,6 +8,7 @@ export interface TheaterReplayLine {
   textEn: string;
   voice?: string;
   style?: string;
+  audioBlobUrl?: string;
 }
 
 interface Props {
@@ -78,6 +79,7 @@ export function TheaterCurtainCall({
             <div key={i} className="flex items-baseline gap-2 text-xs sm:text-sm">
               <span className="shrink-0 rounded-md bg-white px-2 py-0.5 font-extrabold text-[#8F2525]">
                 {line.speakerZh}
+                {line.audioBlobUrl ? " 🎙️" : ""}
               </span>
               <span className="font-bold text-[#2B241E]">{line.textEn}</span>
             </div>

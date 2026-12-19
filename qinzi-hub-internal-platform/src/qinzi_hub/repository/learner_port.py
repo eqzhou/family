@@ -35,6 +35,10 @@ class LearnerRepository(Protocol):
         daily_limit_seconds: int | None = None,
         math_stage: str | None = None,
         english_stage: str | None = None,
+        birth_date: str | None = None,
+        gender: str | None = None,
+        hidden_studios: list[str] | None = None,
+        bedtime_hour: int | None = None,
     ) -> ChildProfile: ...
     def create_child(
         self,
@@ -48,6 +52,10 @@ class LearnerRepository(Protocol):
         math_stage: Literal["M0", "M1", "M2", "M3"] = "M0",
         english_stage: Literal["E0", "E1", "E2", "E3"] = "E0",
         daily_limit_seconds: int = 0,
+        birth_date: str = "",
+        gender: str = "",
+        hidden_studios: list[str] | None = None,
+        bedtime_hour: int = 21,
     ) -> ChildProfile: ...
     def delete_child(self, user_id: str, child_id: str) -> list[str]: ...
     def list_mastery(
@@ -55,6 +63,13 @@ class LearnerRepository(Protocol):
     ) -> list[MasteryRecord]: ...
     def record_word_listen(self, user_id: str, child_id: str, word_id: str) -> MasteryRecord: ...
     def record_attempt(self, user_id: str, attempt: LearningAttempt) -> MasteryRecord: ...
+    def mark_skill_for_review(
+        self,
+        user_id: str,
+        child_id: str,
+        domain: Literal["math", "english", "ai_literacy"],
+        skill_id: str,
+    ) -> MasteryRecord: ...
     def get_session_stats(
         self, user_id: str, child_id: str, on_date: date | None = None
     ) -> SessionStats: ...
