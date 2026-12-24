@@ -122,7 +122,7 @@ export const DIGRAPH_CARDS: DigraphCard[] = [
     examples: [
       { word: "three", iconKey: "num_3", badgeEmoji: "3️⃣", sentence: "Count one, two, three!" },
       { word: "bath", iconKey: "milk", badgeEmoji: "🛁", sentence: "Splish splash in the bath!" },
-      { word: "mouth", iconKey: "apple", badgeEmoji: "👄", sentence: "Open your mouth and smile!" },
+      { word: "mouth", iconKey: "mouth", badgeEmoji: "👄", sentence: "Open your mouth and smile!" },
     ],
   },
   {

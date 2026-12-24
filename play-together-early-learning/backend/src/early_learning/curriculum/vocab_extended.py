@@ -37,18 +37,18 @@ def build_extended_vocab(word_cls: type[VocabWord]) -> tuple[VocabWord, ...]:
     """Return 32 curated family, body, weather, feeling, clothes/home & CVC words."""
     return (
         # Family (7)
-        word_cls("mom", "mom", "family", "E0", "queen", "#EC4899", "/m/ - /ɒ/ - /m/", "妈妈", ("m", "o", "m"), "👩", "温柔妈妈"),
-        word_cls("dad", "dad", "family", "E0", "bear", "#3B82F6", "/d/ - /æ/ - /d/", "爸爸", ("d", "a", "d"), "👨", "高大爸爸"),
-        word_cls("baby", "baby", "family", "E0", "rabbit", "#F472B6", "/b/ baby", "小宝宝", None, "👶", "可爱宝宝"),
-        word_cls("sister", "sister", "family", "E1", "cat", "#A855F7", "/s/ sister", "姐姐/妹妹", None, "👧", "女孩子"),
-        word_cls("brother", "brother", "family", "E1", "dog", "#0EA5E9", "/b/ brother", "哥哥/弟弟", None, "👦", "男孩子"),
-        word_cls("grandma", "grandma", "family", "E2", "queen", "#D97706", "/g/ grandma", "外婆/奶奶", None, "👵", "白发奶奶"),
-        word_cls("grandpa", "grandpa", "family", "E2", "bear", "#78716C", "/g/ grandpa", "外公/爷爷", None, "👴", "慈祥爷爷"),
+        word_cls("mom", "mom", "family", "E0", "mom", "#EC4899", "/m/ - /ɒ/ - /m/", "妈妈", ("m", "o", "m"), "👩", "温柔妈妈"),
+        word_cls("dad", "dad", "family", "E0", "dad", "#3B82F6", "/d/ - /æ/ - /d/", "爸爸", ("d", "a", "d"), "👨", "高大爸爸"),
+        word_cls("baby", "baby", "family", "E0", "baby", "#F472B6", "/b/ baby", "小宝宝", None, "👶", "可爱宝宝"),
+        word_cls("sister", "sister", "family", "E1", "sister", "#A855F7", "/s/ sister", "姐姐/妹妹", None, "👧", "女孩子"),
+        word_cls("brother", "brother", "family", "E1", "brother", "#0EA5E9", "/b/ brother", "哥哥/弟弟", None, "👦", "男孩子"),
+        word_cls("grandma", "grandma", "family", "E2", "grandma", "#D97706", "/g/ grandma", "外婆/奶奶", None, "👵", "白发奶奶"),
+        word_cls("grandpa", "grandpa", "family", "E2", "grandpa", "#78716C", "/g/ grandpa", "外公/爷爷", None, "👴", "慈祥爷爷"),
         # Body (6) — nose & hands stay in catalog.py under "body"
         word_cls("eye", "eye", "body", "E0", "star", "#0EA5E9", "/aɪ/ eye", "眼睛", None, "👀", "看世界"),
-        word_cls("ear", "ear", "body", "E0", "rabbit", "#F59E0B", "/ɪə/ ear", "耳朵", None, "👂", "听声音"),
-        word_cls("mouth", "mouth", "body", "E0", "apple", "#EF4444", "/m/ mouth", "嘴巴", None, "👄", "说话笑"),
-        word_cls("head", "head", "body", "E1", "sun", "#F97316", "/h/ head", "小脑袋", None, "🙂", "小脑袋"),
+        word_cls("ear", "ear", "body", "E0", "ear", "#F59E0B", "/ɪə/ ear", "耳朵", None, "👂", "听声音"),
+        word_cls("mouth", "mouth", "body", "E0", "mouth", "#EF4444", "/m/ mouth", "嘴巴", None, "👄", "说话笑"),
+        word_cls("head", "head", "body", "E1", "head", "#F97316", "/h/ head", "小脑袋", None, "🙂", "小脑袋"),
         word_cls("arm", "arm", "body", "E1", "clap", "#10B981", "/ɑː/ arm", "手臂", None, "💪", "摆手臂"),
         word_cls("foot", "foot", "body", "E1", "run", "#8B5CF6", "/f/ foot", "小脚丫", None, "🦶", "小脚丫"),
         # Weather (5)

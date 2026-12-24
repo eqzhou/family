@@ -124,19 +124,28 @@ export function StorybookShelfGrid({
                 >
                   <div className="relative">
                     <button type="button" onClick={() => onSelectBook(bk)} className="flex w-full flex-col gap-2.5 text-left">
-                      {cover ? (
-                        <img
-                          src={cover}
-                          alt={bk.title_zh}
-                          loading="lazy"
-                          decoding="async"
-                          className="aspect-square w-full rounded-2xl border border-[#2B241E]/15 object-cover"
-                        />
-                      ) : (
-                        <div className="flex aspect-square w-full items-center justify-center rounded-2xl bg-[#FAF6EE] text-xs font-extrabold text-[#68594B]">
+                      <span key={cover ?? "empty"} className="contents">
+                        {cover ? (
+                          <img
+                            src={cover}
+                            alt={bk.title_zh}
+                            loading="lazy"
+                            decoding="async"
+                            onError={(e) => {
+                              e.currentTarget.style.display = "none";
+                              const fallback = e.currentTarget.nextElementSibling as HTMLElement | null;
+                              if (fallback) fallback.style.display = "flex";
+                            }}
+                            className="aspect-square w-full rounded-2xl border border-[#2B241E]/15 object-cover"
+                          />
+                        ) : null}
+                        <span
+                          style={{ display: cover ? "none" : "flex" }}
+                          className="aspect-square w-full items-center justify-center rounded-2xl bg-[#FAF6EE] text-xs font-extrabold text-[#68594B]"
+                        >
                           {bk.status === "illustrating" ? "正在绘制封面…" : "封面待补画"}
-                        </div>
-                      )}
+                        </span>
+                      </span>
                       <div>
                         <h3 className="font-extrabold text-[#2B241E]">
                           {bk.title_zh}

@@ -1,5 +1,5 @@
 import { BookOpen, Expand, Mic, Pencil, Volume2 } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { speakText } from "../../speech/speechBridge";
 import type { TimelineEntry } from "../../types/companion";
 import { ConfirmDeleteButton } from "../ConfirmDeleteButton";
@@ -35,6 +35,21 @@ export function GrowthTimelineItem({
       : entry.image_url
         ? [entry.image_url]
         : [];
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const markFailed = (url: string): void => {
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    setFailedUrls(new Set());
+  }, [entry.id]);
+
+  const singleFailed = photos.length === 1 && failedUrls.has(photos[0]);
   const isBedtimeBook = Boolean(entry.is_bedtime || entry.badge_zh === "晚安故事");
   const moodBadge = entry.mood_tag ? MOOD_EMOJI[entry.mood_tag] ?? "" : "";
   const canEdit = Boolean(entry.milestone_id && !entry.milestone_id.startsWith("mls-fm-") && onEditMilestone);
@@ -47,7 +62,7 @@ export function GrowthTimelineItem({
       />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3.5">
-          {photos.length === 1 ? (
+          {photos.length === 1 && !singleFailed ? (
             <button
               type="button"
               onClick={() => onOpenLightbox(entry, 0)}
@@ -56,6 +71,7 @@ export function GrowthTimelineItem({
               <img
                 src={photos[0]}
                 alt={entry.title_zh}
+                onError={() => markFailed(photos[0])}
                 className="h-full w-full object-cover transition group-hover:scale-105"
               />
               {entry.sketch_url && (
@@ -64,7 +80,7 @@ export function GrowthTimelineItem({
                 </span>
               )}
             </button>
-          ) : photos.length === 0 ? (
+          ) : photos.length === 0 || singleFailed ? (
             <div className="shrink-0">
               <TokenIllustration iconKey={entry.icon_key} size={64} />
             </div>
@@ -163,13 +179,18 @@ export function GrowthTimelineItem({
               key={`${entry.id}-img-${idx}`}
               type="button"
               onClick={() => onOpenLightbox(entry, idx)}
-              className="aspect-square overflow-hidden rounded-xl border border-[#2B241E]/15"
+              className="flex aspect-square items-center justify-center overflow-hidden rounded-xl border border-[#2B241E]/15 bg-[#FAF6EE]"
             >
-              <img
-                src={url}
-                alt={`${entry.title_zh} 照片 ${idx + 1}`}
-                className="h-full w-full object-cover transition hover:scale-105"
-              />
+              {failedUrls.has(url) ? (
+                <TokenIllustration iconKey={entry.icon_key} size={40} />
+              ) : (
+                <img
+                  src={url}
+                  alt={`${entry.title_zh} 照片 ${idx + 1}`}
+                  onError={() => markFailed(url)}
+                  className="h-full w-full object-cover transition hover:scale-105"
+                />
+              )}
             </button>
           ))}
         </div>

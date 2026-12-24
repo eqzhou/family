@@ -281,6 +281,166 @@
     "hero_family_banner": {
       "subject": "Charming storybook watercolor vignette of a fluffy cream bunny and a friendly mint-green baby dinosaur sitting side by side waving happily on a sunny sage-green wildflower knoll with an open picture book, warm golden smiling sun, and floating colorful stars",
       "forbid_text": true
+    },
+    "mom": {
+      "subject": "Single warm smiling gentle young mother head-and-shoulders portrait wearing a cozy soft coral-pink knit cardigan and neat warm dark brown hair bun",
+      "forbid_text": true
+    },
+    "dad": {
+      "subject": "Single warm smiling kind young father head-and-shoulders portrait wearing a cozy sage-green crewneck sweater with neat warm brown hair",
+      "forbid_text": true
+    },
+    "baby": {
+      "subject": "Single adorable chubby smiling toddler baby wrapped snugly in a soft butter-yellow knitted blanket holding a tiny wooden ring rattle",
+      "forbid_text": true
+    },
+    "sister": {
+      "subject": "Single cheerful smiling 6-year-old little girl head-and-shoulders portrait with cute bouncy twin ponytails tied with red ribbons and rosy pastel pink overalls",
+      "forbid_text": true
+    },
+    "brother": {
+      "subject": "Single cheerful smiling 5-year-old little boy head-and-shoulders portrait with neat playful brown hair and cozy sky-blue and cream striped t-shirt",
+      "forbid_text": true
+    },
+    "grandma": {
+      "subject": "Single kind smiling grandmother head-and-shoulders portrait with soft silver-white hair bun, cute thin round glasses and cozy soft lavender knit shawl",
+      "forbid_text": true
+    },
+    "grandpa": {
+      "subject": "Single kind smiling grandfather head-and-shoulders portrait with gentle soft white mustache, cozy warm brown tweed vest over cream shirt and happy warm eyes",
+      "forbid_text": true
+    },
+    "mouth": {
+      "subject": "Single cute stylized cheerful smiling open red cartoon mouth showing neat little white upper teeth and tiny rosy tongue, crisp warm sepia pencil outline, no surrounding cheeks",
+      "forbid_text": true
+    },
+    "ear": {
+      "subject": "Single adorable cute stylized warm peach child's ear in gentle side view with crisp warm sepia outline and one tiny golden music note beside it",
+      "forbid_text": true
+    },
+    "head": {
+      "subject": "Single cute smiling round storybook child's head centered with neat soft brown hair, rosy cheeks, tiny round ears and bright friendly eyes",
+      "forbid_text": true
+    },
+    "eye": {
+      "subject": "Single expressive friendly large sparkling sky-blue storybook eye with neat dark lashes, crisp warm sepia pencil outline and gentle curved brown eyebrow",
+      "forbid_text": true
+    },
+    "arm": {
+      "subject": "Single cheerful bent child's arm wearing a rolled-up coral-orange striped sweater sleeve with a cute open little hand giving a friendly wave",
+      "forbid_text": true
+    },
+    "foot": {
+      "subject": "Single adorable plump bare rosy toddler baby foot angled playfully showing five cute tiny round toes and soft curved arch",
+      "forbid_text": true
+    },
+    "rain": {
+      "subject": "Single cute fluffy soft periwinkle-gray smiling storybook rain cloud gently dropping five shiny sky-blue teardrop raindrops below it",
+      "forbid_text": true
+    },
+    "cloud": {
+      "subject": "Single plump fluffy soft sky-blue tinted puffy cumulus storybook cloud with sweet gentle smiling eyes, rosy cheeks and crisp warm slate-blue sepia outline",
+      "forbid_text": true
+    },
+    "wind": {
+      "subject": "Single whimsical swirling breezy teal-and-sky-blue watercolor wind gust ribbons curving gracefully across with two cute fluttering sage-green autumn leaves",
+      "forbid_text": true
+    },
+    "snow": {
+      "subject": "Single sparkling delicate ice-blue and frosty white six-pointed snowflake crystal with crisp watercolor blue outline and two tiny snow dots",
+      "forbid_text": true
+    },
+    "rainbow": {
+      "subject": "Single cheerful vibrant soft-pastel arching seven-color rainbow ending in two cute fluffy cream clouds on both ends",
+      "forbid_text": true
+    },
+    "happy": {
+      "subject": "Single joyful bright golden-yellow plush round storybook smiley face bursting with big grin, curved happy eyes and rosy cheeks",
+      "forbid_text": true
+    },
+    "sad": {
+      "subject": "Single sympathetic gentle soft sky-blue round storybook face with droopy eyebrows, little pout and one glistening teardrop",
+      "forbid_text": true
+    },
+    "sleepy": {
+      "subject": "Single cozy soft lavender-blue round storybook face yawning gently with closed sleepy crescent eyes and tiny golden crescent moon beside it",
+      "forbid_text": true
+    },
+    "excited": {
+      "subject": "Single joyful sparkling warm coral-gold round storybook face with big star-shaped gleaming eyes, wide thrilled smile and tiny golden sparkles",
+      "forbid_text": true
+    },
+    "shoe": {
+      "subject": "Single adorable cute mustard-yellow and red canvas children's sneaker shoe in cheerful side profile with neat cream laces",
+      "forbid_text": true
+    },
+    "coat": {
+      "subject": "Single cozy warm terracotta-orange children's hooded winter jacket coat with cute wooden toggle buttons and soft cream fur trim",
+      "forbid_text": true
+    },
+    "dress": {
+      "subject": "Single charming pastel rosy-pink children's cotton party dress with puffed sleeves, pleated skirt and tiny golden ribbon waist bow",
+      "forbid_text": true
+    },
+    "bed": {
+      "subject": "Single cozy honey-wooden children's twin bed neatly made with fluffy sky-blue star quilt and soft cream pillow",
+      "forbid_text": true
+    },
+    "chair": {
+      "subject": "Single cute rounded honey-oak miniature wooden children's chair with heart cutout backrest in three-quarter view",
+      "forbid_text": true
+    },
+    "cub": {
+      "subject": "Single tiny extra-small fluffy honey-brown baby bear cub curled playfully hugging a tiny wooden honeycomb toy",
+      "forbid_text": true
+    },
+    "kit": {
+      "subject": "Single tiny fluffy sleepy silver-gray striped baby kitten peeking playfully out of a soft warm teacup basket",
+      "forbid_text": true
+    },
+    "pup": {
+      "subject": "Single tiny bouncy spotted cream-and-caramel puppy wearing a little turquoise polka-dot bandana holding a tiny wooden stick",
+      "forbid_text": true
+    },
+    "ram": {
+      "subject": "Single friendly woolly cream mountain ram sheep with handsome curved caramel spiral horns standing in side profile",
+      "forbid_text": true
+    },
+    "kid": {
+      "subject": "Single adorable tiny playful white-and-tan baby goat kid hopping joyfully with tiny stubby ears and bright collar bell",
+      "forbid_text": true
+    },
+    "bunny": {
+      "subject": "Single adorable floppy-eared soft cream-and-fawn lop bunny rabbit curling playfully with a tiny pink ribbon bow",
+      "forbid_text": true
+    },
+    "cap": {
+      "subject": "Single cheerful sporty bright cobalt-blue children's cotton baseball cap with crisp white stitching and cute little red button on top",
+      "forbid_text": true
+    },
+    "mug": {
+      "subject": "Single cozy chunky terracotta-cream ceramic cocoa mug with sturdy round handle, rising warm steam curl and painted little red heart",
+      "forbid_text": true
+    },
+    "sip": {
+      "subject": "Single joyful little storybook child carefully sipping orange juice through a cheerful striped bendy straw from a cute cup",
+      "forbid_text": true
+    },
+    "hop": {
+      "subject": "Single cheerful little storybook child hopping playfully on one foot with arms out for balance and soft bounce arc lines underneath",
+      "forbid_text": true
+    },
+    "nap": {
+      "subject": "Single peaceful adorable little child curled up taking a daytime afternoon nap on a soft mint-green cloud cushion with a tiny stuffed bunny",
+      "forbid_text": true
+    },
+    "log": {
+      "subject": "Single charming rustic warm-brown fallen woodland tree log section showing concentric wood rings, tiny green moss tuft and one cute red mushroom",
+      "forbid_text": true
+    },
+    "net": {
+      "subject": "Single classic cheerful teal-and-wooden children's butterfly or fishing hand net with crisp woven diamond mesh netting angled diagonally",
+      "forbid_text": true
     }
   }
 }

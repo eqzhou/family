@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, Pause, Play, Repeat, Timer } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import {
   type BedtimeAmbienceMode,
   type BedtimeVoiceId,
@@ -41,8 +41,14 @@ const TIMER_CHOICES = [0, 10, 15, 20, 30] as const;
 export function BedtimePlayerStage(props: Props): ReactElement | null {
   const { item, pageIdx, playing, languageMode, sleepMinutes, secondsLeft } = props;
   const page = item.book.pages[pageIdx];
+  const coverUrl = page?.image_url ?? item.book.pages[0]?.image_url ?? null;
+  const [coverFailed, setCoverFailed] = useState(false);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [coverUrl]);
+
   if (!page) return null;
-  const coverUrl = page.image_url ?? item.book.pages[0]?.image_url ?? null;
   const progressPct = Math.round(((pageIdx + 1) / Math.max(1, item.page_count)) * 100);
 
   return (
@@ -67,10 +73,11 @@ export function BedtimePlayerStage(props: Props): ReactElement | null {
         </span>
       </div>
 
-      {coverUrl && (
+      {coverUrl && !coverFailed && (
         <img
           src={coverUrl}
           alt={item.book.title_zh}
+          onError={() => setCoverFailed(true)}
           className="mx-auto max-h-60 rounded-2xl object-cover opacity-80 brightness-90"
         />
       )}

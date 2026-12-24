@@ -85,7 +85,7 @@ test("buildVocabQuizRound returns null for <2 words and adapts choices from 3 to
   assert.equal(round2.choices.length, 4);
 });
 
-test("studioCatalog registers 15 studios including weekend_outing and 72-word vocab subtitle", () => {
+test("studioCatalog registers 15 studios including weekend_outing and 104-word vocab subtitle", () => {
   const catalog = buildStudioCatalog({
     id: "ch_1",
     display_name: "姐姐",
@@ -101,7 +101,7 @@ test("studioCatalog registers 15 studios including weekend_outing and 72-word vo
   for (const id of STUDIO_CHOICES) {
     assert.ok(catalog[id], `missing catalog entry for ${id}`);
   }
-  assert.match(catalog.vocab_wall.subtitle, /72 张水彩图卡/);
+  assert.match(catalog.vocab_wall.subtitle, /104 张水彩图卡/);
 });
 
 test("quiz keeps shared illustrations as targets but never presents two identical pictures", () => {

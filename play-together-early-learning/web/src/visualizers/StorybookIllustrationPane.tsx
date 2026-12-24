@@ -1,5 +1,5 @@
 import { Download, Loader2, RefreshCw, SlidersHorizontal } from "lucide-react";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { downloadImage } from "../services/downloadImage";
 import { sanitizeRepaintInstruction } from "../services/storybookUi";
 import type { IllustratedStorybook, IllustratedStoryPage } from "../types/api";
@@ -29,13 +29,20 @@ export function StorybookIllustrationPane({
   onTogglePrompt,
   onRepaint,
 }: Props): ReactElement {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [page.image_url]);
+
   return (
     <div className="relative overflow-hidden rounded-2xl border-2 border-[#2B241E]/18 bg-[#FAF6EE]">
-      {page.image_url ? (
+      {page.image_url && !imgFailed ? (
         <>
           <img
             src={page.image_url}
             alt={page.english_text}
+            onError={() => setImgFailed(true)}
             className={`aspect-square w-full object-cover transition ${repaintingPage ? "opacity-55 blur-[1px]" : ""}`}
           />
           {!isPainting && (
