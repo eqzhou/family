@@ -38,3 +38,12 @@ pnpm --dir play-together-early-learning/web typecheck
 pnpm --dir play-together-early-learning/web test
 pnpm --dir play-together-early-learning/web build
 ```
+
+前端测试覆盖账号会话状态、邀请链接解析、认证隔离的浏览器历史、14 天汇总、绘本补画/朗读、W1–W4 功能切片、家庭导出/PWA 离线缓存和 HTTP 契约；不依赖上游 AI 或生产数据库。
+
+## 私有媒体、成就、共玩与运维工具
+
+- **私有家庭媒体（`repository.media_store` / `repository.media_checks`）**：按 `data/media/{user_id}/{child_id}/{media_id}.{ext}` 隔离存储家庭照片、童言录音、手绘原稿与家长晚安吻录音，严格校验 MIME 白名单、文件头魔数、单文件上限与每户空间配额，并跨表检查引用防止误删。
+- **增量 Schema 迁移与导出（`repository.migrations` / `repository.schema_extensions` / `repository.household_export`）**：通过 `schema_migrations` 与 `PRAGMA user_version` 维护版本化迁移（含持久化 `rate_limit_attempts`），并支持按 `user_id` 严格隔离导出脱敏家庭 ZIP 档案。
+- **成就贴纸与双人共玩（`domain.achievements` / `repository.achievement_store`、`domain.coplay` / `repository.coplay_store`、`repository.bedtime_memory_store`）**：提供 24+ 成就贴纸与 4 套星罐皮肤、自由贴纸场景板、家庭合力心愿及晚安连载记忆持久化。
+- **备份与孤儿媒体清理**：`scripts/backup_family_db.py`（配合 `scripts/backup_verify.py`）同时完成 SQLite 在线一致性快照、`data/media` 与 `data/drawings` 校验压缩归档、SHA-256 `manifest.json`、`--verify-restore` 演练与留存清理；`scripts/gc_orphan_media.py` 默认以 dry-run 审计超期未引用的媒体行与孤立磁盘文件（传入 `--delete` 才在事务内复核引用后清理）。

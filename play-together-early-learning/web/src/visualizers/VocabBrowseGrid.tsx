@@ -12,7 +12,7 @@ export const VOCAB_CATEGORIES: Array<{ id: string; label: string; icon: string }
   { id: "food", label: "食物", icon: "apple" },
   { id: "object", label: "事物", icon: "bus" },
   { id: "body", label: "身体", icon: "nose" },
-  { id: "family", label: "家人", icon: "queen" },
+  { id: "family", label: "家人", icon: "mom" },
   { id: "weather", label: "天气", icon: "umbrella" },
   { id: "feeling", label: "情绪", icon: "sun" },
   { id: "home", label: "居家服饰", icon: "studio_storybook" },

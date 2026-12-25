@@ -2,9 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import re
-import sqlite3
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,12 +9,12 @@ from typing import Literal
 
 from early_learning.english_engine.tts_prewarm_chinese import collect_fixed_chinese_clips
 from early_learning.english_engine.tts_prewarm_english import collect_fixed_english_clips
+from early_learning.english_engine.tts_sync_user import collect_user_storybook_and_sticker_clips
 from qinzi_hub.gateway.tts_cache import tts_cache_key
 
 CacheScope = Literal["shared", "user"]
 TTSEngineKind = Literal["openai", "local_zh"]
 
-_SIMPLE_WORD_TRIM_RE = re.compile(r"^[^a-zA-Z]+|[^a-zA-Z]+$")
 STORYBOOK_NARRATION_SPEEDS: tuple[float, ...] = (1.0, 0.8)
 
 
@@ -151,97 +148,9 @@ def collect_user_content_plan(
     speeds: Sequence[float] = STORYBOOK_NARRATION_SPEEDS,
 ) -> list[PlannedAudioClip]:
     """Enumerate per-user storybook and sticker clips strictly isolated under ``tts_cache/<user_id>``."""
-    if not db_path.is_file():
-        return []
-    planned: list[PlannedAudioClip] = []
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=15.0)
-    try:
-        cur = conn.cursor()
-        tables = {
-            row[0] for row in cur.execute("SELECT name FROM sqlite_master WHERE type='table'")
-        }
-        if "storybooks" in tables:
-            for uid, payload_json in cur.execute("SELECT user_id, payload_json FROM storybooks"):
-                user_id = str(uid or "").strip()
-                if not user_id or (user_ids is not None and user_id not in user_ids):
-                    continue
-                book = json.loads(payload_json)
-                for page in book.get("pages", []):
-                    en_text = str(page.get("english_text") or "").strip()
-                    zh_text = str(page.get("chinese_caption") or "").strip()
-                    for speed in speeds:
-                        if en_text:
-                            item = _make_clip(
-                                scope="user",
-                                user_id=user_id,
-                                engine="openai",
-                                text=en_text,
-                                voice="marin",
-                                style="story_en",
-                                speed=speed,
-                                source_tag="storybook_en",
-                            )
-                            if item is not None:
-                                planned.append(item)
-                            for tok in en_text.split():
-                                word = _SIMPLE_WORD_TRIM_RE.sub("", tok) or tok
-                                w_item = _make_clip(
-                                    scope="user",
-                                    user_id=user_id,
-                                    engine="openai",
-                                    text=word,
-                                    voice="marin",
-                                    style="auto",
-                                    speed=speed,
-                                    source_tag="storybook_word",
-                                )
-                                if w_item is not None:
-                                    planned.append(w_item)
-                        if zh_text:
-                            zh_item = _make_clip(
-                                scope="user",
-                                user_id=user_id,
-                                engine="local_zh",
-                                text=zh_text,
-                                voice="marin",
-                                style="story_zh",
-                                speed=speed,
-                                source_tag="storybook_zh",
-                            )
-                            if zh_item is not None:
-                                planned.append(zh_item)
-                    if en_text and 0.8 in speeds:
-                        bedtime_item = _make_clip(
-                            scope="user",
-                            user_id=user_id,
-                            engine="openai",
-                            text=en_text,
-                            voice="marin",
-                            style="theater_bedtime",
-                            speed=0.8,
-                            source_tag="storybook_bedtime_en",
-                        )
-                        if bedtime_item is not None:
-                            planned.append(bedtime_item)
-        if "stickers" in tables:
-            for uid, phrase in cur.execute("SELECT user_id, english_phrase FROM stickers"):
-                user_id = str(uid or "").strip()
-                if not user_id or (user_ids is not None and user_id not in user_ids):
-                    continue
-                item = _make_clip(
-                    scope="user",
-                    user_id=user_id,
-                    engine="openai",
-                    text=str(phrase or ""),
-                    voice="marin",
-                    style="auto",
-                    speed=1.0,
-                    source_tag="sticker_en",
-                )
-                if item is not None:
-                    planned.append(item)
-    finally:
-        conn.close()
+    planned = collect_user_storybook_and_sticker_clips(
+        db_path, make_clip=_make_clip, user_ids=user_ids, speeds=speeds
+    )
     return _dedupe_clips(planned)
 
 

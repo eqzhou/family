@@ -140,7 +140,7 @@ export function buildStudioCatalog(child: ChildProfile): Record<StudioChoice, St
       id: "vocab_wall",
       title: "有声单词墙",
       voiceLabel: "有声单词墙！点任意彩色图画，听好听的英语发音！",
-      subtitle: "72 张水彩图卡 · 点读连播与听音找卡",
+      subtitle: "104 张水彩图卡 · 点读连播与听音找卡",
       badge: "听图认词",
       artIcon: "apple",
       cardBg: "bg-[#FFFBF0] hover:bg-[#FEF3D5]",

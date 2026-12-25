@@ -87,7 +87,7 @@ def test_tts_sync_plan_separates_shared_and_user_buckets_and_computes_delta(tmp_
     coverage = {s.bucket: s for s in summarize_cache_coverage(full_plan, existing_by_bucket=existing)}
     assert coverage["usr_beta"].hit_ratio == 1.0
     assert coverage["_shared"].present == 1
-    assert coverage["usr_alpha"].missing_local_zh == 2
+    assert coverage["usr_alpha"].missing_local_zh == 4  # 2 storybook speeds + bedtime intro & outro
 
 
 def test_mounted_bedtime_router_shares_storybook_store_with_main_app(tmp_path: Path) -> None:
@@ -124,7 +124,15 @@ def test_shared_and_user_plans_route_counting_and_interactive_zh_to_local_zh(tmp
             protagonist="owl",
             theme="bedtime",
             status="ready",
-            pages=[IllustratedStoryPage(page_number=1, english_text="Sleep well owl.", chinese_caption="猫头鹰晚安。")],
+            pages=[
+                IllustratedStoryPage(
+                    page_number=1,
+                    english_text="Sleep well owl.",
+                    chinese_caption="猫头鹰晚安。",
+                    parent_prompt_zh="猜猜猫头鹰现在困不困呀？",
+                )
+            ],
+            review_questions=["谁先闭上了眼睛？"],
             created_at="2026-12-12T20:00:00+08:00",
         ),
     )
@@ -144,6 +152,7 @@ def test_shared_and_user_plans_route_counting_and_interactive_zh_to_local_zh(tmp
         "哎呀卡住啦！那是圆圆的圆形的门，再找找方方的正方形的洞洞吧！",
         "再看看哦，小黄鸭应该去【红色和黄色】的篮子里！",
         "这是小鸭。找找青蛙吧！",
+        "周末亲子出游副驾驶！规划晴天和雨天两套行程，打印寻宝卡，把快乐留进成长册和晚安故事！",
     ):
         assert expected_zh in local_zh_texts
 
@@ -154,3 +163,8 @@ def test_shared_and_user_plans_route_counting_and_interactive_zh_to_local_zh(tmp
         c.source_tag == "storybook_bedtime_en" and c.style == "theater_bedtime" and c.speed == 0.8
         for c in user_clips
     )
+    user_tags = {(c.source_tag, c.text, c.speed) for c in user_clips}
+    assert ("storybook_prompt_zh", "猜猜猫头鹰现在困不困呀？", 1.0) in user_tags
+    assert ("storybook_review_zh", "谁先闭上了眼睛？", 1.0) in user_tags
+    assert ("bedtime_intro_zh", "调暗灯光，盖好小被子，今晚我们来听《夜猫头鹰》。", 0.8) in user_tags
+    assert ("bedtime_outro_zh", "《夜猫头鹰》讲完啦，姐姐晚安，做个甜甜的梦。", 0.8) in user_tags

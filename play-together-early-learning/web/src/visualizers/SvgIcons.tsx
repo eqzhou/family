@@ -6,7 +6,7 @@ interface IllustrationProps {
   tintHex?: string;
 }
 
-const ILLUSTRATION_VERSION = "3";
+const ILLUSTRATION_VERSION = "4";
 
 const ILLUSTRATION_KEYS = new Set<string>([
   // Animals (13)
@@ -86,6 +86,17 @@ const ILLUSTRATION_KEYS = new Set<string>([
   "hero_sister_scene",
   "hero_brother_scene",
   "hero_family_banner",
+  // Family & Body (10)
+  "mom",
+  "dad",
+  "baby",
+  "sister",
+  "brother",
+  "grandma",
+  "grandpa",
+  "ear",
+  "mouth",
+  "head",
 ]);
 
 function resolveIllustrationKey(iconKey: string, tintHex?: string): string {
