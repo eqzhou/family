@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./index.css";
+import { registerServiceWorker } from "./services/pwaCache";
 
 const rootEl = document.getElementById("root");
 if (rootEl) {
@@ -11,3 +12,5 @@ if (rootEl) {
     </StrictMode>,
   );
 }
+
+registerServiceWorker();

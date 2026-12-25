@@ -11,6 +11,7 @@ import { apiClient, setAuthRequiredHandler, setRateLimitHandler } from "./apiCli
 import { createAuthController, type AuthController } from "./authController.ts";
 import { stopSpeaking } from "../speech/speechBridge";
 import { clearAudioBlobCache } from "../speech/speechPlayback";
+import { clearPwaUserCaches } from "./pwaCache.ts";
 import { clearForestTheaterCompleted } from "./theaterStorage.ts";
 import { clearStorybookDraft } from "./storybookDraft.ts";
 import { setCurrentUserId } from "./userScope.ts";
@@ -47,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactElement }): ReactEle
         clearAudioBlobCache();
         clearStorybookDraft();
         clearForestTheaterCompleted();
+        void clearPwaUserCaches();
       },
     });
   }

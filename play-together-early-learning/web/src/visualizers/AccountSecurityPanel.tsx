@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import type { ParentPinStatus } from "../types/api";
 import { AccountProfileCard } from "./AccountProfileCard";
+import { HouseholdExportCard } from "./HouseholdExportCard";
 import { ParentPinSettingsCard } from "./ParentPinSettingsCard";
 import { SessionDevicesPanel } from "./SessionDevicesPanel";
 
@@ -22,6 +23,7 @@ export function AccountSecurityPanel({
         </span>
       </div>
       <ParentPinSettingsCard onPinStatusChanged={onPinStatusChanged} />
+      <HouseholdExportCard />
       <AccountProfileCard onPasswordChanged={() => setSessionRefreshKey((n) => n + 1)} />
       <SessionDevicesPanel refreshKey={sessionRefreshKey} />
     </section>

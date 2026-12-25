@@ -41,6 +41,10 @@ export function setActiveParentPin(pin: string): void {
   activeParentPin = pin.trim();
 }
 
+export function getActiveParentPin(): string {
+  return activeParentPin;
+}
+
 export function setLockedGateHandler(handler: ((gate: TimeGateState) => void) | null): void {
   lockedGateHandler = handler;
 }

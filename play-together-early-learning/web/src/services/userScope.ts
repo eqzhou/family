@@ -5,13 +5,19 @@
  * on the same browser never reads or writes another user's data.
  */
 
+import { clearPwaUserCaches } from "./pwaCache.ts";
+
 let currentUserId = "";
 
 const listeners = new Set<() => void>();
 
 export function setCurrentUserId(userId: string): void {
   if (currentUserId === userId) return;
+  const previousUserId = currentUserId;
   currentUserId = userId;
+  if (previousUserId) {
+    void clearPwaUserCaches();
+  }
   listeners.forEach((fn) => fn());
 }
 
