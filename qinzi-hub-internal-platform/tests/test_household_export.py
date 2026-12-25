@@ -241,6 +241,10 @@ def test_household_export_rejects_path_traversal_and_symlinks(tmp_path: Path) ->
     outside_secret = tmp_path / "outside_secret.txt"
     outside_secret.write_text("TOP_SECRET_OUTSIDE_DATA", encoding="utf-8")
 
+    foreign_path = env["media_b"].rel_path
+    with sqlite3.connect(env["db_path"]) as conn:
+        conn.execute("UPDATE family_media SET rel_path = ? WHERE id = ?", (foreign_path, env["media_a"].id))
+
     # Inject a traversal row and a symlinked media file into family_media
     symlink_media = env["media_dir"] / user_a.id / "evil_link.png"
     symlink_media.parent.mkdir(parents=True, exist_ok=True)
@@ -276,6 +280,8 @@ def test_household_export_rejects_path_traversal_and_symlinks(tmp_path: Path) ->
 
     with zipfile.ZipFile(dest_zip, "r") as zf:
         names = set(zf.namelist())
+        assert f"media/{foreign_path}" not in names
+        assert foreign_path.encode() not in zf.read("data/family_media.json")
         assert not any("outside_secret" in name for name in names)
         assert not any("evil_link" in name for name in names)
         assert not any("escape.png" in name for name in names)

@@ -41,6 +41,7 @@ def _validate_user_id(user_id: str) -> str:
         or cleaned != user_id
         or "/" in cleaned
         or "\\" in cleaned
+        or cleaned == "."
         or ".." in cleaned
         or "\x00" in cleaned
     ):
@@ -110,8 +111,17 @@ def _write_archive_entry(
     )
 
 
+def _owned_path(user_id: str, rel_path: object) -> bool:
+    if not isinstance(rel_path, str) or "\\" in rel_path:
+        return False
+    parts = rel_path.split("/")
+    return len(parts) >= 2 and parts[0] == user_id and not {"", ".", ".."}.intersection(parts)
+
+
 def _filter_row(table: str, row: sqlite3.Row) -> dict[str, object] | None:
     item = dict(row)
+    if table == "family_media" and not _owned_path(item["user_id"], item.get("rel_path")):
+        return None
     if table == "user_settings":
         key_lower = str(item.get("key", "")).lower()
         if any(token in key_lower for token in _SENSITIVE_KEY_TOKENS):
@@ -193,6 +203,8 @@ def _pack_user_media(
         (user_id,),
     ).fetchall()
     for row in rows:
+        if not _owned_path(user_id, row["rel_path"]):
+            continue
         safe = _resolve_safe_file(media_root, str(row["rel_path"]))
         if safe is None:
             continue
@@ -274,6 +286,7 @@ def build_household_export_zip(
     try:
         conn = _open_readonly_sqlite(db_path)
         try:
+            conn.execute("BEGIN")  # Keep all exported tables on one SQLite snapshot.
             with zipfile.ZipFile(tmp_zip, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
                 table_counts, has_family_media = _export_tables(
                     conn, safe_uid, zf, manifest_files, seen_paths

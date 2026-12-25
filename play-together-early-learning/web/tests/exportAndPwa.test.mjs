@@ -169,10 +169,11 @@ function loadServiceWorkerHarness(fetchImpl) {
   const code = fs.readFileSync(SW_PATH, "utf-8");
   vm.runInContext(code, context);
 
-  const dispatchFetch = async (request) => {
+  const dispatchFetch = async (request, clientId = "tab-a") => {
     let responded = false;
     let promise = null;
     listeners.get("fetch")({
+      clientId,
       request,
       respondWith(p) {
         responded = true;
@@ -253,4 +254,33 @@ test("sw.js caches storybooks/drawings and clears family-user-data-v1 on CLEAR_U
 test("pwaCache safely degrades without serviceWorker or caches globals", async () => {
   assert.doesNotThrow(() => registerServiceWorker());
   await assert.doesNotReject(() => clearPwaUserCaches());
+});
+
+test("private offline responses are document-scoped and revoked by online denials", async () => {
+  let status = 200;
+  const { dispatchFetch } = loadServiceWorkerHarness(async () => {
+    if (!status) throw new Error("offline");
+    return { status, ok: status === 200, clone() { return this; } };
+  });
+  const req = { method: "GET", url: "https://family.local/api/drawings/page.png" };
+  assert.equal((await dispatchFetch(req, "")).responded, false);
+  await dispatchFetch(req);
+  status = 0;
+  await assert.rejects(() => dispatchFetch(req, "tab-b"), /offline/);
+  assert.equal((await dispatchFetch(req)).response.status, 200);
+  status = 401;
+  assert.equal((await dispatchFetch(req)).response.status, 401);
+  status = 0;
+  await assert.rejects(() => dispatchFetch(req), /offline/);
+});
+
+test("a late story response cannot refill the cache after logout", async () => {
+  let finish;
+  const pending = new Promise((resolve) => { finish = resolve; });
+  const { dispatchFetch, dispatchMessage, mockCaches } = loadServiceWorkerHarness(() => pending);
+  const result = dispatchFetch({ method: "GET", url: "https://family.local/api/storybooks/1" });
+  await dispatchMessage({ type: "CLEAR_USER_CACHES" });
+  finish({ status: 200, clone() { return this; } });
+  await result;
+  assert.equal(mockCaches.stores.has(PWA_USER_DATA_CACHE_NAME), false);
 });

@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from qinzi_hub.repository.media_store import MediaStore
 from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 
@@ -203,3 +204,34 @@ def test_gc_orphan_media_handles_special_chars_in_db_path(tmp_path: Path) -> Non
     applied = gc_mod.gc_orphan_media(db_path, media_root, delete=True)
     assert applied.deleted is True
     assert applied.orphan_db_rows == []
+
+
+def test_gc_preserves_unreferenced_dangling_rows_and_rejects_wrong_root(tmp_path: Path) -> None:
+    gc = _load_script("gc_orphan_media").gc_orphan_media
+    db = tmp_path / "family.db"
+    media = tmp_path / "media"
+    child = SQLiteLearnerRepository(db).create_child("usr_g", display_name="星星", age_years=5, mode="explorer")
+    item = MediaStore(db, media).save_media(
+        user_id="usr_g", child_id=child.id, kind="photo", mime_type="image/png", content=_PNG_BYTES,
+    )
+    for root in (tmp_path, tmp_path / "missing"):
+        with pytest.raises(ValueError):
+            gc(db, root, grace_hours=0, delete=True)
+    with pytest.raises(ValueError):
+        gc(db, media, grace_hours=-1, delete=True)
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            """INSERT INTO family_media
+               SELECT 'duplicate', user_id, child_id, kind, mime_type, byte_size, rel_path, caption_zh, created_at
+               FROM family_media WHERE id = ?""", (item.id,),
+        )
+    assert gc(db, media, grace_hours=0, delete=True).orphan_db_rows == []
+    assert (media / item.rel_path).is_file()
+    missing = MediaStore(db, media).save_media(
+        user_id="usr_g", child_id=child.id, kind="photo", mime_type="image/png", content=_PNG_BYTES,
+    )
+    (media / missing.rel_path).unlink()
+    for delete in (False, True, False):
+        report = gc(db, media, grace_hours=0, delete=delete)
+        assert report.dangling_db_rows == [missing.id]
+        assert not report.orphan_db_rows

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sqlite3
 import sys
 from dataclasses import asdict, dataclass, field
@@ -86,9 +87,13 @@ def gc_orphan_media(
     """Scan (and optionally delete) unreferenced media DB rows and stray disk files."""
     if not db_path.is_file():
         raise FileNotFoundError(f"Database does not exist: {db_path}")
+    if not math.isfinite(grace_hours) or grace_hours < 0:
+        raise ValueError("grace_hours must be finite and non-negative")
     resolved_root = media_root.resolve()
+    if delete and (resolved_root != db_path.resolve().parent / "media" or not resolved_root.is_dir()):
+        raise ValueError("Deletion requires the application's media directory next to the database")
     ref_now = (now or datetime.now(UTC)).astimezone(UTC)
-    cutoff = ref_now - timedelta(hours=max(0.0, grace_hours))
+    cutoff = ref_now - timedelta(hours=grace_hours)
     cutoff_ts = cutoff.timestamp()
 
     report = OrphanMediaReport(
@@ -116,7 +121,7 @@ def gc_orphan_media(
 
         by_user: dict[str, list[sqlite3.Row]] = {}
         tracked_rel_paths: set[str] = set()
-        normalized_paths: dict[str, str] = {}
+        shared_paths: set[str] = set()
         for row in rows:
             raw_rel = str(row["rel_path"] or "")
             contained = _resolve_contained(resolved_root, raw_rel)
@@ -124,10 +129,15 @@ def gc_orphan_media(
                 report.skipped_invalid_paths += 1
                 continue
             rel_posix = contained.relative_to(resolved_root).as_posix()
+            if rel_posix in tracked_rel_paths:
+                shared_paths.add(rel_posix)
             tracked_rel_paths.add(rel_posix)
-            normalized_paths[str(row["id"])] = rel_posix
+            if rel_posix != raw_rel or not raw_rel.startswith(f"{row['user_id']}/"):
+                report.skipped_invalid_paths += 1
+                continue
             if not contained.is_file():
                 report.dangling_db_rows.append(str(row["id"]))
+                continue
             by_user.setdefault(str(row["user_id"]), []).append(row)
 
         orphan_candidates: list[tuple[str, str, str, int]] = []
@@ -136,13 +146,13 @@ def gc_orphan_media(
             referenced = find_referenced_media_ids_in_conn(conn, user_id, ids)
             for row in user_rows:
                 mid = str(row["id"])
-                if mid in referenced:
+                if mid in referenced or row["rel_path"] in shared_paths:
                     continue
                 created = _parse_created_at(str(row["created_at"] or ""))
                 if created is None or created > cutoff:
                     report.skipped_recent_rows += 1
                     continue
-                orphan_candidates.append((user_id, mid, normalized_paths[mid], int(row["byte_size"] or 0)))
+                orphan_candidates.append((user_id, mid, str(row["rel_path"]), int(row["byte_size"] or 0)))
 
         paths_to_unlink: list[Path] = []
         if delete and orphan_candidates:
@@ -151,18 +161,20 @@ def gc_orphan_media(
                 # Re-check inside the write transaction to guard against concurrent attachment.
                 if mid in find_referenced_media_ids_in_conn(conn, user_id, (mid,)):
                     continue
+                target = _resolve_contained(resolved_root, rel_posix)
+                if target is None or target != resolved_root / rel_posix or not target.is_file():
+                    continue
                 deleted_row = conn.execute(
-                    "DELETE FROM family_media WHERE user_id = ? AND id = ? RETURNING rel_path",
-                    (user_id, mid),
+                    """DELETE FROM family_media WHERE user_id = ? AND id = ? AND rel_path = ?
+                       AND NOT EXISTS (SELECT 1 FROM family_media WHERE rel_path = ? AND id != ?)
+                       RETURNING rel_path""",
+                    (user_id, mid, rel_posix, rel_posix, mid),
                 ).fetchone()
                 if deleted_row is None:
                     continue
                 report.orphan_db_rows.append(mid)
                 report.orphan_db_bytes += byte_size
-                target = _resolve_contained(resolved_root, str(deleted_row["rel_path"]))
-                if target is not None and target.is_file():
-                    paths_to_unlink.append(target)
-                tracked_rel_paths.discard(rel_posix)
+                paths_to_unlink.append(target)
             conn.commit()
         else:
             for _user_id, mid, _rel_posix, byte_size in orphan_candidates:

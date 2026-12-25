@@ -2,7 +2,7 @@
 
 const SHELL_CACHE = "family-shell-v1";
 const USER_DATA_CACHE = "family-user-data-v1";
-const ACTIVE_CACHES = new Set([SHELL_CACHE, USER_DATA_CACHE]);
+let privateEpoch = 0;
 const MAX_USER_DATA_ENTRIES = 120;
 
 const SHELL_PRECACHE_URLS = [
@@ -34,43 +34,40 @@ function isStaticShellAsset(pathname) {
   );
 }
 
-async function trimCache(cacheName, maxEntries) {
-  const cache = await caches.open(cacheName);
-  const keys = await cache.keys();
-  if (keys.length <= maxEntries) return;
-  const excess = keys.length - maxEntries;
-  await Promise.all(keys.slice(0, excess).map((req) => cache.delete(req)));
+function clearPrivateCache() {
+  privateEpoch += 1;
+  return caches.delete(USER_DATA_CACHE);
 }
 
-async function putUserData(request, response) {
-  if (!response || !response.ok) return;
-  const cache = await caches.open(USER_DATA_CACHE);
-  await cache.put(request, response.clone());
-  await trimCache(USER_DATA_CACHE, MAX_USER_DATA_ENTRIES);
-}
-
-async function networkFirstStorybook(request) {
+async function networkFirstPrivate(request, clientId) {
+  // Only the document that loaded a private resource may replay it offline.
+  const epoch = privateEpoch;
+  const key = new URL(request.url);
+  key.searchParams.set("__family_client", clientId);
+  let response;
   try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      await putUserData(request, response);
-    }
-    return response;
-  } catch (err) {
+    response = await fetch(request);
+  } catch (error) {
     const cache = await caches.open(USER_DATA_CACHE);
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    throw err;
+    const cached = await cache.match(key.href);
+    if (cached && epoch === privateEpoch) return cached;
+    throw error;
   }
-}
 
-async function cacheFirstDrawing(request) {
-  const cache = await caches.open(USER_DATA_CACHE);
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const response = await fetch(request);
-  if (response && response.ok) {
-    await putUserData(request, response);
+  if (epoch !== privateEpoch) return response;
+  try {
+    if ([401, 403, 404, 410].includes(response.status)) {
+      await clearPrivateCache();
+    } else if (response.status === 200 && !response.redirected) {
+      const cache = await caches.open(USER_DATA_CACHE);
+      if (epoch !== privateEpoch) return response;
+      await cache.put(key.href, response.clone());
+      const keys = await cache.keys();
+      const excess = Math.max(0, keys.length - MAX_USER_DATA_ENTRIES);
+      await Promise.all(keys.slice(0, excess).map((entry) => cache.delete(entry)));
+    }
+  } catch (error) {
+    console.warn("Private offline cache unavailable", error);
   }
   return response;
 }
@@ -114,18 +111,13 @@ self.addEventListener("install", (event) => {
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((key) => !ACTIVE_CACHES.has(key)).map((key) => caches.delete(key))),
-      )
-      .then(() => self.clients.claim()),
+    clearPrivateCache().then(() => self.clients.claim()),
   );
 });
 
 self.addEventListener("message", (event) => {
   if (event && event.data && event.data.type === "CLEAR_USER_CACHES") {
-    event.waitUntil(caches.delete(USER_DATA_CACHE));
+    event.waitUntil(clearPrivateCache());
   }
 });
 
@@ -139,13 +131,8 @@ self.addEventListener("fetch", (event) => {
   const { pathname } = url;
   if (isNeverCachePath(pathname)) return;
 
-  if (pathname.startsWith("/api/storybooks/")) {
-    event.respondWith(networkFirstStorybook(request));
-    return;
-  }
-
-  if (pathname.startsWith("/api/drawings/")) {
-    event.respondWith(cacheFirstDrawing(request));
+  if (pathname.startsWith("/api/storybooks/") || pathname.startsWith("/api/drawings/")) {
+    if (event.clientId) event.respondWith(networkFirstPrivate(request, event.clientId));
     return;
   }
 
