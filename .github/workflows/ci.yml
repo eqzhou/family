@@ -21,11 +21,13 @@ jobs:
       - name: Install Python 3.12 and dependencies
         run: uv sync --frozen
       - name: Lint with Ruff
-        run: uv run ruff check qinzi-hub-internal-platform play-together-early-learning/backend story-nest-bedtime-tales/backend tiny-steps-growth-album/backend family-moments-companion/backend weekend-kids-family-outing/backend scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py
+        run: uv run ruff check qinzi-hub-internal-platform play-together-early-learning/backend story-nest-bedtime-tales/backend tiny-steps-growth-album/backend family-moments-companion/backend weekend-kids-family-outing/backend scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py scripts/check_file_lengths.py scripts/check_api_contract.py scripts/smoke_e2e.py
       - name: Run pytest under UTC container timezone
         env:
           TZ: UTC
         run: uv run pytest -q
+      - name: Check frontend/backend API contract
+        run: uv run python scripts/check_api_contract.py
       - name: Verify clean app import
         run: uv run python -c "import early_learning.api.app, story_nest.api.app, tiny_steps.api.app, family_moments.api.app, weekend_outing.api.app; print('ok')"
 
@@ -51,13 +53,49 @@ jobs:
         run: pnpm test
       - name: Typecheck and production build
         run: pnpm build
+      - name: Upload built web dist for E2E
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: play-together-early-learning/web/dist
+          if-no-files-found: error
+          retention-days: 1
+
+  e2e:
+    name: Playwright E2E Smoke (Chromium)
+    needs: [backend, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install Python 3.12 and backend dependencies
+        run: uv sync --frozen
+      - name: Download built web dist
+        uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: play-together-early-learning/web/dist
+      - name: Install Chromium for Playwright
+        run: uv run --no-project --with playwright python -m playwright install --with-deps chromium
+      - name: Run E2E smoke journeys
+        env:
+          TZ: UTC
+        run: uv run --no-project --with playwright python scripts/smoke_e2e.py --web-dist play-together-early-learning/web/dist
 
   scripts:
     name: Shell & Script Checks
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Syntax check deployment scripts
+      - name: Syntax check deployment scripts and file length ceiling
         run: |
           bash -n scripts/activate_family_release.sh
-          python3 -m py_compile scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py
+          if command -v zsh >/dev/null 2>&1; then
+            zsh -n scripts/deploy_caddy.sh
+            zsh -n scripts/start_learning_hub.sh
+          fi
+          python3 -m py_compile scripts/backup_family_db.py scripts/check_public_bootstrap.py scripts/sync_tts_prewarm.py scripts/check_file_lengths.py scripts/check_api_contract.py scripts/smoke_e2e.py
+          python3 scripts/check_file_lengths.py
