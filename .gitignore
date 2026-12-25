@@ -24,3 +24,6 @@ __pycache__/
 node_modules/
 play-together-early-learning/web/dist/
 .DS_Store
+
+# Local Gemini App task handoff directory
+.gemini-task/
