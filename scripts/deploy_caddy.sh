@@ -41,9 +41,12 @@ ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" "
   fi
   mkdir -p '$REMOTE_DIR/data' '$REMOTE_DIR/scripts'
 "
-ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
-  "cat > '$REMOTE_DIR/scripts/backup_family_db.py' && chmod 755 '$REMOTE_DIR/scripts/backup_family_db.py'" \
-  < scripts/backup_family_db.py
+# Install the imported helper before replacing the scheduled backup entry point.
+for script in backup_verify.py backup_family_db.py; do
+  ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" \
+    "set -e; cd '$REMOTE_DIR/scripts'; tmp=\$(mktemp .backup.XXXXXXXX); cat > \"\$tmp\"; chmod 755 \"\$tmp\"; mv \"\$tmp\" '$script'" \
+    < "scripts/$script"
+done
 env_present=$(ssh "${ssh_opts[@]}" -- "$REMOTE_HOST" "if test -f '$REMOTE_DIR/.env'; then echo yes; else echo no; fi")
 if [[ "$env_present" == no ]]; then
   # Install once, atomically and with mode 600. Supply a random first-login code
