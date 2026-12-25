@@ -19,8 +19,8 @@ from qinzi_hub.domain.auth import (
     generate_user_id,
 )
 from qinzi_hub.repository.auth_admin_repo import AuthAdminStore
-from qinzi_hub.repository.schema import TENANT_TABLES, initialize_database
-from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
+from qinzi_hub.repository.schema import TENANT_TABLES
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.safety.password import normalize_username
 from qinzi_hub.safety.session_auth import format_utc_iso, is_session_expired, utc_now
 
@@ -28,9 +28,7 @@ from qinzi_hub.safety.session_auth import format_utc_iso, is_session_expired, ut
 class AuthRepository:
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
         self._admin = AuthAdminStore(self._connect)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:

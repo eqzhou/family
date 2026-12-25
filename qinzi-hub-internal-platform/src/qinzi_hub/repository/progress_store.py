@@ -19,8 +19,7 @@ from qinzi_hub.domain.progress import (
     merge_theater_completed_shows,
     sanitize_cursor,
 )
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.time_utils import app_now, app_today
 
 
@@ -29,10 +28,7 @@ class ProgressRepository:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)

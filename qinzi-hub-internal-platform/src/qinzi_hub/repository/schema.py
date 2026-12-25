@@ -4,6 +4,15 @@ from __future__ import annotations
 
 import sqlite3
 
+from qinzi_hub.repository.migrations import (
+    BASELINE_MIGRATION_NAME as BASELINE_MIGRATION_NAME,
+)
+from qinzi_hub.repository.migrations import (
+    SCHEMA_VERSION as SCHEMA_VERSION,
+)
+from qinzi_hub.repository.migrations import (
+    apply_schema_migrations,
+)
 from qinzi_hub.repository.schema_extensions import apply_schema_extensions
 
 SCHEMA_SQL = """
@@ -278,12 +287,35 @@ CHILD_OWNED_TABLES = (
 )
 
 
+SCHEMA_MIGRATIONS_SQL = """
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    applied_at TEXT NOT NULL
+);
+"""
+
+
+def get_schema_version(conn: sqlite3.Connection) -> int:
+    """Return highest recorded migration version (falling back to PRAGMA user_version)."""
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'"
+    ).fetchone()
+    if has_table:
+        row = conn.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()
+        if row is not None and int(row[0]) > 0:
+            return int(row[0])
+    uv_row = conn.execute("PRAGMA user_version").fetchone()
+    return int(uv_row[0]) if uv_row is not None else 0
+
+
 def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> None:
-    """Create tables and preserve existing data under the legacy tenant."""
+    """Create tables, preserve legacy tenant data, and record schema migration version."""
     conn.executescript(SCHEMA_SQL)
     conn.executescript(AUTH_SCHEMA_SQL)
     conn.executescript(PROGRESS_SCHEMA_SQL)
     conn.executescript(COMPANION_SCHEMA_SQL)
+    conn.executescript(SCHEMA_MIGRATIONS_SQL)
     apply_schema_extensions(conn)
     conn.execute("BEGIN IMMEDIATE")
     for table, index_columns in TENANT_TABLES.items():
@@ -312,3 +344,4 @@ def initialize_database(conn: sqlite3.Connection, default_pin: str = "1234") -> 
     conn.execute("""INSERT OR IGNORE INTO user_settings (user_id, key, value)
         SELECT 'legacy_owner', key, value FROM settings WHERE key = 'parent_pin'
         AND NOT EXISTS (SELECT 1 FROM settings WHERE key = 'legacy_owner_user_id')""")
+    apply_schema_migrations(conn)

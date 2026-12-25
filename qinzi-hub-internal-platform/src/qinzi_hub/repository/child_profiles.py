@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+from collections.abc import Callable
 from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Literal
@@ -14,6 +15,8 @@ from qinzi_hub.domain.models import AgeInteractionMode, ChildProfile, Illustrate
 from qinzi_hub.repository.schema import CHILD_OWNED_TABLES
 from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
 from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
+
+ChildCleanupHook = Callable[[sqlite3.Connection, str, str], None]
 
 
 class ChildProfiles:
@@ -258,21 +261,8 @@ class ChildProfiles:
                 str(r[0])
                 for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
             }
-            if "outing_plans" in tables:
-                for row in conn.execute(
-                    "SELECT id, participant_child_ids_json FROM outing_plans WHERE user_id = ?",
-                    (user_id,),
-                ).fetchall():
-                    try:
-                        parsed = json.loads(str(row[1] or "[]"))
-                    except ValueError:
-                        continue
-                    if isinstance(parsed, list) and child_id in parsed:
-                        remaining = [cid for cid in parsed if cid != child_id]
-                        conn.execute(
-                            "UPDATE outing_plans SET participant_child_ids_json = ? WHERE user_id = ? AND id = ?",
-                            (json.dumps(remaining, ensure_ascii=False), user_id, str(row[0])),
-                        )
+            for hook in getattr(self, "_child_cleanup_hooks", ()):
+                hook(conn, user_id, child_id)
             media_rel_paths_to_delete: list[str] = []
             if "family_media" in tables:
                 media_rows = conn.execute(

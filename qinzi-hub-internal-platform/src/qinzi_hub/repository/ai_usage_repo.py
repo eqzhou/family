@@ -8,8 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from qinzi_hub.domain.auth import QuotaCheckResult, QuotaKind, UserDailyQuota, UserQuotaPolicy
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.safety.quota import (
     QUOTA_OVERRIDE_SETTING_KEY,
     QuotaExceededError,
@@ -25,9 +24,7 @@ from qinzi_hub.time_utils import app_today
 class AiUsageRepository:
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        db_path.parent.mkdir(parents=True, exist_ok=True)
-        with open_sqlite_connection(db_path) as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
 
     @staticmethod
     def _read(conn: sqlite3.Connection, user_id: str, target: str) -> UserDailyQuota:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hmac
 import sqlite3
+from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from datetime import date
 from pathlib import Path
@@ -16,25 +17,29 @@ from qinzi_hub.domain.models import (
     SessionStats,
 )
 from qinzi_hub.domain.weekly_summary import WeeklyWholeChildSignals
-from qinzi_hub.repository.child_profiles import ChildProfiles
+from qinzi_hub.repository.child_profiles import ChildCleanupHook, ChildProfiles
 from qinzi_hub.repository.learner_history import LearnerHistoryStore
 from qinzi_hub.repository.learner_port import LearnerRepository as LearnerRepository
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.time_utils import app_now, app_today
 
 
 class SQLiteLearnerRepository(ChildProfiles):
     """Tenant-scoped SQLite repository with WAL concurrency."""
 
-    def __init__(self, db_path: Path, default_pin: str = "1234") -> None:
+    def __init__(
+        self, db_path: Path, default_pin: str = "1234",
+        *, child_cleanup_hooks: Sequence[ChildCleanupHook] | None = None,
+    ) -> None:
         self._db_path = db_path
         self._default_pin = default_pin
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn, default_pin=default_pin)
+        self._child_cleanup_hooks: list[ChildCleanupHook] = list(child_cleanup_hooks or ())
+        ensure_schema_initialized(self._db_path, default_pin=default_pin)
         self._history = LearnerHistoryStore(self._connect)
+
+    def register_child_cleanup_hook(self, hook: ChildCleanupHook) -> None:
+        if hook not in self._child_cleanup_hooks:
+            self._child_cleanup_hooks.append(hook)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)
@@ -309,10 +314,7 @@ class SQLiteLearnerRepository(ChildProfiles):
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM stickers WHERE user_id = ? AND child_id = ? ORDER BY created_at DESC LIMIT 30",
-                (
-                    user_id,
-                    child_id,
-                ),
+                (user_id, child_id),
             ).fetchall()
             return [EarnedSticker(**dict(r)) for r in rows]
 

@@ -118,6 +118,9 @@ def test_standalone_story_nest_series_continuity_tts_and_isolation(tmp_path: Pat
 
     # Standalone bedtime TTS endpoint enforces CSRF and returns 204 for mock silent gateway
     raw_no_csrf = TestClient(app)
-    raw_no_csrf.cookies.set(SESSION_COOKIE_NAME, alice.cookies.get(SESSION_COOKIE_NAME, ""))
+    alice_cookie = next(
+        (c.value for c in alice.cookies.jar if c.name == SESSION_COOKIE_NAME), ""
+    )
+    raw_no_csrf.cookies.set(SESSION_COOKIE_NAME, alice_cookie)
     assert raw_no_csrf.post("/api/bedtime/tts", json={"text": "Goodnight moon"}).status_code == 403
     assert alice.post("/api/bedtime/tts", json={"text": "Goodnight moon"}).status_code == 204

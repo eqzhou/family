@@ -7,8 +7,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from qinzi_hub.domain.models import IllustratedStorybook
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 
 
 class StorybookRepository:
@@ -16,10 +15,7 @@ class StorybookRepository:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)

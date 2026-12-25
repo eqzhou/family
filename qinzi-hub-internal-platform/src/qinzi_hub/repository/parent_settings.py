@@ -9,8 +9,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from pydantic import BaseModel
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.safety.session_auth import format_utc_iso, utc_now
 
 _PIN_PATTERN = re.compile(r"^[0-9]{4,8}$")
@@ -43,10 +42,7 @@ class ParentSettingsRepository:
     def __init__(self, db_path: Path, default_pin: str = "1234") -> None:
         self._db_path = db_path
         self._default_pin = default_pin.strip() or "1234"
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn, default_pin=self._default_pin)
+        ensure_schema_initialized(self._db_path, default_pin=self._default_pin)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)

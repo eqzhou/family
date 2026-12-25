@@ -21,8 +21,7 @@ from qinzi_hub.domain.stars import (
     StarEvent,
     build_star_summary,
 )
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.repository.star_wishes_store import row_to_wish
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.time_utils import app_now, app_today
@@ -73,10 +72,7 @@ class CoPlayStore:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:
         return open_sqlite_connection(self._db_path)

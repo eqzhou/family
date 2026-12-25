@@ -8,8 +8,8 @@ import uuid
 from contextlib import AbstractContextManager
 from pathlib import Path
 
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.media_checks import register_media_reference_column
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.time_utils import app_now, app_today
 
@@ -49,16 +49,41 @@ from weekend_outing.places_and_templates import (
 )
 from weekend_outing.schema import apply_outing_schema, ensure_default_packing_templates
 
+register_media_reference_column("outing_plans", "review_photos_json")
+
+
+def cleanup_child_from_outing_plans(
+    conn: sqlite3.Connection, user_id: str, child_id: str
+) -> None:
+    """Remove deleted child ID from household outing plan participants inside caller txn."""
+    has_table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='outing_plans'"
+    ).fetchone()
+    if not has_table:
+        return
+    for row in conn.execute(
+        "SELECT id, participant_child_ids_json FROM outing_plans WHERE user_id = ?",
+        (user_id,),
+    ).fetchall():
+        try:
+            parsed = json.loads(str(row[1] or "[]"))
+        except ValueError:
+            continue
+        if isinstance(parsed, list) and child_id in parsed:
+            remaining = [cid for cid in parsed if cid != child_id]
+            conn.execute(
+                "UPDATE outing_plans SET participant_child_ids_json = ? WHERE user_id = ? AND id = ?",
+                (json.dumps(remaining, ensure_ascii=False), user_id, str(row[0])),
+            )
+
 
 class WeekendOutingStore:
     """SQLite repository for household places, packing templates, and outing plans."""
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
+        ensure_schema_initialized(self._db_path)
         with self._connect() as conn:
-            initialize_database(conn)
             apply_outing_schema(conn)
 
     def _connect(self) -> AbstractContextManager[sqlite3.Connection]:

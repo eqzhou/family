@@ -8,15 +8,22 @@ from collections.abc import Iterable
 MAX_USER_MEDIA_FILES = 500
 MAX_USER_MEDIA_BYTES = 200 * 1024 * 1024  # 200 MiB per household
 
-# (table_name, column_name) pairs that can reference /api/media/{id} or raw med_... ids.
+# Core qinzi_hub (table_name, column_name) pairs that can reference private media IDs.
 MEDIA_REFERENCE_COLUMNS: tuple[tuple[str, str], ...] = (
     ("family_habit_checkins", "photo_url"),
     ("growth_milestones", "media_urls_json"),
     ("growth_milestones", "audio_url"),
-    ("outing_plans", "review_photos_json"),
     ("stickers", "audio_url"),
     ("bedtime_preferences", "parent_voice_media_id"),
 )
+_EXTRA_MEDIA_REFERENCE_COLUMNS: list[tuple[str, str]] = []
+
+
+def register_media_reference_column(table: str, column: str) -> None:
+    """Allow companion products to register their own media-referencing table/column."""
+    pair = (table, column)
+    if pair not in MEDIA_REFERENCE_COLUMNS and pair not in _EXTRA_MEDIA_REFERENCE_COLUMNS:
+        _EXTRA_MEDIA_REFERENCE_COLUMNS.append(pair)
 
 
 def matches_media_magic_bytes(mime_type: str, content: bytes) -> bool:
@@ -44,14 +51,14 @@ def matches_media_magic_bytes(mime_type: str, content: bytes) -> bool:
     return False
 
 
-def _existing_reference_columns(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+def _existing_reference_columns(conn: sqlite3.Connection) -> list[tuple[str, str, bool]]:
     existing_tables = {
         str(row[0])
         for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
     }
     cols_cache: dict[str, set[str]] = {}
-    available: list[tuple[str, str]] = []
-    for table, col in MEDIA_REFERENCE_COLUMNS:
+    available: list[tuple[str, str, bool]] = []
+    for table, col in (*MEDIA_REFERENCE_COLUMNS, *_EXTRA_MEDIA_REFERENCE_COLUMNS):
         if table not in existing_tables:
             continue
         cols = cols_cache.get(table)
@@ -59,7 +66,7 @@ def _existing_reference_columns(conn: sqlite3.Connection) -> list[tuple[str, str
             cols = {str(r[1]) for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
             cols_cache[table] = cols
         if col in cols:
-            available.append((table, col))
+            available.append((table, col, "child_id" in cols))
     return available
 
 
@@ -73,15 +80,14 @@ def find_referenced_media_ids_in_conn(
     """Return subset of ``candidate_ids`` still referenced by any household record.
 
     When ``exclude_child_id`` is given, references belonging to that child's own rows
-    are ignored (used during ``delete_child`` to preserve media shared by siblings or
-    outing plans).
+    are ignored while preserving media shared by siblings or household-scoped tables.
     """
     ids = list(dict.fromkeys(cid for cid in candidate_ids if cid))
     if not ids:
         return set()
     referenced: set[str] = set()
-    for table, col in _existing_reference_columns(conn):
-        if exclude_child_id is not None and table != "outing_plans":
+    for table, col, has_child_id in _existing_reference_columns(conn):
+        if exclude_child_id is not None and has_child_id:
             rows = conn.execute(
                 f"SELECT {col} FROM {table} WHERE user_id = ? AND child_id != ? AND {col} IS NOT NULL AND {col} != ''",
                 (user_id, exclude_child_id),

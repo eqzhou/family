@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import base64
+import math
 import threading
 import time
+from datetime import date
 from pathlib import Path
 
 from openai import (
@@ -84,6 +86,23 @@ class OpenAIAdapter(MeteredGateway):
             self._tracker = CostTracker(budget_limit_usd=self._budget_limit_usd)
             self._daily_images_created = 0
         return self._tracker
+
+    def hydrate_daily_usage(
+        self, cost_usd: float, image_calls: int = 0, *, on_date: date | None = None
+    ) -> None:
+        """Idempotently hydrate today's spend & image counters from persistent DB ledger."""
+        safe_cost = float(cost_usd) if math.isfinite(cost_usd) and cost_usd > 0 else 0.0
+        safe_images = max(0, int(image_calls))
+        with self._lock:
+            tracker = self._current_tracker_locked()
+            if (on_date or app_today()) != self._tracker_date:
+                return
+            missing_usd = round(max(0.0, safe_cost - tracker.total_cost_usd), 6)
+            if missing_usd > 0:
+                self._tracker = tracker.add(
+                    CostRecord(model="hydrated_daily_ledger", input_tokens=0, output_tokens=0, cost_usd=missing_usd)
+                )
+            self._daily_images_created = max(self._daily_images_created, safe_images)
 
     def _is_over_budget(self) -> bool:
         with self._lock:

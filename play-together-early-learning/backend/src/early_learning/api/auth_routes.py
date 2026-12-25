@@ -58,10 +58,14 @@ def allows_local_bootstrap(request: Request) -> bool:
 
 
 def build_auth_router(
-    repo: AuthRepository, usage: AiUsageRepository, config: AuthRuntimeConfig
+    repo: AuthRepository,
+    usage: AiUsageRepository,
+    config: AuthRuntimeConfig,
+    *,
+    limiter: DualDimensionRateLimiter | None = None,
 ) -> APIRouter:
     router = APIRouter()
-    limiter = DualDimensionRateLimiter()
+    limiter = limiter or DualDimensionRateLimiter()
     dummy_hash = hash_password("dummy-password-for-timing")
 
     def client_ip(request: Request) -> str:

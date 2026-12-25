@@ -20,10 +20,12 @@ from early_learning.api.auth_routes import build_auth_router
 from early_learning.api.body_limit import MaxBodySizeMiddleware
 from early_learning.api.content_routes import build_content_router
 from early_learning.api.english_routes import build_english_router
+from early_learning.api.export_routes import build_export_router
 from early_learning.api.insights_routes import build_insights_router
 from early_learning.api.learning_routes import build_learning_router
 from early_learning.api.media_routes import build_media_router
 from early_learning.api.progress_routes import build_progress_router
+from early_learning.api.startup import hydrate_gateway_daily_budget
 from early_learning.api.w4a_routes import build_w4a_router
 from early_learning.english_engine.theater_collection_store import TheaterCollectionStore
 from early_learning.orchestrator.session import LearningSessionOrchestrator
@@ -51,18 +53,15 @@ from qinzi_hub.repository.sqlite_repo import SQLiteLearnerRepository
 from qinzi_hub.repository.stars_store import StarsRepository
 from qinzi_hub.repository.storybook_store import StorybookRepository
 from qinzi_hub.safety.quota import QuotaExceededError
-from qinzi_hub.safety.session_auth import (
-    DualDimensionRateLimiter,
-    is_secure_request,
-    set_session_cookie,
-)
+from qinzi_hub.safety.rate_limit_store import SQLiteDualDimensionRateLimiter
+from qinzi_hub.safety.session_auth import is_secure_request, set_session_cookie
 from starlette.middleware.base import RequestResponseEndpoint
 from starlette.responses import Response
 from story_nest.api.routes import build_bedtime_router
 from tiny_steps.api.routes import build_growth_album_router
 from tiny_steps.service import GrowthMilestoneStore
 from weekend_outing.api.routes import build_weekend_outing_router
-from weekend_outing.store import WeekendOutingStore
+from weekend_outing.store import WeekendOutingStore, cleanup_child_from_outing_plans
 
 mimetypes.add_type("image/webp", ".webp")
 mimetypes.add_type("application/manifest+json", ".webmanifest")
@@ -85,7 +84,9 @@ def create_app(
     resolved_db = db_path or (repo_root / "data" / "family_learning.db")
     resolved_gateway = gateway or OpenAIAdapter()
     default_pin = env_map.get("PARENT_DEFAULT_PIN", "1234")
-    repo = SQLiteLearnerRepository(resolved_db, default_pin=default_pin)
+    repo = SQLiteLearnerRepository(
+        resolved_db, default_pin=default_pin, child_cleanup_hooks=(cleanup_child_from_outing_plans,)
+    )
     parent_settings = ParentSettingsRepository(resolved_db, default_pin=default_pin)
     auth_repo = AuthRepository(resolved_db)
     usage = AiUsageRepository(resolved_db)
@@ -100,9 +101,10 @@ def create_app(
     bedtime_memory_store = BedtimeMemoryStore(resolved_db)
     achievement_store = AchievementStore(resolved_db)
     coplay_store = CoPlayStore(resolved_db)
-    pin_limiter = DualDimensionRateLimiter(
-        ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
+    pin_limiter = SQLiteDualDimensionRateLimiter(
+        resolved_db, scope="pin", ip_max_attempts=10, username_max_attempts=5, window_seconds=300.0
     )
+    auth_limiter = SQLiteDualDimensionRateLimiter(resolved_db, scope="auth")
     drawings_dir = resolved_db.parent / "drawings"
     drawings_dir.mkdir(parents=True, exist_ok=True)
 
@@ -128,6 +130,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        await run_in_threadpool(hydrate_gateway_daily_budget, resolved_db, resolved_gateway)
         await run_in_threadpool(recover_storybooks, book_store, repo, auth_repo)
         await run_in_threadpool(stars_store.backfill_all_legacy_children)
         yield
@@ -148,7 +151,7 @@ def create_app(
         allow_origins=[origin for origin in config.csrf_allowed_origins if origin != "*"],
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Content-Type", "X-Requested-With"],
+        allow_headers=["Content-Type", "X-Requested-With", "X-Parent-Pin"],
     )
 
     @app.exception_handler(RequestValidationError)
@@ -221,12 +224,13 @@ def create_app(
     def healthcheck() -> dict[str, bool]:
         return {"ok": True}
 
-    app.include_router(build_auth_router(auth_repo, usage, config))
+    app.include_router(build_auth_router(auth_repo, usage, config, limiter=auth_limiter))
     app.include_router(
         build_account_router(
             auth_repo, parent_settings, config.trusted_proxy_ips, pin_limiter=pin_limiter
         )
     )
+    app.include_router(build_export_router(db_path=resolved_db, media_dir=resolved_db.parent / "media", drawings_dir=drawings_dir, parent_settings=parent_settings, pin_limiter=pin_limiter, trusted_proxy_ips=config.trusted_proxy_ips))
     app.include_router(build_admin_router(auth_repo, usage, config))
     app.include_router(
         build_learning_router(

@@ -15,8 +15,7 @@ from qinzi_hub.domain.stars import (
     build_star_summary,
     compute_capped_delta,
 )
-from qinzi_hub.repository.schema import initialize_database
-from qinzi_hub.repository.sqlite_conn import enable_sqlite_wal, open_sqlite_connection
+from qinzi_hub.repository.sqlite_conn import ensure_schema_initialized, open_sqlite_connection
 from qinzi_hub.repository.star_backfill import (
     backfill_all_legacy_children as _backfill_all_legacy_children,
 )
@@ -43,10 +42,7 @@ class StarsRepository:
 
     def __init__(self, db_path: Path) -> None:
         self._db_path = db_path
-        self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        enable_sqlite_wal(self._db_path)
-        with self._connect() as conn:
-            initialize_database(conn)
+        ensure_schema_initialized(self._db_path)
         self._wishes = StarWishesStore(
             self._connect, self._require_child, self._build_summary_in_conn
         )
