@@ -32,13 +32,22 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+export function toRouteReference(route: ActiveRoute): RouteReference {
+  if (route.kind === "hub") return { kind: "hub", childId: route.child.id };
+  if (route.kind === "sticker_album") return { kind: "sticker_album", childId: route.child.id };
+  if (route.kind === "studio") return { kind: "studio", childId: route.child.id, studio: route.studio };
+  if (route.kind === "printable") {
+    return { kind: "printable", childId: route.childId, ...(route.weakOnly === true ? { weakOnly: true } : {}) };
+  }
+  return { kind: route.kind };
+}
+
+export function routeIdentityKey(route: ActiveRoute): string {
+  return JSON.stringify(toRouteReference(route));
+}
+
 export function toViewHistoryState(route: ActiveRoute, userId: string, depth = 0): ViewHistoryState {
-  let familyRoute: RouteReference;
-  if (route.kind === "hub") familyRoute = { kind: "hub", childId: route.child.id };
-  else if (route.kind === "sticker_album") familyRoute = { kind: "sticker_album", childId: route.child.id };
-  else if (route.kind === "studio") familyRoute = { kind: "studio", childId: route.child.id, studio: route.studio };
-  else familyRoute = route;
-  return { familyRoute, userId, depth };
+  return { familyRoute: toRouteReference(route), userId, depth };
 }
 
 export function historyDepth(state: unknown, userId: string): number {
@@ -59,6 +68,7 @@ export function parseViewHistoryRoute(state: unknown, userId: string, children: 
   if (route.kind === "hub") return { kind: "hub", child };
   if (route.kind === "sticker_album") return { kind: "sticker_album", child };
   if (route.kind === "studio" && typeof route.studio === "string" && STUDIO_CHOICES.includes(route.studio as StudioChoice)) {
+    if (child.hidden_studios?.includes(route.studio)) return { kind: "hub", child };
     return { kind: "studio", child, studio: route.studio as StudioChoice };
   }
   return null;

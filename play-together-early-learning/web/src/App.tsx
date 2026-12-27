@@ -14,7 +14,9 @@ import {
 } from "./routes/studioRegistry";
 import { apiClient, AuthRequiredError } from "./services/apiClient";
 import { AuthProvider, useAuth } from "./services/authContext";
+import { firstChildWithStudio } from "./services/hubActivities";
 import { useAppNavigation } from "./services/useAppNavigation";
+import { useRouteViewport } from "./services/useRouteViewport";
 import { LearningTimeGuard } from "./visualizers/LearningTimeGuard";
 import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api";
 import { AuthGateView } from "./views/AuthGateView";
@@ -40,6 +42,7 @@ function AppShell(): ReactElement {
   } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
   const { route, navigateTo } = useAppNavigation(user?.id ?? "", boot?.children ?? []);
+  useRouteViewport(Boolean(user && boot && !logoutPending && !logoutError), route);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [parentPinVerified, setParentPinVerified] = useState(false);
   const [parentPin, setParentPin] = useState("");
@@ -305,6 +308,7 @@ function AppShell(): ReactElement {
     );
   }
 
+  const weekendOutingChild = firstChildWithStudio(boot.children, "weekend_outing");
   return (
     <>
       {rateLimitBanner}
@@ -315,8 +319,8 @@ function AppShell(): ReactElement {
         onOpenParent={() => navigateTo({ kind: "parent" })}
         onOpenCoPlay={() => navigateTo({ kind: "co_play" })}
         onOpenWeekendOuting={
-          boot.children.length > 0
-            ? () => navigateTo({ kind: "studio", child: boot.children[0], studio: "weekend_outing" })
+          weekendOutingChild
+            ? () => navigateTo({ kind: "studio", child: weekendOutingChild, studio: "weekend_outing" })
             : undefined
         }
         onSelectChild={(child) => navigateTo({ kind: "hub", child })}

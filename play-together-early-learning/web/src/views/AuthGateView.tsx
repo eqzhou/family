@@ -147,7 +147,7 @@ export function AuthGateView(): ReactElement {
               placeholder="用户名"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="w-full bg-transparent text-sm font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
+              className="w-full bg-transparent text-base font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
             />
           </div>
           <label htmlFor="auth-password" className="sr-only">
@@ -163,7 +163,7 @@ export function AuthGateView(): ReactElement {
               placeholder="密码"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-transparent text-sm font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
+              className="w-full bg-transparent text-base font-bold text-[#2B241E] outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
             />
             <button
               type="button"
@@ -187,7 +187,7 @@ export function AuthGateView(): ReactElement {
                 placeholder="显示名称（可选）"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="paper-input w-full rounded-2xl px-4 py-3 text-sm font-bold outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
+                className="paper-input w-full rounded-2xl px-4 py-3 text-base font-bold outline-none placeholder:font-semibold placeholder:text-[#8C7B6B]"
               />
               {showInviteInput && (
                 <>
@@ -201,7 +201,7 @@ export function AuthGateView(): ReactElement {
                     placeholder="邀请码"
                     value={inviteCode}
                     onChange={(e) => setInviteCode(e.target.value)}
-                    className="paper-input w-full rounded-2xl px-4 py-3 text-sm font-bold uppercase outline-none placeholder:font-semibold placeholder:normal-case placeholder:text-[#8C7B6B]"
+                    className="paper-input w-full rounded-2xl px-4 py-3 text-base font-bold uppercase outline-none placeholder:font-semibold placeholder:normal-case placeholder:text-[#8C7B6B]"
                   />
                   {inviteFromUrlRef.current && (
                     <p className="text-center text-xs font-bold text-[#388660]">

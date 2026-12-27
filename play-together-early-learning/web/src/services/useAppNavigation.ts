@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { stopSpeaking } from "../speech/speechBridge";
 import type { ChildProfile } from "../types/api";
 import { stripInviteFromUrl } from "./inviteLink";
-import { type ActiveRoute, historyDepth, parseViewHistoryRoute, toViewHistoryState } from "./viewHistory";
+import {
+  type ActiveRoute,
+  historyDepth,
+  parseViewHistoryRoute,
+  routeIdentityKey,
+  toViewHistoryState,
+} from "./viewHistory";
 
 export function useAppNavigation(userId: string, children: ChildProfile[]) {
   const [route, setRoute] = useState<ActiveRoute>({ kind: "home" });
@@ -13,7 +19,7 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
 
   useEffect(() => {
     stopSpeaking();
-    stackRef.current = [JSON.stringify({ kind: "home" })];
+    stackRef.current = [routeIdentityKey({ kind: "home" })];
     setRoute({ kind: "home" });
     const targetUrl = userId ? stripInviteFromUrl(window.location.href) : window.location.href;
     window.history.replaceState(toViewHistoryState({ kind: "home" }, userId), "", targetUrl);
@@ -34,7 +40,7 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
   const navigateTo = useCallback((next: ActiveRoute, back = false) => {
     stopSpeaking();
     const depth = historyDepth(window.history.state, userId);
-    const nextKey = JSON.stringify(next);
+    const nextKey = routeIdentityKey(next);
     const prevKey = stackRef.current.length >= 2 ? stackRef.current[stackRef.current.length - 2] : null;
     if (back && depth > 0 && prevKey === nextKey) {
       window.history.back();

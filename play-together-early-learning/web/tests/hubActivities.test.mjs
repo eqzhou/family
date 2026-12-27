@@ -2,7 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { presentAdventure, visibleResume, visibleReviews } from "../src/services/hubActivities.ts";
+import { firstChildWithStudio, presentAdventure, visibleResume, visibleReviews } from "../src/services/hubActivities.ts";
+import {
+  applyViewportChrome,
+  BEDTIME_THEME_COLOR,
+  LIGHT_THEME_COLOR,
+  resolveViewportChrome,
+  viewportScrollKey,
+} from "../src/services/routeViewport.ts";
 import { getSpeechEpoch, speakText, stopSpeaking } from "../src/speech/speechBridge.ts";
 
 const WEB_ROOT = path.resolve(import.meta.dirname, "..");
@@ -94,4 +101,65 @@ test("DailyAdventureCard preserves loaded plan on refresh error and hides checkm
   assert.match(card, /if \(!currentPlan\)/);
   assert.match(card, /step\.completed && !night/);
   assert.match(card, /getSpeechEpoch\(\) === epoch/);
+});
+
+test("firstChildWithStudio skips children who hid the target studio", () => {
+  const children = [
+    { id: "a", hidden_studios: ["weekend_outing"] },
+    { id: "b", hidden_studios: ["phonics_lab"] },
+  ];
+  assert.equal(firstChildWithStudio(children, "weekend_outing")?.id, "b");
+  assert.equal(
+    firstChildWithStudio(
+      [{ id: "a", hidden_studios: ["weekend_outing"] }, { id: "b", hidden_studios: ["weekend_outing"] }],
+      "weekend_outing",
+    ),
+    null,
+  );
+});
+
+test("routeViewport syncs bedtime chrome, scroll keys, and iOS no-zoom styles", () => {
+  const dummyChild = { id: "ch_1" };
+  const bedtimeRoute = { kind: "studio", child: dummyChild, studio: "bedtime_nest" };
+  const hubRoute = { kind: "hub", child: dummyChild };
+
+  assert.deepEqual(resolveViewportChrome(true, bedtimeRoute), {
+    theme: "bedtime",
+    themeColor: BEDTIME_THEME_COLOR,
+  });
+  assert.deepEqual(resolveViewportChrome(false, bedtimeRoute), {
+    theme: "paper",
+    themeColor: LIGHT_THEME_COLOR,
+  });
+  assert.deepEqual(resolveViewportChrome(true, hubRoute), {
+    theme: "paper",
+    themeColor: LIGHT_THEME_COLOR,
+  });
+  assert.notEqual(viewportScrollKey(false, { kind: "home" }), viewportScrollKey(true, { kind: "home" }));
+  assert.notEqual(viewportScrollKey(true, { kind: "home" }), viewportScrollKey(true, hubRoute));
+
+  let metaContent = LIGHT_THEME_COLOR;
+  const fakeDoc = {
+    documentElement: { dataset: {} },
+    body: { style: { backgroundColor: LIGHT_THEME_COLOR } },
+    querySelector: (sel) =>
+      sel === 'meta[name="theme-color"]'
+        ? { setAttribute: (_name, value) => { metaContent = value; } }
+        : null,
+  };
+  applyViewportChrome(fakeDoc, resolveViewportChrome(true, bedtimeRoute));
+  assert.equal(fakeDoc.documentElement.dataset.theme, "bedtime");
+  assert.equal(fakeDoc.body.style.backgroundColor, BEDTIME_THEME_COLOR);
+  assert.equal(metaContent, BEDTIME_THEME_COLOR);
+
+  applyViewportChrome(fakeDoc, resolveViewportChrome(true, hubRoute));
+  assert.equal(fakeDoc.documentElement.dataset.theme, undefined);
+  assert.equal(fakeDoc.body.style.backgroundColor, LIGHT_THEME_COLOR);
+  assert.equal(metaContent, LIGHT_THEME_COLOR);
+
+  const authView = fs.readFileSync(path.join(WEB_ROOT, "src/views/AuthGateView.tsx"), "utf8");
+  assert.doesNotMatch(authView, /<input[\s\S]{0,300}\btext-sm\b/);
+  const css = fs.readFileSync(path.join(WEB_ROOT, "src/index.css"), "utf8");
+  assert.match(css, /@supports \(-webkit-touch-callout: none\)/);
+  assert.match(css, /html\[data-theme="bedtime"\]/);
 });

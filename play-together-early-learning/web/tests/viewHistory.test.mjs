@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { historyDepth, parseViewHistoryRoute, STUDIO_CHOICES, toViewHistoryState } from "../src/services/viewHistory.ts";
+import {
+  historyDepth,
+  parseViewHistoryRoute,
+  routeIdentityKey,
+  STUDIO_CHOICES,
+  toViewHistoryState,
+} from "../src/services/viewHistory.ts";
 
 const child = {
   id: "ch_1", display_name: "果果", age_years: 6, mode: "explorer", avatar_emoji: "🌟",
@@ -37,4 +43,22 @@ test("corrupt history depth and account switches cannot navigate outside the cur
   }
   assert.equal(historyDepth({ userId: "alice", depth: 4 }, "bob"), 0);
   assert.equal(historyDepth(null, "alice"), 0);
+});
+
+test("routeIdentityKey stays stable across profile edits and hidden studios fall back to hub", () => {
+  const edited = { ...child, display_name: "新名字", mode: "director", hidden_studios: ["vocab_wall"] };
+  assert.equal(
+    routeIdentityKey({ kind: "hub", child }),
+    routeIdentityKey({ kind: "hub", child: edited }),
+  );
+  assert.equal(
+    routeIdentityKey({ kind: "studio", child, studio: "math" }),
+    routeIdentityKey({ kind: "studio", child: edited, studio: "math" }),
+  );
+  assert.notEqual(
+    routeIdentityKey({ kind: "studio", child, studio: "math" }),
+    routeIdentityKey({ kind: "studio", child, studio: "english" }),
+  );
+  const state = toViewHistoryState({ kind: "studio", child, studio: "vocab_wall" }, "alice", 2);
+  assert.deepEqual(parseViewHistoryRoute(state, "alice", [edited]), { kind: "hub", child: edited });
 });

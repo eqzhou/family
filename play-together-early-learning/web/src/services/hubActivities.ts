@@ -10,6 +10,13 @@ export function visibleResume(child: HubChild, resume?: ResumeState | null) {
     && STUDIO_CHOICES.includes(resume.studio) ? resume : null;
 }
 
+export function firstChildWithStudio<T extends HubChild>(
+  children: readonly T[],
+  studio: StudioChoice,
+): T | null {
+  return children.find((child) => !child.hidden_studios?.includes(studio)) ?? null;
+}
+
 export function visibleReviews(child: HubChild, queue?: ReviewQueueSummary | null) {
   if (!queue || queue.child_id !== child.id) return null;
   const visible = (items: ReviewItem[], fallback: StudioChoice) =>
