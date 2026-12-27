@@ -26,7 +26,7 @@ export function ContinueLearningBanner({
         playTapPop();
         onResume(resume.studio, resume.cursor);
       }}
-      className={`flex w-full min-w-0 items-center gap-3 border border-[#388660]/30 bg-gradient-to-br from-[#E3F5E9] to-[#F6FCF4] text-left transition hover:border-[#327451] active:scale-[0.99] ${compact ? "rounded-2xl p-3" : "paper-card h-full rounded-3xl p-4 sm:px-5"}`}
+      className={`flex w-full min-w-0 items-center gap-3 border border-[#388660]/30 bg-gradient-to-br from-[#E3F5E9] to-[#F6FCF4] text-left transition hover:border-[#327451] active:scale-[0.99] ${compact ? "rounded-2xl p-3" : "paper-card rounded-3xl p-4 sm:px-5"}`}
     >
       {!compact && <span className="hidden shrink-0 sm:block"><TokenIllustration iconKey={studioCard.artIcon} size={60} /></span>}
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">

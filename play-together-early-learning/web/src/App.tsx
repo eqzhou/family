@@ -188,6 +188,7 @@ function AppShell(): ReactElement {
     const activeChild = resolveLatestChild(route.child);
     return wrapLazy(
       <ChildSubjectHub
+        key={activeChild.id}
         child={activeChild}
         reviewQueue={boot.review_queues?.[activeChild.id] ?? null}
         starSummary={boot.star_summaries?.[activeChild.id] ?? null}

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { type ReactElement } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
+import { visibleResume } from "../services/hubActivities";
 import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
 import { computeWishProgress } from "../services/resumeUi";
 import type { BootstrapDTO, ChildProfile, PublicUser, ResumeCursor } from "../types/api";
@@ -143,7 +144,7 @@ export function HomeLandingView({
           const isToddler = child.age_years <= 4.5;
           const sceneIcon = isToddler ? "hero_brother_scene" : "hero_sister_scene";
           const starSummary = boot?.star_summaries?.[child.id] ?? null;
-          const resumeState = boot?.resume_states?.[child.id] ?? null;
+          const resumeState = visibleResume(child, boot?.resume_states?.[child.id]);
           const resumeCard = resumeState && buildStudioCatalog(child)[resumeState.studio];
           const nextWish = starSummary?.next_wish ?? null;
           const wishProg =

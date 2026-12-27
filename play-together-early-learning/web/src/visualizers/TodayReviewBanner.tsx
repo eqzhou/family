@@ -22,9 +22,11 @@ export function TodayReviewBanner({
   const mathItems = reviewQueue.math_due.slice(0, 2);
   const englishItems = reviewQueue.english_due.slice(0, 3);
 
+  const hasMath = reviewQueue.math_due.length > 0;
+  const hasEnglish = reviewQueue.english_due.length > 0;
   const choices = [
-    reviewQueue.math_due_count > 0 && "玩数学",
-    reviewQueue.english_due_count > 0 && "听英语",
+    hasMath && "玩数学",
+    hasEnglish && "听英语",
   ].filter(Boolean);
   if (!choices.length) return null;
   const voicePrompt = `${childName}，想再玩一次吗？可以点一下${choices.join("，或者")}。`;
@@ -42,7 +44,7 @@ export function TodayReviewBanner({
   };
 
   return (
-    <section className="paper-card flex h-full flex-col justify-between gap-3 rounded-3xl border-2 border-[#D89216]/45 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#FFF5EE] px-5 py-4">
+    <section className="paper-card flex flex-col justify-between gap-3 rounded-3xl border-2 border-[#D89216]/45 bg-gradient-to-r from-[#FFF9EA] via-[#FFFDF8] to-[#FFF5EE] px-5 py-4">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#FCE8B2] text-[#9A630D]">
           <Sparkles className="h-5 w-5" />
@@ -52,7 +54,7 @@ export function TodayReviewBanner({
             <h2 className="text-base font-extrabold text-[#2B241E] sm:text-lg">
               还记得这些吗？
             </h2>
-            <span className="rounded-full bg-[#FCE8B2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#7D520A]">
+            <span className="rounded-full bg-[#FCE8B2] px-2.5 py-0.5 text-sm font-extrabold text-[#7D520A]">
               温习一下
             </span>
           </div>
@@ -62,7 +64,7 @@ export function TodayReviewBanner({
                 key={`math:${item.skill_id}`}
                 type="button"
                 onClick={() => openItem(item, "math")}
-                className="rounded-full border border-[#B74D29]/30 bg-[#FFF5EE] px-2.5 py-1 text-[11px] font-extrabold text-[#9C441F] transition hover:bg-[#FDE6D4]"
+                className="min-h-11 rounded-2xl border border-[#B74D29]/30 bg-[#FFF5EE] px-2.5 py-1 text-sm font-extrabold text-[#9C441F] transition hover:bg-[#FDE6D4]"
               >
                 数学 · {item.label}
               </button>
@@ -72,7 +74,7 @@ export function TodayReviewBanner({
                 key={`english:${item.skill_id}`}
                 type="button"
                 onClick={() => openItem(item, "english")}
-                className="rounded-full border border-[#256599]/30 bg-[#F2F8FE] px-2.5 py-1 text-[11px] font-extrabold text-[#1D4E7A] transition hover:bg-[#D8E9FA]"
+                className="min-h-11 rounded-2xl border border-[#256599]/30 bg-[#F2F8FE] px-2.5 py-1 text-sm font-extrabold text-[#1D4E7A] transition hover:bg-[#D8E9FA]"
               >
                 英语 · {item.label}
               </button>
@@ -94,7 +96,7 @@ export function TodayReviewBanner({
           <Volume2 className="h-4 w-4" />
         </button>
 
-        {reviewQueue.math_due_count > 0 && (
+        {hasMath && (
           <button
             type="button"
             onClick={() => openTopCategory(reviewQueue.math_due, "math")}
@@ -104,7 +106,7 @@ export function TodayReviewBanner({
           </button>
         )}
 
-        {reviewQueue.english_due_count > 0 && (
+        {hasEnglish && (
           <button
             type="button"
             onClick={() => openTopCategory(reviewQueue.english_due, "english")}

@@ -3,7 +3,7 @@
  * Isolates DOM Audio / Web Speech / fetch AbortController I/O from queue scheduling.
  */
 
-import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient";
+import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient.ts";
 
 export type SpeechLang = "zh-CN" | "en-US";
 

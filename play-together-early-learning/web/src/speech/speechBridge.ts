@@ -6,7 +6,7 @@
  * - Low-level DOM Audio / Web Speech / fetch I/O lives in ./speechPlayback.ts.
  */
 
-import { canUseMicrophone, captureAndTranscribe, type RecordOptions } from "./microphone";
+import { canUseMicrophone, captureAndTranscribe, type RecordOptions } from "./microphone.ts";
 import {
   cleanupActivePlayback,
   fetchTtsBlob,
@@ -16,11 +16,11 @@ import {
   type SpeechLang,
   type SpeechVoiceOptions,
   speakWithBrowserFallback,
-} from "./speechPlayback";
+} from "./speechPlayback.ts";
 
 export { canUseMicrophone };
 export type { SpeechLang };
-export type { SpeechVoiceOptions } from "./speechPlayback";
+export type { SpeechVoiceOptions } from "./speechPlayback.ts";
 export type SpeechMode = "replace" | "queue";
 
 interface QueueItem {
@@ -49,6 +49,10 @@ function notifySpeaking(state: boolean): void {
   if (isCurrentlySpeaking === state) return;
   isCurrentlySpeaking = state;
   listeners.forEach((fn) => fn(state));
+}
+
+export function getSpeechEpoch(): number {
+  return speechEpoch;
 }
 
 export function subscribeSpeaking(fn: (speaking: boolean) => void): () => void {

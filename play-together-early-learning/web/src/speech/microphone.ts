@@ -3,7 +3,7 @@
  * Detects native MediaRecorder MIME type, supports AbortSignal cancellation, and always releases mic tracks.
  */
 
-import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient";
+import { notifyAuthRequired, notifyRateLimit } from "../services/apiClient.ts";
 
 export interface RecordOptions {
   language?: string | null;

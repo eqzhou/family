@@ -1,6 +1,7 @@
 import { ArrowLeft, Award, Star, Volume2 } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
+import { visibleResume, visibleReviews } from "../services/hubActivities";
 import { speakText } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
 import type {
@@ -41,11 +42,11 @@ interface Props {
 
 export function ChildSubjectHub({
   child,
-  reviewQueue = null,
+  reviewQueue: queue,
   starSummary = null,
   jarSkin = "honey",
   consoleLockEnabled = false,
-  resumeState = null,
+  resumeState: resume,
   switchingMode = false,
   errorMsg = "",
   onToggleMode,
@@ -60,9 +61,16 @@ export function ChildSubjectHub({
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
+  const resumeState = visibleResume(child, resume);
+  const reviewQueue = visibleReviews(child, queue);
   const showReview = !isDirector && (!isToddler || showMore) && reviewQueue && reviewQueue.due_total > 0;
 
   const hiddenSet = new Set<string>(child.hidden_studios ?? []);
+  const hasToddlerMore =
+    Boolean(reviewQueue && reviewQueue.due_total > 0) ||
+    (["math", "english", "spatial_time", "forest_theater", "math_lab", "phonics_lab"] as const).some(
+      (id) => !hiddenSet.has(id),
+    );
   const featuredCandidates: StudioChoice[] = isDirector
     ? ["math", "english"]
     : isToddler
@@ -96,8 +104,8 @@ export function ChildSubjectHub({
     .filter((row) => row.ids.length > 0);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-6 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
-      <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/90 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
+    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-4 px-3 pb-10 sm:gap-6 pt-3 sm:px-8 sm:pt-5">
+      <header className="relative z-20 md:sticky md:top-2 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/90 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
         <button
           type="button"
           onClick={() => {
@@ -109,14 +117,14 @@ export function ChildSubjectHub({
           <ArrowLeft className="h-4 w-4" /> 返回门厅
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11">
           <button
             type="button"
             onClick={() => {
               playTapPop();
               setStarJarOpen(true);
             }}
-            className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#D89216]/50 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] hover:bg-[#FCE8B2]"
+            className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-full border-[#D89216]/50 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] hover:bg-[#FCE8B2]"
           >
             <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
             星星罐 {starSummary?.available_stars ?? 0}
@@ -132,7 +140,7 @@ export function ChildSubjectHub({
                 playTapPop();
                 onOpenStickerAlbum();
               }}
-              className="tactile-btn inline-flex items-center gap-1.5 rounded-full border-[#2B241E]/20 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
+              className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-full border-[#2B241E]/20 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
             >
               <Award className="h-3.5 w-3.5 text-[#D96B43]" /> 贴纸册
             </button>
@@ -167,10 +175,10 @@ export function ChildSubjectHub({
               >
                 {child.avatar_emoji || "🌟"}
               </span>
-              <span>{child.display_name}想先玩哪一个呀？</span>
+              <span>{child.display_name}，想玩什么？</span>
             </h1>
             <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
-              点卡片开始，点喇叭听玩法。
+              点卡片开始，点喇叭听一听。
             </p>
           </div>
         </div>
@@ -190,8 +198,21 @@ export function ChildSubjectHub({
         </button>
       </section>
 
+      {resumeState && (
+        <ContinueLearningBanner
+          childName={child.display_name}
+          resume={resumeState}
+          studioCard={allCards[resumeState.studio]}
+          onResume={(studio, cursor) => {
+            if (onResumeStudio) onResumeStudio(studio, cursor);
+            else onSelectStudio(studio);
+          }}
+        />
+      )}
+
       <DailyAdventureCard
         childId={child.id}
+        hiddenStudios={child.hidden_studios}
         childName={child.display_name}
         onOpenStep={(studio, cursor) => {
           if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
@@ -200,42 +221,20 @@ export function ChildSubjectHub({
         onGrandSlamAwarded={onStarsUpdated}
       />
 
-      {(resumeState && allCards[resumeState.studio]) || showReview ? (
-        <div
-          className={`grid grid-cols-1 gap-4 ${
-            resumeState && allCards[resumeState.studio] && showReview
-              ? "lg:grid-cols-2"
-              : ""
-          }`}
-        >
-          {resumeState && allCards[resumeState.studio] && (
-            <ContinueLearningBanner
-              childName={child.display_name}
-              resume={resumeState}
-              studioCard={allCards[resumeState.studio]}
-              onResume={(studio, cursor) => {
-                if (onResumeStudio) onResumeStudio(studio, cursor);
-                else onSelectStudio(studio);
-              }}
-            />
-          )}
-
-          {showReview && (
-            <TodayReviewBanner
-              childName={child.display_name}
-              reviewQueue={reviewQueue}
-              onStartReviewTrack={(studio, cursor) => {
-                if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
-                else onSelectStudio(studio);
-              }}
-            />
-          )}
-        </div>
-      ) : null}
+      {showReview && (
+        <TodayReviewBanner
+          childName={child.display_name}
+          reviewQueue={reviewQueue}
+          onStartReviewTrack={(studio, cursor) => {
+            if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
+            else onSelectStudio(studio);
+          }}
+        />
+      )}
 
       {/* Featured Dual Core Studios */}
       {featuredIds.length > 0 && (
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <section className={`grid grid-cols-1 gap-4 ${featuredIds.length > 1 ? "sm:grid-cols-2" : ""}`}>
         {featuredIds.map((id) => {
           const st = allCards[id];
           const isLastStudio = resumeState?.studio === st.id;
@@ -298,8 +297,8 @@ export function ChildSubjectHub({
       </section>
       )}
 
-      {isToddler && !isDirector && (
-        <button type="button" aria-expanded={showMore} onClick={() => setShowMore((open) => !open)}
+      {isToddler && !isDirector && hasToddlerMore && (
+        <button type="button" aria-expanded={showMore} onClick={() => { playTapPop(); setShowMore((open) => !open); }}
           className="min-h-12 self-center rounded-full border border-[#68594B]/30 bg-[#FFFDF8] px-6 font-bold text-[#68594B]">
           {showMore ? "收起进阶游戏" : "和大人一起玩进阶游戏"}
         </button>
