@@ -42,7 +42,8 @@ function AppShell(): ReactElement {
     logout,
   } = useAuth();
   const [boot, setBoot] = useState<BootstrapDTO | null>(null);
-  const { route, navigateTo } = useAppNavigation(user?.id ?? "", boot?.children ?? []);
+  const activeUserId = user?.id ?? "";
+  const { route, navigateTo } = useAppNavigation(activeUserId, boot?.user.id === activeUserId ? boot.children : []);
   useRouteViewport(Boolean(user && boot && !logoutPending && !logoutError), route);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [parentPinVerified, setParentPinVerified] = useState(false);
@@ -79,16 +80,13 @@ function AppShell(): ReactElement {
     [loadBootstrap, navigateTo],
   );
 
-  const activeUserId = user?.id ?? "";
   useEffect(() => {
     bootSeqRef.current += 1;
     setBoot(null);
     setParentPinVerified(false);
     setParentPin("");
     setErrorMsg("");
-    if (activeUserId) {
-      void loadBootstrap();
-    }
+    if (activeUserId) void loadBootstrap();
   }, [activeUserId, loadBootstrap]);
 
   useEffect(() => {
@@ -145,7 +143,10 @@ function AppShell(): ReactElement {
     );
   }
 
-  if (!boot || boot.user.id !== user.id) {
+  if (boot && boot.user.id !== user.id) {
+    return <InlineRetryCard message="登录账号已切换，请重新加载家庭档案。" retryLabel="重新加载" onRetry={() => window.location.reload()} />;
+  }
+  if (!boot) {
     if (errorMsg) return <InlineRetryCard message={errorMsg} onRetry={() => void loadBootstrap()} />;
     return <PageLoadingCard label="正在加载家庭数据..." hint="同步星星罐与上次学习进度" />;
   }
@@ -317,7 +318,7 @@ function AppShell(): ReactElement {
       <HomeLandingView
         boot={boot}
         errorMsg={errorMsg}
-        onRetry={() => void loadBootstrap()}
+        onRetry={loadBootstrap}
         onOpenParent={() => navigateTo({ kind: "parent" })}
         onOpenCoPlay={() => navigateTo({ kind: "co_play" })}
         onOpenWeekendOuting={

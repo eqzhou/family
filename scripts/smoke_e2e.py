@@ -235,7 +235,15 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     page.get_by_role("button", name="返回陪伴").click()
 
     # 5. Logout -> Login persistence check
-    page.get_by_role("button", name="退出登录").click()
+    logout = page.get_by_role("button", name="退出登录", exact=True)
+    logout.click()
+    dialog = page.get_by_role("dialog", name="要退出登录吗？")
+    expect(dialog).to_be_visible()
+    dialog.get_by_role("button", name="继续玩").click()
+    expect(dialog).not_to_be_visible()
+    expect(enter_btn).to_be_visible()
+    logout.click()
+    dialog.get_by_role("button", name="确认退出").click()
     expect(page.get_by_role("heading", name="一起玩 · 家庭启蒙绘本工坊")).to_be_visible(
         timeout=10_000
     )
@@ -244,13 +252,45 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     page.locator('button[type="submit"]').click()
     expect(page.get_by_role("button", name="进入朵朵工坊 →")).to_be_visible(timeout=10_000)
 
-    # 6. Mobile viewport overflow check (390x844)
-    page.set_viewport_size({"width": 390, "height": 844})
-    page.wait_for_timeout(200)
-    overflow = page.evaluate(
-        "() => document.documentElement.scrollWidth - window.innerWidth"
-    )
-    assert int(overflow) <= 1, f"Horizontal overflow on mobile viewport: {overflow}px"
+    # 6. Simulate returning after a minute, including an account change in another tab.
+    def resume_home() -> None:
+        page.evaluate("""() => {
+            const now = Date.now;
+            try {
+                Date.now = () => now() - 61000;
+                Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+                document.dispatchEvent(new Event('visibilitychange'));
+            } finally {
+                Date.now = now;
+                delete document.hidden;
+            }
+            document.dispatchEvent(new Event('visibilitychange'));
+        }""")
+
+    with page.expect_response("**/api/bootstrap") as refreshed:
+        resume_home()
+    assert refreshed.value.ok
+    expect(enter_btn).to_have_count(1)
+    for width in (320, 390):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.evaluate("document.fonts.ready")
+        overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+        assert int(overflow) <= 1, f"Horizontal overflow at {width}px: {overflow}px"
+
+    def switched_account(route: Route) -> None:
+        data = route.fetch().json()
+        data["user"]["id"] = "other-account"
+        data["children"][0]["display_name"] = "其他家庭的孩子"
+        route.fulfill(json=data)
+
+    page.route("**/api/bootstrap", switched_account, times=1)
+    resume_home()
+    reload_button = page.get_by_role("button", name="重新加载", exact=True)
+    expect(reload_button).to_be_visible()
+    expect(enter_btn).not_to_be_visible()
+    expect(page.get_by_text("其他家庭的孩子")).not_to_be_visible()
+    reload_button.click()
+    expect(enter_btn).to_be_visible(timeout=10_000)
 
     assert not server_errors, f"Server 5xx errors encountered: {server_errors}"
     assert not console_errors, f"Browser console/page errors encountered: {console_errors}"

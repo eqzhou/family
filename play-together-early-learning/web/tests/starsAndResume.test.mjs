@@ -38,6 +38,13 @@ test("resumeUi formats local date keys, relative timestamps, typed cursors, merg
   assert.deepEqual(computeWishProgress(15, 10), { pct: 100, remaining: 0, ready: true });
 });
 
+test("resume dates count local midnights across month and year boundaries", () => {
+  const now = new Date(2027, 0, 1, 1, 0);
+  assert.equal(formatRelativeResumeTime(new Date(2026, 11, 31, 22).toISOString(), now), "昨天");
+  assert.equal(formatRelativeResumeTime(new Date(2026, 11, 30, 23).toISOString(), now), "2 天前");
+  assert.equal(formatRelativeResumeTime(new Date(2026, 11, 24, 23).toISOString(), now), "12月24日");
+});
+
 test("progressApi calls encoded stars, wishes, and resume endpoints with CSRF header", async () => {
   const calls = [];
   const origFetch = globalThis.fetch;

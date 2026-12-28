@@ -15,10 +15,10 @@ export function formatRelativeResumeTime(updatedAtIso: string, now: Date = new D
   if (diffMin < 2) return "刚刚";
   if (diffMin < 60) return `${diffMin} 分钟前`;
   const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24 && parsed.getDate() === now.getDate()) {
-    return `${diffHours} 小时前`;
-  }
-  const diffDays = Math.max(1, Math.floor(diffMs / 86_400_000));
+  // Count local calendar boundaries, including short and long daylight-saving days.
+  const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const diffDays = (day(now) - day(parsed)) / 86_400_000;
+  if (diffDays === 0) return `${diffHours} 小时前`;
   if (diffDays === 1) return "昨天";
   if (diffDays <= 7) return `${diffDays} 天前`;
   return `${parsed.getMonth() + 1}月${parsed.getDate()}日`;
