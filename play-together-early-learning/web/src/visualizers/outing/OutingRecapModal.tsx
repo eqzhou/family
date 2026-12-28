@@ -3,6 +3,7 @@ import { type ChangeEvent, type FormEvent, type ReactElement, useState } from "r
 import { compressPhotoForUpload } from "../../services/imageCompress";
 import { uploadMediaFile } from "../../services/mediaApi";
 import { dedupeStringIds } from "../../services/outingHelpers";
+import { bedtimeParticipant } from "../../services/hubActivities";
 import type { ChildProfile } from "../../types/api";
 import type { CompleteOutingPlanReq, OutingPlan, OutingPlanCompleteResult } from "../../types/outing";
 
@@ -38,6 +39,7 @@ export function OutingRecapModal({
   const [errorMsg, setErrorMsg] = useState("");
   const [result, setResult] = useState<OutingPlanCompleteResult | null>(null);
 
+  const bedtimeId = result && bedtimeParticipant(childrenList, result.plan.participant_child_ids);
   const toggleChild = (cid: string) => {
     setSelectedChildIds((prev) =>
       prev.includes(cid) ? prev.filter((id) => id !== cid) : dedupeStringIds([...prev, cid]),
@@ -124,7 +126,7 @@ export function OutingRecapModal({
                 ? "该行程之前已完成复盘，未重复发星或写入记录。"
                 : `已同步写入 ${result.milestones_created.length} 条成长册出游里程碑、点亮 ${result.habit_checkins_created.length} 条当日户外打卡，参与宝贝各获 +2 ⭐！`}
             </p>
-            {result.bedtime_memory_seed_zh && (
+            {bedtimeId && result.bedtime_memory_seed_zh && (
               <div className="rounded-2xl bg-[#EFEAF9] p-3.5 text-xs font-bold text-[#3F2E72]">
                 <p>已备好晚安故事回忆素材：</p>
                 <p className="mt-1 font-semibold leading-relaxed">{result.bedtime_memory_seed_zh}</p>
@@ -138,18 +140,20 @@ export function OutingRecapModal({
               >
                 完成
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  onTellBedtime(
-                    result.bedtime_memory_seed_zh,
-                    result.plan.participant_child_ids[0],
-                  )
-                }
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#4C368A] px-5 py-2 text-xs font-extrabold text-white"
-              >
-                <MoonStar className="h-4 w-4" /> 今晚把这次出游讲成晚安故事
-              </button>
+              {bedtimeId && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onTellBedtime(
+                      result.bedtime_memory_seed_zh,
+                      bedtimeId,
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#4C368A] px-5 py-2 text-xs font-extrabold text-white"
+                >
+                  <MoonStar className="h-4 w-4" /> 今晚把这次出游讲成晚安故事
+                </button>
+              )}
             </div>
           </div>
         ) : (

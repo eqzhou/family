@@ -289,7 +289,7 @@ export function WeekendOutingView({
               <OutingPlanCard
                 key={plan.id} plan={plan} childrenList={familyChildren} busy={busy}
                 onPatch={handlePatchPlan} onOpenPrint={setPrintPlan} onOpenRecap={setRecapPlan}
-                onTellBedtime={(pl) => onOpenBedtimeMemory?.(pl.bedtime_memory_seed_zh || `今天我们去了「${pl.place_name_zh || pl.title_zh}」`, pl.participant_child_ids[0])}
+                onTellBedtime={(pl, cid) => onOpenBedtimeMemory?.(pl.bedtime_memory_seed_zh || `今天我们去了「${pl.place_name_zh || pl.title_zh}」`, cid)}
                 onDelete={handleDeletePlan}
               />
             ))

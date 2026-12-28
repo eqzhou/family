@@ -26,7 +26,8 @@ export function StorybookShelfGrid({
   onCreateNew,
   onDeleteBook,
 }: Props): ReactElement {
-  const [shelfTab, setShelfTab] = useState<"storybook" | "bedtime">("storybook");
+  const [selectedTab, setShelfTab] = useState<"storybook" | "bedtime">("storybook");
+  const shelfTab = onOpenBedtime ? selectedTab : "storybook";
   const [query, setQuery] = useState("");
   const [favOnly, setFavOnly] = useState(false);
 
@@ -59,16 +60,18 @@ export function StorybookShelfGrid({
             >
               原创绘本 ({illustratedBooks.length})
             </button>
-            <button
-              type="button"
-              aria-pressed={shelfTab === "bedtime"}
-              onClick={() => setShelfTab("bedtime")}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
-                shelfTab === "bedtime" ? "bg-[#242942] text-[#F4C97A]" : "text-[#68594B]"
-              }`}
-            >
-              <Moon className="h-3.5 w-3.5" /> 晚安连载 ({bedtimeBooks.length})
-            </button>
+            {onOpenBedtime && (
+              <button
+                type="button"
+                aria-pressed={shelfTab === "bedtime"}
+                onClick={() => setShelfTab("bedtime")}
+                className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 transition ${
+                  shelfTab === "bedtime" ? "bg-[#242942] text-[#F4C97A]" : "text-[#68594B]"
+                }`}
+              >
+                <Moon className="h-3.5 w-3.5" /> 晚安连载 ({bedtimeBooks.length})
+              </button>
+            )}
           </div>
         </div>
         <button type="button" onClick={onCreateNew} className="text-sm font-extrabold text-[#D96B43] hover:underline">

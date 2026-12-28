@@ -22,7 +22,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-from playwright.sync_api import Page, expect, sync_playwright
+from playwright.sync_api import Page, Route, expect, sync_playwright
 
 
 def _find_free_port() -> int:
@@ -153,11 +153,21 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     for studio_title, back_label in studio_checks:
         studio_btn = page.get_by_role("button", name=studio_title, exact=False).first
         expect(studio_btn).to_be_visible(timeout=10_000)
+        hub_depth = page.evaluate("history.state.depth")
         studio_btn.click()
         back_btn = page.get_by_role("button", name=back_label, exact=True).first
         expect(back_btn).to_be_visible(timeout=10_000)
+        if studio_title == "睡前哄睡":
+            page.go_back()
+            expect(studio_btn).to_be_visible()
+            page.go_forward()
+            expect(back_btn).to_be_visible()
+            expect(page.locator("html")).to_have_attribute("data-theme", "bedtime")
         back_btn.click()
         expect(page.get_by_text("家庭时光陪伴与小脚印成长册")).to_be_visible(timeout=10_000)
+
+        assert page.evaluate("history.state.depth") == hub_depth
+        assert page.evaluate("window.scrollY") == 0
 
     # 4. Return home -> Parent Console -> Security tab -> Household ZIP export
     page.get_by_role("button", name="返回门厅").click()
@@ -188,8 +198,43 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     assert sw_resp.status == 200, f"Expected /sw.js 200, got {sw_resp.status}"
     assert "CLEAR_USER_CACHES" in sw_resp.text(), "/sw.js missing CLEAR_USER_CACHES handler"
 
-    # 5. Return home -> Logout -> Login persistence check
+    # Restoring a worksheet directly after leaving the parent area must re-lock it.
+    page.get_by_label("验证家长 PIN 切换门禁").fill("1234")
+    page.get_by_role("button", name="开启门禁").click()
+    expect(page.get_by_role("button", name="关闭门禁")).to_be_visible()
+    page.get_by_role("button", name="孩子档案与成长").click()
+    page.get_by_role("button", name="打印 A4 练习纸").click()
+    worksheet = page.get_by_role("button", name="返回学习档案与打印台")
+    expect(worksheet).to_be_visible()
+    page.evaluate("history.go(-2)")
+    expect(page.get_by_role("button", name="学习档案与打印台")).to_be_visible()
+    page.evaluate("history.go(2)")
+    pin_field = page.get_by_label("家长数字 PIN 码")
+    expect(pin_field).to_be_visible()
+    expect(worksheet).not_to_be_visible()
+
+    # A successful response from a cancelled dialog cannot unlock a new one.
+    def cancel_before_reply(route: Route) -> None:
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="学习档案与打印台").click()
+        expect(pin_field).to_be_visible()
+        route.fulfill(json={"verified": True})
+
+    pin_endpoint = "**/api/parent/pin/verify"
+    page.route(pin_endpoint, cancel_before_reply, times=1)
+    pin_field.fill("1234")
+    with page.expect_response(pin_endpoint) as pending:
+        page.get_by_role("button", name="确认进入").click()
+    pending.value.finished()
+    expect(pin_field).to_have_value("")
+    pin_field.fill("1234")
+    page.get_by_role("button", name="确认进入").click()
+    expect(page.get_by_role("button", name="孩子档案与成长")).to_be_visible()
     page.get_by_role("button", name="返回门厅").click()
+    page.get_by_role("button", name="学习档案与打印台").click()
+    page.get_by_role("button", name="返回陪伴").click()
+
+    # 5. Logout -> Login persistence check
     page.get_by_role("button", name="退出登录").click()
     expect(page.get_by_role("heading", name="一起玩 · 家庭启蒙绘本工坊")).to_be_visible(
         timeout=10_000

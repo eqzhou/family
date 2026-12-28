@@ -5,22 +5,29 @@ import { STUDIO_CHOICES } from "./viewHistory.ts";
 
 type HubChild = Pick<ChildProfile, "id" | "hidden_studios">;
 
+export function studioVisible(child: HubChild, studio: StudioChoice): boolean {
+  return STUDIO_CHOICES.includes(studio) && !child.hidden_studios?.includes(studio);
+}
+
+export function bedtimeParticipant(children: readonly HubChild[], participantIds: readonly string[]) {
+  return participantIds.find(id => children.some(child => child.id === id && studioVisible(child, "bedtime_nest")));
+}
+
 export function visibleResume(child: HubChild, resume?: ResumeState | null) {
-  return resume?.child_id === child.id && !child.hidden_studios?.includes(resume.studio)
-    && STUDIO_CHOICES.includes(resume.studio) ? resume : null;
+  return resume?.child_id === child.id && studioVisible(child, resume.studio) ? resume : null;
 }
 
 export function firstChildWithStudio<T extends HubChild>(
   children: readonly T[],
   studio: StudioChoice,
 ): T | null {
-  return children.find((child) => !child.hidden_studios?.includes(studio)) ?? null;
+  return children.find((child) => studioVisible(child, studio)) ?? null;
 }
 
 export function visibleReviews(child: HubChild, queue?: ReviewQueueSummary | null) {
   if (!queue || queue.child_id !== child.id) return null;
   const visible = (items: ReviewItem[], fallback: StudioChoice) =>
-    items.filter(item => !child.hidden_studios?.includes(resolveReviewItemRoute(item, fallback).studio));
+    items.filter(item => studioVisible(child, resolveReviewItemRoute(item, fallback).studio));
   const math = visible(queue.math_due, "math");
   const english = visible(queue.english_due, "english");
   if (!math.length && !english.length) return null;

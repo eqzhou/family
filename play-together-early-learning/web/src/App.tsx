@@ -16,6 +16,7 @@ import { apiClient, AuthRequiredError } from "./services/apiClient";
 import { AuthProvider, useAuth } from "./services/authContext";
 import { firstChildWithStudio } from "./services/hubActivities";
 import { useAppNavigation } from "./services/useAppNavigation";
+import { isParentRoute } from "./services/viewHistory";
 import { useRouteViewport } from "./services/useRouteViewport";
 import { LearningTimeGuard } from "./visualizers/LearningTimeGuard";
 import type { AgeInteractionMode, BootstrapDTO, ChildProfile } from "./types/api";
@@ -102,13 +103,13 @@ function AppShell(): ReactElement {
   useEffect(() => {
     const prev = prevRouteKindRef.current;
     prevRouteKindRef.current = route.kind;
-    if (route.kind !== "parent" && route.kind !== "printable") {
+    if (!isParentRoute(route.kind)) {
       setParentPinVerified(false);
       setParentPin("");
     }
     if (!activeUserId) return;
     if (
-      (prev === "studio" || prev === "parent" || prev === "sticker_album" || prev === "co_play") &&
+      (prev === "studio" || isParentRoute(prev) || prev === "sticker_album" || prev === "co_play") &&
       (route.kind === "hub" || route.kind === "home")
     ) {
       void loadBootstrap();
@@ -266,21 +267,22 @@ function AppShell(): ReactElement {
     );
   }
 
+  if (isParentRoute(route.kind) && consoleLockEnabled && !parentPinVerified) {
+    return (
+      <>
+        {rateLimitBanner}
+        <ParentPinGateModal
+          onVerified={(verifiedPin) => {
+            setParentPin(verifiedPin);
+            setParentPinVerified(true);
+          }}
+          onCancel={() => navigateTo({ kind: "home" }, true)}
+        />
+      </>
+    );
+  }
+
   if (route.kind === "parent") {
-    if (consoleLockEnabled && !parentPinVerified) {
-      return (
-        <>
-          {rateLimitBanner}
-          <ParentPinGateModal
-            onVerified={(verifiedPin) => {
-              setParentPin(verifiedPin);
-              setParentPinVerified(true);
-            }}
-            onCancel={() => navigateTo({ kind: "home" }, true)}
-          />
-        </>
-      );
-    }
     return wrapLazy(
       <ParentConsoleView
         parentPin={parentPin}

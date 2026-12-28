@@ -1,12 +1,4 @@
-import {
-  CheckCircle2,
-  CloudRain,
-  MoonStar,
-  Printer,
-  Star,
-  SunMedium,
-  Trash2,
-} from "lucide-react";
+import { CheckCircle2, CloudRain, MoonStar, Printer, Star, SunMedium, Trash2 } from "lucide-react";
 import { type ReactElement, useState } from "react";
 import {
   computeBingoProgress,
@@ -14,6 +6,7 @@ import {
   OUTING_CATEGORY_LABELS,
   TIMELINE_KIND_LABELS,
 } from "../../services/outingHelpers";
+import { bedtimeParticipant } from "../../services/hubActivities";
 import type { ChildProfile } from "../../types/api";
 import type { OutingPlan, UpdateOutingPlanReq } from "../../types/outing";
 
@@ -24,7 +17,7 @@ interface Props {
   onPatch: (planId: string, req: UpdateOutingPlanReq) => void;
   onOpenPrint: (plan: OutingPlan) => void;
   onOpenRecap: (plan: OutingPlan) => void;
-  onTellBedtime: (plan: OutingPlan) => void;
+  onTellBedtime: (plan: OutingPlan, childId: string) => void;
   onDelete: (planId: string) => void;
 }
 
@@ -42,6 +35,7 @@ export function OutingPlanCard({
   const [showPacking, setShowPacking] = useState(plan.status === "planned");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const bedtimeId = bedtimeParticipant(childrenList, plan.participant_child_ids);
   const activeWeather = weatherTab === "sunny" ? plan.sunny_plan : plan.rainy_plan;
   const bingoProg = computeBingoProgress(plan.bingo_items);
   const packProg = computePackingProgress(plan.packing_items);
@@ -122,10 +116,10 @@ export function OutingPlanCard({
             >
               <CheckCircle2 className="h-3.5 w-3.5" /> 复盘打卡 +2⭐
             </button>
-          ) : (
+          ) : bedtimeId && (
             <button
               type="button"
-              onClick={() => onTellBedtime(plan)}
+              onClick={() => onTellBedtime(plan, bedtimeId)}
               className="inline-flex items-center gap-1 rounded-xl bg-[#4C368A] px-3 py-1.5 text-xs font-extrabold text-white"
             >
               <MoonStar className="h-3.5 w-3.5" /> 讲成晚安故事

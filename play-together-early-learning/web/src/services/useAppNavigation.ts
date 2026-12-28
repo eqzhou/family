@@ -4,6 +4,7 @@ import type { ChildProfile } from "../types/api";
 import { stripInviteFromUrl } from "./inviteLink";
 import {
   type ActiveRoute,
+  appBackDistance,
   historyDepth,
   parseViewHistoryRoute,
   routeIdentityKey,
@@ -27,11 +28,16 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
       stopSpeaking();
       const next = parseViewHistoryRoute(event.state, userId, childrenRef.current) ?? { kind: "home" };
       const depth = historyDepth(event.state, userId);
-      stackRef.current = stackRef.current.slice(0, Math.max(1, depth + 1));
-      setRoute(next);
-      if (next.kind === "home") {
-        window.history.replaceState(toViewHistoryState(next, userId), "", window.location.href);
+      // Native back keeps the forward branch. Only a new push discards it.
+      const key = routeIdentityKey(next);
+      if (depth >= stackRef.current.length || stackRef.current[depth] !== key) {
+        // A removed child or hidden studio may resolve to a different screen.
+        const safeDepth = depth < stackRef.current.length ? depth : 0;
+        if (!safeDepth) stackRef.current = [key];
+        else stackRef.current[safeDepth] = key;
+        window.history.replaceState(toViewHistoryState(next, userId, safeDepth), "", window.location.href);
       }
+      setRoute(next);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
@@ -41,14 +47,14 @@ export function useAppNavigation(userId: string, children: ChildProfile[]) {
     stopSpeaking();
     const depth = historyDepth(window.history.state, userId);
     const nextKey = routeIdentityKey(next);
-    const prevKey = stackRef.current.length >= 2 ? stackRef.current[stackRef.current.length - 2] : null;
-    if (back && depth > 0 && prevKey === nextKey) {
-      window.history.back();
+    const distance = back ? appBackDistance(stackRef.current, depth, nextKey) : 0;
+    if (distance) {
+      window.history.go(-distance);
       return;
     }
-    const state = toViewHistoryState(next, userId, back ? 0 : depth + 1);
+    const state = toViewHistoryState(next, userId, back ? depth : depth + 1);
     if (back) {
-      stackRef.current = [nextKey];
+      stackRef.current[depth] = nextKey;
       window.history.replaceState(state, "", window.location.href);
     } else {
       stackRef.current = [...stackRef.current.slice(0, depth + 1), nextKey];

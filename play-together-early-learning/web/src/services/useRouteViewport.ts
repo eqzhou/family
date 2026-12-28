@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import {
   applyViewportChrome,
   LIGHT_THEME_COLOR,
@@ -11,13 +11,20 @@ export function useRouteViewport(authenticated: boolean, route: ActiveRoute): vo
   const scrollKey = viewportScrollKey(authenticated, route);
   const chrome = resolveViewportChrome(authenticated, route);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (!("scrollRestoration" in window.history)) return;
+    const previous = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => { window.history.scrollRestoration = previous; };
+  }, []);
+
+  useLayoutEffect(() => {
     if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
       window.scrollTo(0, 0);
     }
   }, [scrollKey]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (typeof document === "undefined") return;
     applyViewportChrome(document, chrome);
     return () => {

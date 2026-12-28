@@ -1,5 +1,5 @@
 import { Lock, X } from "lucide-react";
-import { type FormEvent, type ReactElement, useEffect, useState } from "react";
+import { type FormEvent, type ReactElement, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiClient } from "../services/apiClient";
 
 interface Props {
@@ -13,21 +13,30 @@ export function ParentPinGateModal({ onVerified, onCancel, description }: Props)
   const [busy, setBusy] = useState(false);
   const [errMsg, setErrMsg] = useState("");
 
+  const requestId = useRef(0);
+  const cancel = useCallback(() => {
+    requestId.current += 1;
+    onCancel();
+  }, [onCancel]);
+  useLayoutEffect(() => () => { requestId.current += 1; }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCancel();
+      if (e.key === "Escape") cancel();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onCancel]);
+  }, [cancel]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !pin.trim()) return;
+    const id = ++requestId.current;
     setBusy(true);
     setErrMsg("");
     try {
       const res = await apiClient.verifyParentPin(pin.trim());
+      if (id !== requestId.current) return;
       if (!res.verified) {
         setErrMsg("家长 PIN 码不正确，请重试");
         return;
@@ -36,9 +45,10 @@ export function ParentPinGateModal({ onVerified, onCancel, description }: Props)
       setPin("");
       onVerified(verified);
     } catch (err: unknown) {
+      if (id !== requestId.current) return;
       setErrMsg(err instanceof Error ? err.message : "验证失败，请稍后重试");
     } finally {
-      setBusy(false);
+      if (id === requestId.current) setBusy(false);
     }
   };
 
@@ -48,7 +58,7 @@ export function ParentPinGateModal({ onVerified, onCancel, description }: Props)
       aria-modal="true"
       aria-label="验证家长 PIN"
       className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#2B241E]/45 p-4 backdrop-blur-xs"
-      onClick={onCancel}
+      onClick={cancel}
     >
       <div
         className="paper-card animate-modal-in w-full max-w-sm rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] p-6"
@@ -64,7 +74,7 @@ export function ParentPinGateModal({ onVerified, onCancel, description }: Props)
           <button
             type="button"
             aria-label="关闭验证窗口"
-            onClick={onCancel}
+            onClick={cancel}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FAF6EE] text-[#68594B] hover:bg-[#F3EAD8]"
           >
             <X className="h-4 w-4" />
@@ -95,7 +105,7 @@ export function ParentPinGateModal({ onVerified, onCancel, description }: Props)
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
-              onClick={onCancel}
+              onClick={cancel}
               className="rounded-xl border border-[#2B241E]/20 bg-[#FAF6EE] py-2.5 text-sm font-bold text-[#68594B]"
             >
               返回陪伴

@@ -40,7 +40,7 @@ export function StorybookStudioView({
   const { shelf, loading, loadError, syncDelayed, retry, addBook, updateBook, removeBook } =
     useStorybookShelf(child.id);
   const illustratedBooks = shelf.filter((book) => !book.theme.startsWith("bedtime:"));
-  const bedtimeBooks = shelf.filter((book) => book.theme.startsWith("bedtime:"));
+  const bedtimeBooks = onOpenBedtime ? shelf.filter((book) => book.theme.startsWith("bedtime:")) : [];
   const [resumeDraft] = useState(() => hasStorybookDraft(getStorybookDraft(child.id)));
   const [chosenTab, setTab] = useState<"read" | "create" | null>(() => {
     if (readCursorString(initialCursor, "book_id")) return "read";
@@ -305,7 +305,7 @@ export function StorybookStudioView({
               if (bk.theme.startsWith("bedtime:") && onOpenBedtime) { onOpenBedtime(bk.id); return; }
               setCursor({ id: bk.id, page: 0 });
             }}
-            onOpenBedtime={(bookId) => { narration.stop(); onOpenBedtime?.(bookId); }}
+            onOpenBedtime={onOpenBedtime && ((bookId) => { narration.stop(); onOpenBedtime(bookId); })}
             onCreateNew={() => { narration.stop(); setTab("create"); }}
             onDeleteBook={(bookId) => void handleDeleteBook(bookId)}
           />

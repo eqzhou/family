@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  appBackDistance,
   historyDepth,
+  isParentRoute,
   parseViewHistoryRoute,
   routeIdentityKey,
   STUDIO_CHOICES,
@@ -61,4 +63,21 @@ test("routeIdentityKey stays stable across profile edits and hidden studios fall
   );
   const state = toViewHistoryState({ kind: "studio", child, studio: "vocab_wall" }, "alice", 2);
   assert.deepEqual(parseViewHistoryRoute(state, "alice", [edited]), { kind: "hub", child: edited });
+});
+
+test("in-app returns use the browser cursor and skip nested studios without leaving the app", () => {
+  const keys = ["home", "hub", "dictionary", "english", "hub", "drawing"];
+  assert.equal(appBackDistance(keys, 3, "hub"), 2);
+  assert.equal(appBackDistance(keys, 5, "hub"), 1);
+  assert.equal(appBackDistance(keys, 1, "home"), 1);
+  assert.equal(appBackDistance(keys, 2, "drawing"), 0);
+  assert.equal(appBackDistance(keys, 0, "home"), 0);
+  assert.equal(appBackDistance(keys, 20, "home"), 0);
+});
+
+test("printable history entries require the same parent gate as the console", () => {
+  const state = toViewHistoryState({ kind: "printable", childId: child.id, weakOnly: true }, "alice", 2);
+  assert.ok(isParentRoute(parseViewHistoryRoute(state, "alice", [child]).kind));
+  assert.ok(isParentRoute("parent"));
+  assert.equal(isParentRoute("studio"), false);
 });

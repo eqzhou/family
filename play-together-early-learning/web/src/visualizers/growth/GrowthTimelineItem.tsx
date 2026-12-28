@@ -1,11 +1,14 @@
 import { BookOpen, Expand, Mic, Pencil, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useState } from "react";
+import { studioVisible } from "../../services/hubActivities";
+import type { ChildProfile } from "../../types/api";
 import { speakText } from "../../speech/speechBridge";
 import type { TimelineEntry } from "../../types/companion";
 import { ConfirmDeleteButton } from "../ConfirmDeleteButton";
 import { TokenIllustration } from "../SvgIcons";
 
 interface Props {
+  child: ChildProfile;
   entry: TimelineEntry;
   onOpenLightbox: (entry: TimelineEntry, photoIdx?: number) => void;
   onOpenStorybook: (bookId: string, isBedtime?: boolean) => void;
@@ -23,6 +26,7 @@ const MOOD_EMOJI: Record<string, string> = {
 };
 
 export function GrowthTimelineItem({
+  child,
   entry,
   onOpenLightbox,
   onOpenStorybook,
@@ -144,7 +148,7 @@ export function GrowthTimelineItem({
               <Volume2 className="h-4 w-4" />
             </button>
           )}
-          {entry.book_id && (
+          {entry.book_id && studioVisible(child, isBedtimeBook ? "bedtime_nest" : "storybook") && (
             <button
               type="button"
               onClick={() => onOpenStorybook(entry.book_id!, isBedtimeBook)}

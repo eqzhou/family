@@ -287,7 +287,7 @@ export function GrowthAlbumView({
                   <GrowthTimelineItem
                     key={entry.id} entry={entry}
                     onOpenLightbox={(en, idx = 0) => setLightbox({ entry: en, photoIdx: idx })}
-                    onOpenStorybook={onOpenStorybook}
+                    child={child} onOpenStorybook={onOpenStorybook}
                     onEditMilestone={openEditFromEntry}
                     onDeleteMilestone={(id) => void handleDeleteMilestone(id)}
                   />

@@ -35,7 +35,7 @@ interface Props {
   track: "math" | "english";
   starSummary?: ChildStarSummary | null;
   onExit: () => void;
-  onOpenDrawingBook: () => void;
+  onOpenDrawingBook?: () => void;
 }
 
 const TRACK_LABELS: Record<"math" | "english", string> = {

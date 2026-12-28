@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { firstChildWithStudio, presentAdventure, visibleResume, visibleReviews } from "../src/services/hubActivities.ts";
+import { bedtimeParticipant, firstChildWithStudio, presentAdventure, studioVisible, visibleResume, visibleReviews } from "../src/services/hubActivities.ts";
 import {
   applyViewportChrome,
   BEDTIME_THEME_COLOR,
@@ -162,4 +162,18 @@ test("routeViewport syncs bedtime chrome, scroll keys, and iOS no-zoom styles", 
   const css = fs.readFileSync(path.join(WEB_ROOT, "src/index.css"), "utf8");
   assert.match(css, /@supports \(-webkit-touch-callout: none\)/);
   assert.match(css, /html\[data-theme="bedtime"\]/);
+});
+
+test("child shortcuts and outing recaps only target visible studios for actual participants", () => {
+  const children = [
+    { id: "a", hidden_studios: ["bedtime_nest", "english", "drawing_book", "storybook"] },
+    { id: "b" }, { id: "c" },
+  ];
+  for (const studio of children[0].hidden_studios) {
+    assert.equal(studioVisible(children[0], studio), false);
+    assert.equal(studioVisible(children[1], studio), true);
+  }
+  assert.equal(bedtimeParticipant(children, ["a", "deleted", "c", "b"]), "c");
+  assert.equal(bedtimeParticipant(children, ["a"]), undefined);
+  assert.equal(bedtimeParticipant(children, []), undefined);
 });

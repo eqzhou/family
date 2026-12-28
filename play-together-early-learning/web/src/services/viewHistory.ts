@@ -46,6 +46,17 @@ export function routeIdentityKey(route: ActiveRoute): string {
   return JSON.stringify(toRouteReference(route));
 }
 
+/** Back may skip intermediate studios, but never leave this session's known trail. */
+export function appBackDistance(keys: readonly string[], depth: number, target: string): number {
+  if (depth <= 0 || depth >= keys.length) return 0;
+  const index = keys.lastIndexOf(target, depth - 1);
+  return index < 0 ? 0 : depth - index;
+}
+
+export function isParentRoute(kind: ActiveRoute["kind"]): boolean {
+  return kind === "parent" || kind === "printable";
+}
+
 export function toViewHistoryState(route: ActiveRoute, userId: string, depth = 0): ViewHistoryState {
   return { familyRoute: toRouteReference(route), userId, depth };
 }

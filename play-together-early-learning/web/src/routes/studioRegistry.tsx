@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
+import { studioVisible } from "../services/hubActivities";
 import { updateStorybookDraft } from "../services/storybookDraft";
 import type { ChildProfile, ChildStarSummary, HeartbeatSource, ResumeCursor } from "../types/api";
 import {
@@ -115,7 +116,7 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
-        onStartEnglishQuiz={() => onSelectStudio("english")}
+        onStartEnglishQuiz={studioVisible(child, "english") ? () => onSelectStudio("english") : undefined}
       />
     ),
   },
@@ -128,7 +129,8 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
-        onOpenBedtime={(bookId) => onSelectStudio("bedtime_nest", { book_id: bookId, page_idx: 0 })}
+        onOpenBedtime={studioVisible(child, "bedtime_nest")
+          ? (bookId) => onSelectStudio("bedtime_nest", { book_id: bookId, page_idx: 0 }) : undefined}
       />
     ),
   },
@@ -153,7 +155,7 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
         initialCursor={initialCursor}
         starSummary={starSummary}
         onBack={onBack}
-        onCreateStorybook={(idea) => {
+        onCreateStorybook={!studioVisible(child, "storybook") ? undefined : (idea) => {
           updateStorybookDraft(child.id, { customIdea: idea });
           onSelectStudio("storybook", { tab: "create" });
         }}
@@ -208,12 +210,12 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
         initialCursor={initialCursor}
         onBack={onBack}
         onOpenBedtimeMemory={(seedText, targetChildId) => {
-          const targetChild =
-            (targetChildId && siblings?.find((c) => c.id === targetChildId)) || child;
+          const targetChild = targetChildId ? (siblings ?? [child]).find(c => c.id === targetChildId) : child;
+          if (!targetChild || !studioVisible(targetChild, "bedtime_nest")) return;
           const cursor: ResumeCursor = seedText ? { day_memory: seedText } : {};
           if (onSelectChildStudio) {
             onSelectChildStudio(targetChild, "bedtime_nest", cursor);
-          } else {
+          } else if (targetChild.id === child.id) {
             onSelectStudio("bedtime_nest", cursor);
           }
         }}
@@ -236,7 +238,7 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
           track="math"
           starSummary={starSummary}
           onExit={onBack}
-          onOpenDrawingBook={() => onSelectStudio("drawing_book")}
+          onOpenDrawingBook={studioVisible(child, "drawing_book") ? () => onSelectStudio("drawing_book") : undefined}
         />
       ),
   },
@@ -256,7 +258,7 @@ const STUDIO_REGISTRY: Record<StudioChoice, StudioRegistration> = {
           track="english"
           starSummary={starSummary}
           onExit={onBack}
-          onOpenDrawingBook={() => onSelectStudio("drawing_book")}
+          onOpenDrawingBook={studioVisible(child, "drawing_book") ? () => onSelectStudio("drawing_book") : undefined}
         />
       ),
   },

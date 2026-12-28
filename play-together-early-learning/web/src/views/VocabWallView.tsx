@@ -21,7 +21,7 @@ interface Props {
   initialCursor?: ResumeCursor;
   starSummary?: ChildStarSummary | null;
   onBack: () => void;
-  onStartEnglishQuiz: () => void;
+  onStartEnglishQuiz?: () => void;
 }
 
 type WallMode = "browse" | "quiz";
@@ -166,16 +166,18 @@ export function VocabWallView({
               {wall.autoPlaying ? "停止连播" : "连播本组磨耳朵"}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              wall.stopContinuousListen();
-              onStartEnglishQuiz();
-            }}
-            className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-4 py-2 text-xs font-extrabold text-white shadow-2xs sm:text-sm"
-          >
-            去英语闯关 →
-          </button>
+          {onStartEnglishQuiz && (
+            <button
+              type="button"
+              onClick={() => {
+                wall.stopContinuousListen();
+                onStartEnglishQuiz();
+              }}
+              className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-4 py-2 text-xs font-extrabold text-white shadow-2xs sm:text-sm"
+            >
+              去英语闯关 →
+            </button>
+          )}
         </div>
       </section>
 

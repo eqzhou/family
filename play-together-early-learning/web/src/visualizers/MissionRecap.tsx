@@ -10,7 +10,7 @@ interface Props {
   steps: MissionStep[];
   earned: number;
   onReplayNew: () => void;
-  onOpenDrawingBook: () => void;
+  onOpenDrawingBook?: () => void;
   onExit: () => void;
 }
 
@@ -111,10 +111,12 @@ export function MissionRecap({ trackLabel, steps, earned, onReplayNew, onOpenDra
             className="tactile-btn col-span-2 inline-flex min-h-13 items-center justify-center gap-2 rounded-full border-[#225C3E] bg-[#327451] text-lg font-extrabold text-white">
             <ArrowLeft className="size-5" /> 休息一下
           </button>
-          <button type="button" onClick={onOpenDrawingBook}
-            className="tactile-btn inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full border-[#B17B28] bg-[#FCE8B2] font-bold">
-            <Paintbrush className="size-4" /> 去画画
-          </button>
+          {onOpenDrawingBook && (
+            <button type="button" onClick={onOpenDrawingBook}
+              className="tactile-btn inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full border-[#B17B28] bg-[#FCE8B2] font-bold">
+              <Paintbrush className="size-4" /> 去画画
+            </button>
+          )}
           <button type="button" onClick={onReplayNew}
             className="tactile-btn inline-flex min-h-12 items-center justify-center gap-1.5 rounded-full border-[#68594B]/30 bg-[#FFFDF8] font-bold">
             <RefreshCw className="size-4" /> 再玩一组
