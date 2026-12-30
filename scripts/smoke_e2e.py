@@ -23,6 +23,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Page, Route, expect, sync_playwright
+from smoke_hub import check_hub_journeys, check_toddler_mode_switch
 
 
 def _find_free_port() -> int:
@@ -143,31 +144,7 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
         enter_btn.first.click()
     expect(page.get_by_text("绘本共读、故事窝与涂鸦创作")).to_be_visible(timeout=10_000)
 
-    # 3. Companion studios smoke: 故事窝 / 小脚印 / 家庭时光 / 周末亲子
-    studio_checks = (
-        ("睡前哄睡", "返回分科工坊"),
-        ("成长时间轴", "工坊"),
-        ("亲子打卡", "工坊"),
-        ("零屏出游", "返回"),
-    )
-    for studio_title, back_label in studio_checks:
-        studio_btn = page.get_by_role("button", name=studio_title, exact=False).first
-        expect(studio_btn).to_be_visible(timeout=10_000)
-        hub_depth = page.evaluate("history.state.depth")
-        studio_btn.click()
-        back_btn = page.get_by_role("button", name=back_label, exact=True).first
-        expect(back_btn).to_be_visible(timeout=10_000)
-        if studio_title == "睡前哄睡":
-            page.go_back()
-            expect(studio_btn).to_be_visible()
-            page.go_forward()
-            expect(back_btn).to_be_visible()
-            expect(page.locator("html")).to_have_attribute("data-theme", "bedtime")
-        back_btn.click()
-        expect(page.get_by_text("家庭时光陪伴与小脚印成长册")).to_be_visible(timeout=10_000)
-
-        assert page.evaluate("history.state.depth") == hub_depth
-        assert page.evaluate("window.scrollY") == 0
+    check_hub_journeys(page)
 
     # 4. Return home -> Parent Console -> Security tab -> Household ZIP export
     page.get_by_role("button", name="返回门厅").click()
@@ -292,6 +269,7 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     reload_button.click()
     expect(enter_btn).to_be_visible(timeout=10_000)
 
+    check_toddler_mode_switch(page)
     assert not server_errors, f"Server 5xx errors encountered: {server_errors}"
     assert not console_errors, f"Browser console/page errors encountered: {console_errors}"
 

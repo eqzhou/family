@@ -1,10 +1,10 @@
-import { CheckCircle2, ChevronRight, Compass, MoonStar, RefreshCw, Square, Star, Volume2 } from "lucide-react";
+import { CheckCircle2, ChevronRight, Compass, MoonStar, RefreshCw, Star } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
 import { apiClient, AuthRequiredError } from "../services/apiClient";
 import { presentAdventure } from "../services/hubActivities";
 import { playTapPop } from "../speech/soundEffects";
-import { getSpeechEpoch, speakText, stopSpeaking } from "../speech/speechBridge";
+import { ReadAloudButton } from "./ReadAloudButton";
 import type { DailyPlanDTO, ResumeCursor } from "../types/api";
 import { TokenIllustration } from "./SvgIcons";
 
@@ -28,9 +28,6 @@ export function DailyAdventureCard({
   const [plan, setPlan] = useState<DailyPlanDTO | null>(null);
   const [retry, setRetry] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [speaking, setSpeaking] = useState(false);
-  const [voiceFailed, setVoiceFailed] = useState(false);
-  const speechId = useRef<symbol | null>(null);
   const grandSlam = useRef(onGrandSlamAwarded);
   grandSlam.current = onGrandSlamAwarded;
 
@@ -66,17 +63,6 @@ export function DailyAdventureCard({
     };
   }, [childId, retry]);
 
-  useEffect(() => {
-    setSpeaking(false);
-    setVoiceFailed(false);
-    return () => {
-      if (speechId.current) {
-        speechId.current = null;
-        stopSpeaking();
-      }
-    };
-  }, [childId]);
-
   const currentPlan = plan && plan.child_id === childId ? plan : null;
   if (!currentPlan) {
     if (failed) {
@@ -96,35 +82,6 @@ export function DailyAdventureCard({
   const { steps, done, next, title, hint, reward, speech, night } = presentAdventure(currentPlan, hiddenStudios);
   if (!steps.length && !night) return null;
 
-  const toggleVoice = async () => {
-    if (speechId.current) {
-      speechId.current = null;
-      stopSpeaking();
-      setSpeaking(false);
-      return;
-    }
-    const id = Symbol();
-    speechId.current = id;
-    setSpeaking(true);
-    setVoiceFailed(false);
-    const prevEpoch = getSpeechEpoch();
-    try {
-      const speechPromise = speakText(`${childName}，${speech}`, "zh-CN", { style: "story_zh" });
-      const epoch = getSpeechEpoch();
-      const completed = await speechPromise;
-      if (!completed && speechId.current === id && epoch !== prevEpoch && getSpeechEpoch() === epoch) {
-        setVoiceFailed(true);
-      }
-    } catch {
-      if (speechId.current === id) setVoiceFailed(true);
-    } finally {
-      if (speechId.current === id) {
-        speechId.current = null;
-        setSpeaking(false);
-      }
-    }
-  };
-
   const Icon = night ? MoonStar : next ? Compass : CheckCircle2;
   return (
     <section aria-label={title} className={`paper-card rounded-3xl border p-3.5 sm:p-5 ${night
@@ -137,13 +94,8 @@ export function DailyAdventureCard({
           </h2>
           <p className="mt-1 text-sm font-semibold">{hint}</p>
         </div>
-        <button type="button" aria-label={speaking ? "停止朗读" : "听听今天可以玩什么"}
-          onClick={() => void toggleVoice()}
-          className="grid size-12 shrink-0 place-items-center rounded-full bg-white shadow-sm ring-1 ring-black/10 active:scale-95">
-          {speaking ? <Square size={18} fill="currentColor" /> : <Volume2 size={23} />}
-        </button>
+        <ReadAloudButton label="听听今天可以玩什么" prompt={`${childName}，${speech}`} />
       </div>
-      {voiceFailed && <p role="status" className="mt-2 text-sm">声音暂时没能播放，点喇叭再试试。</p>}
 
       {!night && (
         <div className="mt-3 flex items-center gap-3">

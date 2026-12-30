@@ -1,9 +1,9 @@
-import { Sparkles, Volume2 } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import type { ReactElement } from "react";
 import type { StudioChoice } from "../data/studioCatalog";
 import { resolveReviewItemRoute } from "../services/reviewRouting";
 import { playTapPop } from "../speech/soundEffects";
-import { speakText } from "../speech/speechBridge";
+import { ReadAloudButton } from "./ReadAloudButton";
 import type { ResumeCursor, ReviewItem, ReviewQueueSummary } from "../types/api";
 
 interface Props {
@@ -84,17 +84,7 @@ export function TodayReviewBanner({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          aria-label="听今日复习提醒"
-          onClick={() => {
-            playTapPop();
-            void speakText(voicePrompt, "zh-CN", { style: "story_zh" });
-          }}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-[#2B241E]/20 bg-white text-[#2B241E] transition hover:bg-[#F6D58E]"
-        >
-          <Volume2 className="h-4 w-4" />
-        </button>
+        <ReadAloudButton label="听今日复习提醒" prompt={voicePrompt} />
 
         {hasMath && (
           <button

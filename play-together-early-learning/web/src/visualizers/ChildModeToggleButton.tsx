@@ -1,5 +1,6 @@
 import { RefreshCw } from "lucide-react";
 import { type ReactElement, useState } from "react";
+import { stopSpeaking } from "../speech/speechBridge";
 import { playTapPop } from "../speech/soundEffects";
 import type { AgeInteractionMode } from "../types/api";
 import { ParentPinGateModal } from "./ParentPinGateModal";
@@ -28,13 +29,14 @@ export function ChildModeToggleControl({
         aria-expanded={confirmOpen}
         disabled={switchingMode}
         onClick={() => {
+          stopSpeaking();
           playTapPop();
           setConfirmOpen((open) => !open);
         }}
-        className="inline-flex items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
+        className="ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[#2B241E]/18 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#68594B] transition hover:bg-[#F3EAD8] disabled:opacity-50"
       >
         <RefreshCw className={`h-3.5 w-3.5 ${switchingMode ? "animate-spin" : ""}`} />
-        {isDirector ? "陪玩模式" : "点玩模式"} · 家长切换
+        {isDirector ? "亲子陪玩" : "自主探索"} · 家长切换
       </button>
 
       {confirmOpen && (
@@ -46,14 +48,14 @@ export function ChildModeToggleControl({
           </p>
           <button
             type="button"
-            className="min-h-10 px-3 text-sm font-bold text-[#68594B]"
+            className="min-h-11 px-3 text-sm font-bold text-[#68594B]"
             onClick={() => setConfirmOpen(false)}
           >
             保持原样
           </button>
           <button
             type="button"
-            className="min-h-10 rounded-full bg-[#327451] px-5 text-sm font-bold text-white"
+            className="min-h-11 rounded-full bg-[#327451] px-5 text-sm font-bold text-white"
             onClick={() => {
               setConfirmOpen(false);
               if (consoleLockEnabled) {

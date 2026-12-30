@@ -100,7 +100,9 @@ test("DailyAdventureCard preserves loaded plan on refresh error and hides checkm
   assert.match(card, /const currentPlan = plan && plan\.child_id === childId \? plan : null;/);
   assert.match(card, /if \(!currentPlan\)/);
   assert.match(card, /step\.completed && !night/);
-  assert.match(card, /getSpeechEpoch\(\) === epoch/);
+  assert.match(card, /<ReadAloudButton /);
+  const reader = fs.readFileSync(path.join(WEB_ROOT, "src/visualizers/ReadAloudButton.tsx"), "utf8");
+  assert.match(reader, /!completed && epoch === getSpeechEpoch\(\)/);
 });
 
 test("firstChildWithStudio skips children who hid the target studio", () => {

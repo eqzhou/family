@@ -1,0 +1,99 @@
+"""Child hub journeys for the isolated Playwright smoke suite."""
+
+from playwright.sync_api import Page, Route, expect
+
+
+def _check_narration_pause(page: Page) -> None:
+    # Keep narration pending so this tests cancellation without real audio or TTS.
+    page.evaluate("""() => {
+        const original = window.fetch;
+        window.fetch = (url, options) => {
+            if (url !== "/api/speech/tts") return original(url, options);
+            window.fetch = original;
+            window.narrationSignal = options.signal;
+            return new Promise((resolve, reject) => {
+                options.signal.addEventListener("abort", () => reject(options.signal.reason));
+            });
+        };
+    }""")
+    page.get_by_role("button", name="听听今天可以玩什么").click()
+    page.wait_for_function("!!window.narrationSignal")
+    page.evaluate("""() => {
+        Object.defineProperty(document, 'hidden', {value: true, configurable: true});
+        document.dispatchEvent(new Event('visibilitychange'));
+        delete document.hidden;
+    }""")
+    expect(page.get_by_role("button", name="停止朗读")).not_to_be_visible()
+    assert page.evaluate("window.narrationSignal.aborted")
+    expect(page.get_by_text("点我重试")).not_to_be_visible()
+
+
+def check_toddler_mode_switch(page: Page) -> None:
+    child: dict[str, object] = {}
+
+    def toddler_profile(route: Route) -> None:
+        data = route.fetch().json()
+        data["children"][0].update(age_years=3, mode="explorer")
+        child.update(data["children"][0])
+        data["parent_pin_status"] = {"console_lock_enabled": False}
+        route.fulfill(json=data)
+
+    def change_mode(route: Route) -> None:
+        child.update(mode=route.request.post_data_json["mode"])
+        route.fulfill(json=child)
+
+    page.route("**/api/bootstrap", toddler_profile, times=1)
+    page.route("**/api/parent/profile/*", change_mode, times=2)
+    page.reload()
+    page.get_by_role("button", name="进入朵朵乐园").click()
+    math = page.get_by_role("button", name="数学", exact=True)
+    math.click()
+    expand = page.get_by_role("button", name="和大人一起玩进阶游戏")
+    expand.click()
+    advanced = page.get_by_text("数学闯关屋", exact=True)
+    expect(advanced).to_be_visible()
+    for mode in ("亲子陪玩", "自主探索"):
+        page.get_by_role("button", name="家长切换").click()
+        page.get_by_role("button", name="确认切换").click()
+        expect(page.get_by_role("button", name=f"{mode} · 家长切换")).to_be_visible()
+    expect(math).to_have_attribute("aria-pressed", "true")
+    expect(expand).to_be_visible()
+    expect(advanced).not_to_be_visible()
+    assert page.evaluate("history.state.hubExpanded") is False
+
+
+def check_hub_journeys(page: Page) -> None:
+    _check_narration_pause(page)
+
+    # 3. Companion studios smoke: 故事窝 / 小脚印 / 家庭时光 / 周末亲子
+    studio_checks = (
+        ("睡前哄睡", "返回分科工坊"),
+        ("成长时间轴", "工坊"),
+        ("亲子打卡", "工坊"),
+        ("零屏出游", "返回"),
+    )
+    stories = page.get_by_role("button", name="读和画", exact=True)
+    for studio_title, back_label in studio_checks:
+        if studio_title == "睡前哄睡":
+            stories.click()
+            expect(page.get_by_text("有声单词墙", exact=True)).not_to_be_visible()
+        studio_btn = page.get_by_role("button", name=studio_title, exact=False).first
+        expect(studio_btn).to_be_visible(timeout=10_000)
+        hub_depth = page.evaluate("history.state.depth")
+        studio_btn.click()
+        back_btn = page.get_by_role("button", name=back_label, exact=True).first
+        expect(back_btn).to_be_visible(timeout=10_000)
+        if studio_title == "睡前哄睡":
+            page.go_back()
+            expect(studio_btn).to_be_visible()
+            page.go_forward()
+            expect(back_btn).to_be_visible()
+            expect(page.locator("html")).to_have_attribute("data-theme", "bedtime")
+        back_btn.click()
+        if studio_title == "睡前哄睡":
+            expect(stories).to_have_attribute("aria-pressed", "true")
+            page.get_by_role("button", name="全部", exact=True).click()
+        expect(page.get_by_text("家庭时光陪伴与小脚印成长册")).to_be_visible(timeout=10_000)
+
+        assert page.evaluate("history.state.depth") == hub_depth
+        assert page.evaluate("window.scrollY") == 0

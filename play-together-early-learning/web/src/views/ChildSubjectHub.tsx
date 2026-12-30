@@ -1,8 +1,11 @@
-import { ArrowLeft, Award, Star, Volume2 } from "lucide-react";
-import { type ReactElement, useState } from "react";
+import { ArrowLeft, Award, Star } from "lucide-react";
+import { type ReactElement, useCallback, useEffect, useState } from "react";
 import { buildStudioCatalog, type StudioChoice } from "../data/studioCatalog";
 import { visibleResume, visibleReviews } from "../services/hubActivities";
-import { speakText } from "../speech/speechBridge";
+import { stopSpeaking } from "../speech/speechBridge";
+import { hubTopics, studioTopic, TOPICS, type TopicFilter } from "../services/hubTopics";
+import { HubTopicPicker } from "../visualizers/HubTopicPicker";
+import { ReadAloudButton } from "../visualizers/ReadAloudButton";
 import { playTapPop } from "../speech/soundEffects";
 import type {
   AgeInteractionMode,
@@ -16,7 +19,7 @@ import type {
 import { ChildModeToggleControl } from "../visualizers/ChildModeToggleButton";
 import { ContinueLearningBanner } from "../visualizers/ContinueLearningBanner";
 import { DailyAdventureCard } from "../visualizers/DailyAdventureCard";
-import { type CompanionGroupRow, HubCompanionSection } from "../visualizers/HubCompanionSection";
+import { HubStudioCard, HubCompanionSection } from "../visualizers/HubCompanionSection";
 import { StarJarModal } from "../visualizers/StarJarModal";
 import { TokenIllustration } from "../visualizers/SvgIcons";
 import { TodayReviewBanner } from "../visualizers/TodayReviewBanner";
@@ -57,148 +60,97 @@ export function ChildSubjectHub({
   onBackHome,
 }: Props): ReactElement {
   const [starJarOpen, setStarJarOpen] = useState(false);
-  const [showMore, setShowMore] = useState(false);
   const isDirector = child.mode === "director";
   const isToddler = child.age_years <= 4.5;
   const allCards = buildStudioCatalog(child);
+  const [{ topic, showMore }, setFilter] = useState<{ topic: TopicFilter; showMore: boolean }>(() => {
+    const entry = window.history.state;
+    if (entry?.familyRoute?.kind !== "hub" || entry.familyRoute.childId !== child.id) {
+      return { topic: "all", showMore: false };
+    }
+    return {
+      topic: TOPICS.find(item => item.id === entry.hubTopic)?.id ?? "all",
+      showMore: entry.hubExpanded === true && !isDirector && isToddler,
+    };
+  });
+  const { selected, topics, hasAdvanced, featuredIds, groupRows, empty } = hubTopics(child, topic, showMore);
+  const all = selected === "all";
   const resumeState = visibleResume(child, resume);
   const reviewQueue = visibleReviews(child, queue);
-  const showReview = !isDirector && (!isToddler || showMore) && reviewQueue && reviewQueue.due_total > 0;
+  const showReview = all && !isDirector && (!isToddler || showMore) && reviewQueue && reviewQueue.due_total > 0;
+  const canExpand = hasAdvanced || (all && isToddler && !isDirector && Boolean(reviewQueue));
 
-  const hiddenSet = new Set<string>(child.hidden_studios ?? []);
-  const hasToddlerMore =
-    Boolean(reviewQueue && reviewQueue.due_total > 0) ||
-    (["math", "english", "spatial_time", "forest_theater", "math_lab", "phonics_lab"] as const).some(
-      (id) => !hiddenSet.has(id),
-    );
-  const featuredCandidates: StudioChoice[] = isDirector
-    ? ["math", "english"]
-    : isToddler
-    ? ["toddler_play", "toddler_english"]
-    : ["math_lab", "phonics_lab"];
-  const featuredIds = featuredCandidates.filter((id) => !hiddenSet.has(id));
+  const selectTopic = useCallback((next: TopicFilter, expanded = showMore) => {
+    stopSpeaking();
+    setFilter({ topic: next, showMore: expanded });
+    // Keep a filter only on this visit, without adding a browser Back step.
+    const entry = window.history.state;
+    if (entry?.familyRoute?.kind !== "hub" || entry.familyRoute.childId !== child.id) return;
+    try {
+      window.history.replaceState({ ...entry, hubTopic: next, hubExpanded: expanded }, "");
+    } catch (error) {
+      console.warn("无法保留工坊分类，本次仍可切换", error);
+    }
+  }, [child.id, showMore]);
 
-  const rawRows: CompanionGroupRow[] = [];
-  if (isDirector) {
-    rawRows.push({
-      heading: "亲子互动工坊",
-      ids: isToddler
-        ? ["toddler_play", "toddler_english", "forest_theater"]
-        : ["math_lab", "phonics_lab", "spatial_time", "forest_theater"],
-    });
-  } else if (!isToddler || showMore) {
-    rawRows.push({ heading: "分科学习", ids: ["math", "english"] });
-    rawRows.push({ heading: "空间与英语对话", ids: ["spatial_time", "forest_theater"] });
-    if (isToddler) rawRows.push({ heading: "进阶探索", ids: ["math_lab", "phonics_lab"] });
-  }
-  rawRows.push({
-    heading: "绘本共读、故事窝与涂鸦创作",
-    ids: ["storybook", "bedtime_nest", "drawing_book", "vocab_wall"],
-  });
-  rawRows.push({
-    heading: "家庭时光陪伴与小脚印成长册",
-    ids: ["family_moments", "growth_album", "weekend_outing"],
-  });
-  const groupRows = rawRows
-    .map((row) => ({ ...row, ids: row.ids.filter((id) => !hiddenSet.has(id)) }))
-    .filter((row) => row.ids.length > 0);
+  // A successful profile change can invalidate the history entry as well as the open cards.
+  useEffect(() => {
+    const expanded = showMore && isToddler && !isDirector;
+    if (selected !== topic || expanded !== showMore) selectTopic(selected, expanded);
+  }, [isDirector, isToddler, selected, topic, showMore, selectTopic]);
 
   return (
     <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-4 px-3 pb-10 sm:gap-6 pt-3 sm:px-8 sm:pt-5">
-      <header className="relative z-20 md:sticky md:top-2 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/90 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
-        <button
-          type="button"
-          onClick={() => {
-            playTapPop();
-            onBackHome();
-          }}
-          className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
-        >
-          <ArrowLeft className="h-4 w-4" /> 返回门厅
+      <header className="flex flex-wrap items-center justify-between gap-1 sm:gap-3">
+        <button type="button" aria-label="返回门厅" onClick={() => { playTapPop(); onBackHome(); }}
+          className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[#D9CFBC] bg-[#FFFDF8] px-3 text-sm font-bold hover:bg-[#F3EAD8]">
+          <ArrowLeft aria-hidden className="size-4" /> 门厅
         </button>
-
-        <div className="flex flex-wrap items-center gap-2 [&>button]:min-h-11">
-          <button
-            type="button"
-            onClick={() => {
-              playTapPop();
-              setStarJarOpen(true);
-            }}
-            className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-full border-[#D89216]/50 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] hover:bg-[#FCE8B2]"
-          >
-            <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
-            星星罐 {starSummary?.available_stars ?? 0}
-            {(starSummary?.today_earned ?? 0) > 0 && (
-              <span className="text-[#388660]">· 今日 +{starSummary?.today_earned}</span>
-            )}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+          <button type="button" onClick={() => { stopSpeaking(); playTapPop(); setStarJarOpen(true); }}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[#E9C57B] bg-[#FFF3CD] px-2.5 text-sm font-extrabold text-[#74490A] hover:bg-[#FCE8B2]">
+            <Star aria-hidden className="size-4 fill-[#F2B536] text-[#AB680D]" />
+            星星罐 {starSummary?.available_stars ?? "—"}
+            {!!starSummary?.today_earned && <span className="hidden text-[#286144] sm:inline">· 今日 +{starSummary.today_earned}</span>}
           </button>
-
           {onOpenStickerAlbum && (
-            <button
-              type="button"
-              onClick={() => {
-                playTapPop();
-                onOpenStickerAlbum();
-              }}
-              className="tactile-btn inline-flex min-h-11 items-center gap-1.5 rounded-full border-[#2B241E]/20 bg-[#FFFDF8] px-3.5 py-1.5 text-xs font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
-            >
-              <Award className="h-3.5 w-3.5 text-[#D96B43]" /> 贴纸册
+            <button type="button" onClick={() => { playTapPop(); onOpenStickerAlbum(); }}
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[#D9CFBC] bg-[#FFFDF8] px-2.5 text-sm font-bold hover:bg-[#F3EAD8]">
+              <Award aria-hidden className="size-4 text-[#B74D29]" /> 贴纸册
             </button>
           )}
-
-          <ChildModeToggleControl
-            isDirector={isDirector}
-            switchingMode={switchingMode}
-            consoleLockEnabled={consoleLockEnabled}
-            onToggleMode={onToggleMode}
-          />
         </div>
       </header>
 
-      {errorMsg && (
-        <div className="rounded-2xl border-2 border-[#D96B43] bg-[#FFF5EE] px-4 py-3 text-sm font-bold text-[#D96B43]">
-          {errorMsg}
-        </div>
-      )}
+      {errorMsg && <div role="alert" className="rounded-2xl bg-[#FFF5EE] p-4 font-bold text-[#9C441F]">{errorMsg}</div>}
 
-      <section className="paper-card flex items-center justify-between gap-4 rounded-3xl px-5 py-4 sm:px-7">
-        <div className="flex min-w-0 items-center gap-3 [overflow-wrap:anywhere] max-sm:[&>img]:max-w-14 max-sm:[&>img]:max-h-14">
-          <TokenIllustration
-            iconKey={isToddler ? "hero_brother_scene" : "hero_sister_scene"}
-            size={84}
-          />
-          <div>
-            <h1 className="flex items-center gap-2 text-xl font-extrabold text-[#2B241E] sm:text-3xl">
-              <span
-                aria-hidden="true"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FEF6E0] text-xl ring-1 ring-[#2B241E]/12 sm:h-11 sm:w-11 sm:text-2xl"
-              >
-                {child.avatar_emoji || "🌟"}
-              </span>
-              <span>{child.display_name}，想玩什么？</span>
-            </h1>
-            <p className="mt-1 text-xs font-semibold text-[#68594B] sm:text-sm">
-              点卡片开始，点喇叭听一听。
-            </p>
-          </div>
+      <section className={`flex flex-wrap items-center gap-2 rounded-[1.75rem] bg-gradient-to-br p-3 sm:gap-4 sm:px-6 ${isToddler
+        ? "from-[#D6EDDB] to-[#FFF4D5]" : "from-[#FFE2BD] to-[#FFF5E6]"}`}>
+        <span className="shrink-0 max-sm:[&>img]:size-16!">
+          <TokenIllustration iconKey={isToddler ? "hero_brother_scene" : "hero_sister_scene"} size={92} />
+        </span>
+        <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          <h1 className="text-xl font-extrabold leading-tight sm:text-3xl">
+            <span aria-hidden className="mr-1 text-lg">{child.avatar_emoji || "🌟"}</span>
+            {child.display_name}的{isToddler ? "乐园" : "工坊"}
+          </h1>
+          <p className="mt-1 text-sm font-semibold text-[#68594B]">
+            {empty ? "今天可以和家人一起玩。" : "点卡片玩，点喇叭听。"}
+          </p>
         </div>
-        <button
-          type="button"
-          aria-label="听欢迎语音"
-          onClick={() =>
-            void speakText(
-              `${child.display_name}你好呀！点下面你喜欢的彩色卡片，就可以开始玩啦！`,
-              "zh-CN",
-              { style: "story_zh" },
-            )
-          }
-          className="tactile-btn flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-[#2B241E] bg-[#F6D58E] text-[#2B241E]"
-        >
-          <Volume2 className="h-6 w-6" />
-        </button>
+        <ReadAloudButton label="听欢迎语音" prompt={empty
+          ? `${child.display_name}，今天和家人一起玩吧。`
+          : `${child.display_name}，你好呀！点喜欢的卡片开始玩，点小喇叭听介绍。`} />
+        <div className="flex basis-full flex-wrap items-center justify-between gap-1.5 md:basis-auto md:justify-end">
+          {!!starSummary?.today_earned && <span className="pl-2 text-xs font-bold text-[#286144] sm:hidden">今天收集了 {starSummary.today_earned} 颗星</span>}
+          <ChildModeToggleControl isDirector={isDirector} switchingMode={switchingMode}
+            consoleLockEnabled={consoleLockEnabled} onToggleMode={onToggleMode} />
+        </div>
       </section>
 
-      {resumeState && (
+      <HubTopicPicker topics={topics} selected={selected} onSelect={selectTopic} />
+
+      {resumeState && (all || studioTopic[resumeState.studio] === selected) && (
         <ContinueLearningBanner
           childName={child.display_name}
           resume={resumeState}
@@ -210,16 +162,18 @@ export function ChildSubjectHub({
         />
       )}
 
-      <DailyAdventureCard
-        childId={child.id}
-        hiddenStudios={child.hidden_studios}
-        childName={child.display_name}
-        onOpenStep={(studio, cursor) => {
-          if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
-          else onSelectStudio(studio);
-        }}
-        onGrandSlamAwarded={onStarsUpdated}
-      />
+      <div className={all ? "contents" : "hidden"}>
+        <DailyAdventureCard
+          childId={child.id}
+          hiddenStudios={child.hidden_studios}
+          childName={child.display_name}
+          onOpenStep={(studio, cursor) => {
+            if (cursor && onResumeStudio) onResumeStudio(studio, cursor);
+            else onSelectStudio(studio);
+          }}
+          onGrandSlamAwarded={onStarsUpdated}
+        />
+      </div>
 
       {showReview && (
         <TodayReviewBanner
@@ -232,85 +186,28 @@ export function ChildSubjectHub({
         />
       )}
 
-      {/* Featured Dual Core Studios */}
       {featuredIds.length > 0 && (
-      <section className={`grid grid-cols-1 gap-4 ${featuredIds.length > 1 ? "sm:grid-cols-2" : ""}`}>
-        {featuredIds.map((id) => {
-          const st = allCards[id];
-          const isLastStudio = resumeState?.studio === st.id;
-          return (
-            <div
-              key={st.id}
-              className={`paper-card paper-card-hover group relative flex flex-col justify-between rounded-3xl p-5 sm:p-6 ${st.cardBg}`}
-            >
-              <button
-                type="button"
-                aria-label={`听一听${st.title}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  playTapPop();
-                  void speakText(st.voiceLabel, "zh-CN", { style: "story_zh" });
-                }}
-                className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-[#2B241E]/18 bg-white/90 text-[#2B241E] shadow-2xs transition hover:scale-110 hover:bg-[#F6D58E]"
-              >
-                <Volume2 className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playTapPop();
-                  onSelectStudio(st.id);
-                }}
-                className="flex h-full flex-col items-start justify-between gap-4 text-left"
-              >
-                <div className="flex w-full items-center gap-4 pr-10">
-                  <div className="transition duration-300 group-hover:scale-105">
-                    <TokenIllustration iconKey={st.artIcon} size={86} />
-                  </div>
-                  <div className="flex flex-col items-start gap-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className={`rounded-full px-3 py-0.5 text-xs font-extrabold ${st.badgeBg}`}>
-                        {st.badge}
-                      </span>
-                      {isLastStudio && (
-                        <span className="rounded-full bg-[#DDF2E5] px-2.5 py-0.5 text-[11px] font-extrabold text-[#225C3E]">
-                          上次玩过
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="text-2xl font-extrabold text-[#2B241E]">{st.title}</h2>
-                  </div>
-                </div>
-
-                <p className="text-sm font-semibold leading-relaxed text-[#68594B]">{st.subtitle}</p>
-
-                <span
-                  className={`inline-flex items-center rounded-full px-5 py-2 text-sm font-extrabold shadow-xs transition group-hover:scale-103 ${st.ctaColor}`}
-                >
-                  马上进去玩 →
-                </span>
-              </button>
-            </div>
-          );
-        })}
-      </section>
+        <section aria-label="推荐活动" className={`grid gap-3 ${featuredIds.length > 1 ? "md:grid-cols-2" : ""}`}>
+          {featuredIds.map(id => (
+            <HubStudioCard key={id} card={allCards[id]} featured last={resumeState?.studio === id} onSelect={onSelectStudio} />
+          ))}
+        </section>
       )}
 
-      {isToddler && !isDirector && hasToddlerMore && (
-        <button type="button" aria-expanded={showMore} onClick={() => { playTapPop(); setShowMore((open) => !open); }}
+      {canExpand && (
+        <button type="button" aria-expanded={showMore} onClick={() => { playTapPop(); selectTopic(selected, !showMore); }}
           className="min-h-12 self-center rounded-full border border-[#68594B]/30 bg-[#FFFDF8] px-6 font-bold text-[#68594B]">
           {showMore ? "收起进阶游戏" : "和大人一起玩进阶游戏"}
         </button>
       )}
 
-      {/* Clean Domain-Grouped Companion Studios */}
-      <HubCompanionSection
-        rows={groupRows}
-        allCards={allCards}
-        lastStudio={resumeState?.studio}
-        onSelectStudio={onSelectStudio}
-      />
+      <HubCompanionSection rows={groupRows} allCards={allCards}
+        lastStudio={resumeState?.studio} onSelectStudio={onSelectStudio} />
+      {empty && !resumeState && (
+        <p className="paper-card rounded-3xl p-5 text-center font-semibold text-[#68594B]">
+          暂时没有开放的活动。家长可以在学习档案里选择要显示的活动。
+        </p>
+      )}
       {starJarOpen && (
         <StarJarModal
           child={child}
