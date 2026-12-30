@@ -97,3 +97,40 @@ def check_hub_journeys(page: Page) -> None:
 
         assert page.evaluate("history.state.depth") == hub_depth
         assert page.evaluate("window.scrollY") == 0
+
+
+def check_vocab_rewards(page: Page) -> None:
+    page.get_by_role("button", name="英语", exact=True).click()
+    page.get_by_text("有声单词墙", exact=True).click()
+    page.get_by_role("button", name="听发音 red", exact=True).wait_for()
+    # Keep the checks independent of microphone permissions and real speech services.
+    page.evaluate("""() => {
+        Object.defineProperty(window, "MediaRecorder", {value: undefined, configurable: true});
+        const original = window.fetch;
+        window.vocabWrites = [];
+        window.fetch = (url, options) => {
+            if (url === "/api/speech/tts") {
+                const {text} = JSON.parse(options.body);
+                if (text.startsWith("Find: ")) window.findWord = text.slice(6, -1);
+                return Promise.resolve(new Response(null, {status: 204}));
+            }
+            if (url.endsWith("/lab/record") || url.endsWith("/stars/award")) {
+                window.vocabWrites.push(url);
+                return Promise.reject(new Error("offline"));
+            }
+            return original(url, options);
+        };
+    }""")
+    page.get_by_role("button", name="颜色", exact=True).click()
+    page.get_by_role("button", name="跟读", exact=True).click()
+    page.get_by_role("button", name="我读出来啦").click()
+    expect(page.get_by_role("button", name="下一张看图说")).to_be_visible()
+    assert page.evaluate("window.vocabWrites") == []
+
+    page.get_by_role("button", name="听音找卡").click()
+    page.wait_for_function("!!window.findWord")
+    target = page.evaluate("window.findWord")
+    page.locator(f'button[aria-label^="图画选项"] img[src*="/color_{target}."]').click()
+    expect(page.get_by_text("测验进度暂时没同步", exact=False)).to_be_visible()
+    writes = page.evaluate("window.vocabWrites")
+    assert len(writes) == 1 and writes[0].endswith("/lab/record"), writes

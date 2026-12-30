@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { saveVocabPractice, type PracticeResult } from "./vocabPractice";
+import { getCurrentUserId } from "./userScope";
+import { listeningGroup } from "./vocabQuiz";
 import { apiClient } from "./apiClient";
 import { speakText, stopSpeaking } from "../speech/speechBridge";
 import { playMarimbaStep } from "../speech/soundEffects";
@@ -11,8 +14,11 @@ export function useVocabWallState(
 ) {
   const [words, setWords] = useState<VocabWallItem[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [failedWord, setFailedWord] = useState<string | null>(null);
   const [listenNotice, setListenNotice] = useState("");
-  const [autoPlaying, setAutoPlaying] = useState(false);
+  const [playing, setPlaying] = useState<{ item: VocabWallItem; index: number; total: number } | null>(null);
+  const [nextId, setNextId] = useState<string | null>(null);
+  const [finished, setFinished] = useState(0);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -23,14 +29,19 @@ export function useVocabWallState(
   const stopContinuousListen = () => {
     autoSeqRef.current += 1;
     setListenNotice("");
-    setAutoPlaying(false);
+    setPlaying(null);
     setSpeakingId(null);
     stopSpeaking();
   };
 
   useEffect(() => {
     mountedRef.current = true;
+    const pause = () => {
+      if (document.hidden) stopContinuousListen();
+    };
+    document.addEventListener("visibilitychange", pause);
     return () => {
+      document.removeEventListener("visibilitychange", pause);
       mountedRef.current = false;
       autoSeqRef.current += 1;
       stopSpeaking();
@@ -59,20 +70,31 @@ export function useVocabWallState(
     };
   }, [childId, reloadSeq]);
 
-  const syncWordPractice = (wordId: string) => {
-    void apiClient
-      .practiceVocabWord(childId, wordId)
-      .then((res) => {
-        if (!mountedRef.current) return;
-        setWords((prev) =>
-          applyMasteryToVocabList(prev, wordId, res.mastery, {
-            practicedCount: res.practiced_count,
-          }),
-        );
-      })
-      .catch(() => {
-        if (mountedRef.current) setListenNotice("练习记录暂时没同步，可以继续听。");
-      });
+  const savePractice = async (
+    wordId: string, write: () => Promise<PracticeResult>, wasDueCleared = false,
+  ) => {
+    try {
+      const result = await saveVocabPractice(childId, wordId, write);
+      if (mountedRef.current) {
+        setFailedWord(previous => previous === wordId ? null : previous);
+        setWords(prev => applyMasteryToVocabList(prev, wordId, result.mastery, {
+          practicedCount: result.practiced_count, wasDueCleared,
+        }));
+      }
+      return true;
+    } catch {
+      if (mountedRef.current) setFailedWord(wordId);
+      return false;
+    }
+  };
+
+  const syncWordPractice = (wordId: string) =>
+    savePractice(wordId, () => apiClient.practiceVocabWord(childId, wordId));
+
+  const completeMatch = async (items: VocabWallItem[], award: () => void) => {
+    const user = getCurrentUserId();
+    const saved = await Promise.all(items.map(item => syncWordPractice(item.id)));
+    if (saved.length && saved.every(Boolean) && user === getCurrentUserId()) award();
   };
 
   const handleTapWord = async (item: VocabWallItem) => {
@@ -83,84 +105,67 @@ export function useVocabWallState(
     const mySeq = autoSeqRef.current;
     playMarimbaStep(item.practiced_count % 6);
     setSpeakingId(item.id);
-    const completed = await speakText(item.word, "en-US");
+    const completed = await speakText(item.word, "en-US").catch(() => false);
     if (mountedRef.current && autoSeqRef.current === mySeq) {
-      if (completed) syncWordPractice(item.id);
+      if (completed) void syncWordPractice(item.id);
       else setListenNotice("声音没播完，点图卡再听一次吧。");
       setSpeakingId((cur) => (cur === item.id ? null : cur));
     }
   };
 
-  const toggleAutoListen = async (items: readonly VocabWallItem[]) => {
-    if (autoPlaying) {
-      stopContinuousListen();
-      return;
-    }
-    if (items.length === 0) return;
+  const resetListening = () => {
     stopContinuousListen();
-    const token = autoSeqRef.current;
-    setAutoPlaying(true);
-    for (const item of items) {
-      if (!mountedRef.current || autoSeqRef.current !== token) break;
-      setSpeakingId(item.id);
-      const ok = await speakText(item.word, "en-US");
-      if (!mountedRef.current || autoSeqRef.current !== token) break;
-      if (!ok) {
-        setListenNotice("连播已暂停，点图卡可以再听一次。");
-        break;
-      }
-      syncWordPractice(item.id);
-    }
-    if (mountedRef.current && autoSeqRef.current === token) {
-      setAutoPlaying(false);
-      setSpeakingId(null);
-    }
+    setNextId(null);
+    setFinished(0);
   };
 
-  const handleQuizSolved = (item: VocabWallItem, firstTry: boolean, attemptNumber: number) => {
-    void apiClient
-      .recordEnglishLabPractice(childId, {
-        skillId: item.id,
-        correct: true,
-        attemptNumber,
-        detailNote: "vocab_wall_quiz",
-      })
-      .then((res) => {
-        if (!mountedRef.current) return;
-        setWords((prev) =>
-          applyMasteryToVocabList(prev, item.id, res.mastery, {
-            wasDueCleared: attemptNumber <= 2,
-          }),
-        );
-      })
-      .catch(() => {
-        if (mountedRef.current) setListenNotice("测验进度暂时没同步，请稍后再试。");
-      });
-    if (firstTry) onFirstTryStar(item.word);
+  const toggleAutoListen = async (pool: readonly VocabWallItem[]) => {
+    stopContinuousListen();
+    if (playing || !pool.length) return;
+    const token = autoSeqRef.current;
+    const { items, followingId } = listeningGroup(pool, nextId);
+    const current = () => mountedRef.current && autoSeqRef.current === token;
+    setFinished(0);
+    for (const [index, item] of items.entries()) {
+      if (!current()) return;
+      setPlaying({ item, index, total: items.length });
+      setSpeakingId(item.id);
+      const ok = await speakText(item.word, "en-US").catch(() => false);
+      if (!current()) return;
+      if (!ok) {
+        setListenNotice("声音没播完，点连播再试一次吧。");
+        setPlaying(null);
+        setSpeakingId(null);
+        return;
+      }
+      void syncWordPractice(item.id);
+      setNextId(items[index + 1]?.id ?? followingId);
+      if (index < items.length - 1) await new Promise(resolve => window.setTimeout(resolve, 650));
+    }
+    setPlaying(null);
+    setSpeakingId(null);
+    setFinished(items.length);
+  };
+
+  const handleQuizSolved = async (item: VocabWallItem, firstTry: boolean, attemptNumber: number) => {
+    const user = getCurrentUserId();
+    const saved = await savePractice(item.id, () => apiClient.recordEnglishLabPractice(childId, {
+      skillId: item.id, correct: true, attemptNumber, detailNote: "vocab_wall_quiz",
+    }), attemptNumber <= 2);
+    if (saved && firstTry && attemptNumber === 1 && user === getCurrentUserId()) onFirstTryStar(item.word);
   };
 
   const handleQuizWrong = (target: VocabWallItem, picked: VocabWallItem, attemptNumber: number) => {
-    void apiClient
-      .recordEnglishLabPractice(childId, {
-        skillId: target.id,
-        correct: false,
-        attemptNumber,
-        detailNote: `vocab_wall_miss:${picked.word}`,
-      })
-      .then((res) => {
-        if (!mountedRef.current) return;
-        setWords((prev) => applyMasteryToVocabList(prev, target.id, res.mastery));
-      })
-      .catch(() => {
-        if (mountedRef.current) setListenNotice("练习记录暂时没同步，可以继续听。");
-      });
+    void savePractice(target.id, () => apiClient.recordEnglishLabPractice(childId, {
+      skillId: target.id, correct: false, attemptNumber, detailNote: `vocab_wall_miss:${picked.word}`,
+    }));
   };
 
   return {
     words,
     loaded,
-    listenNotice,
-    autoPlaying,
+    listenNotice: listenNotice || (failedWord ? "测验进度暂时没同步，可以继续练习。" : ""),
+    playing, nextId, finished, resetListening, completeMatch,
     speakingId,
     loadError,
     retryLoad: () => setReloadSeq((n) => n + 1),

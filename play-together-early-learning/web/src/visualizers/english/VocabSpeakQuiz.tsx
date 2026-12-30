@@ -1,15 +1,10 @@
 import { Mic, Sparkles, Volume2 } from "lucide-react";
-import { type ReactElement, useEffect, useRef, useState } from "react";
-import { heardTargetWord } from "../../services/vocabQuiz";
-import {
-  canUseMicrophone,
-  recordAndTranscribe,
-  speakText,
-  stopSpeaking,
-} from "../../speech/speechBridge";
-import { playGentleNudge, playSuccessChime, playTapPop } from "../../speech/soundEffects";
+import { type ReactElement, useState } from "react";
+import { useVocabReading } from "../../services/useVocabReading";
+import { speakText } from "../../speech/speechBridge";
+import { playTapPop } from "../../speech/soundEffects";
 import type { VocabWallItem } from "../../types/api";
-import { TokenIllustration } from "../SvgIcons";
+import { VocabPicture } from "./VocabPicture";
 
 interface Props {
   pool: VocabWallItem[];
@@ -30,22 +25,10 @@ export function VocabSpeakQuiz({
   onResetFilters,
 }: Props): ReactElement {
   const [target, setTarget] = useState<VocabWallItem | null>(() => pickNext(pool));
-  const [recording, setRecording] = useState(false);
-  const [solved, setSolved] = useState(false);
-  const [attempts, setAttempts] = useState(0);
-  const [hintText, setHintText] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
-  const mountedRef = useRef(true);
-  const micAvailable = canUseMicrophone();
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      abortRef.current?.abort();
-      stopSpeaking();
-    };
-  }, []);
+  const reading = useVocabReading(target?.word ?? "", attempt => {
+    if (target) onSolvedWord(target, attempt === 1, attempt);
+  });
+  const { recording, done: solved, message: hintText, micAvailable } = reading;
 
   if (!target) {
     return (
@@ -54,9 +37,9 @@ export function VocabSpeakQuiz({
         <button
           type="button"
           onClick={onResetFilters}
-          className="rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-6 py-2.5 text-sm font-extrabold"
+          className="rounded-full bg-[#F6D58E] px-4 py-2.5 text-sm font-extrabold"
         >
-          查看全部词卡 →
+          用全部图卡玩
         </button>
       </section>
     );
@@ -67,73 +50,20 @@ export function VocabSpeakQuiz({
     void speakText(target.word, "en-US", { speed: 0.8 });
   };
 
-  const handleSpeakAttempt = async () => {
-    if (recording || solved) return;
-    const nextAttempt = attempts + 1;
-    setAttempts(nextAttempt);
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRecording(true);
-    setHintText("正在认真听你说英文…");
-    try {
-      const heard = await recordAndTranscribe(2800, { language: "en", signal: controller.signal });
-      if (!mountedRef.current || controller.signal.aborted) return;
-      if (heardTargetWord(heard, target.word)) {
-        playSuccessChime();
-        setSolved(true);
-        setHintText(`太棒啦！清晰读出了 “${target.word}”！`);
-        onSolvedWord(target, nextAttempt === 1, nextAttempt);
-        void speakText(`Awesome! ${target.word}!`, "en-US");
-      } else {
-        playGentleNudge();
-        setHintText(
-          heard
-            ? `听到 “${heard}” 啦～再点「听示范」跟着说一遍 “${target.word}”！`
-            : "没听清哦，大声一点再试一次，或者先听示范～",
-        );
-        void speakText(target.word, "en-US", { speed: 0.75 });
-      }
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      if (mountedRef.current) setRecording(false);
-    }
-  };
-
-  const handleSelfConfirm = () => {
-    if (solved) return;
-    const nextAttempt = attempts + 1;
-    setAttempts(nextAttempt);
-    playSuccessChime();
-    setSolved(true);
-    setHintText(`真勇敢！大声读出 “${target.word}”！`);
-    onSolvedWord(target, true, nextAttempt);
-    void speakText(`Yay! ${target.word}!`, "en-US");
-  };
-
   const handleNext = () => {
     playTapPop();
     setTarget(pickNext(pool, target.id));
-    setSolved(false);
-    setAttempts(0);
-    setHintText("");
+    reading.reset();
   };
 
   return (
-    <section className="paper-card flex flex-col items-center gap-5 rounded-3xl p-5 sm:p-7">
+    <section className="paper-card flex flex-col items-center gap-3 rounded-3xl p-3 sm:gap-5 sm:p-7">
       <span className="rounded-full bg-[#FEF6E0] px-4 py-1 text-xs font-extrabold text-[#7D520A]">
         看图开口说 · {micAvailable ? "点麦克风读出英文" : "当前无麦克风，听示范跟读即可"}
       </span>
 
-      <div className="relative flex items-center justify-center rounded-3xl border-2 border-[#2B241E] bg-[#FFF9EB] px-10 py-6">
-        <TokenIllustration iconKey={target.icon_key} size={124} tintHex={target.color_hex} />
-        {target.badge_emoji && (
-          <span
-            className="absolute -bottom-2 -right-2 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#2B241E] bg-white text-2xl shadow-sm"
-            aria-hidden="true"
-          >
-            {target.badge_emoji}
-          </span>
-        )}
+      <div className="relative flex items-center justify-center rounded-3xl bg-[#FFF4DA] px-10 py-3">
+        <VocabPicture item={target} size={124} />
       </div>
 
       <div className="text-center">
@@ -148,30 +78,32 @@ export function VocabSpeakQuiz({
       <div className="flex flex-wrap items-center justify-center gap-3">
         <button
           type="button"
+          disabled={recording}
           onClick={handleListenModel}
-          className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-5 py-2.5 text-sm font-extrabold text-[#2B241E]"
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#F6D58E] px-4 py-2.5 text-sm font-extrabold text-[#2B241E]"
         >
-          <Volume2 className="h-5 w-5" /> 听示范音
+          <Volume2 className="h-5 w-5" /> 听示范
         </button>
 
         {!solved && micAvailable && (
           <button
             type="button"
             disabled={recording}
-            onClick={() => void handleSpeakAttempt()}
-            className={`tactile-btn inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] px-6 py-2.5 text-sm font-extrabold text-white ${
+            onClick={() => void reading.record()}
+            className={`tactile-btn inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-[#2B241E] px-4 py-2.5 text-sm font-extrabold text-white ${
               recording ? "animate-pulse bg-[#D96B43]" : "bg-[#2F72B0]"
             }`}
           >
-            <Mic className="h-5 w-5" /> {recording ? "正在听你说..." : "按一下开口说"}
+            <Mic className="h-5 w-5" /> {recording ? "正在听你说..." : "开口说"}
           </button>
         )}
 
-        {!solved && !micAvailable && (
+        {!solved && reading.allowSelf && (
           <button
             type="button"
-            onClick={handleSelfConfirm}
-            className="inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-6 py-2.5 text-sm font-extrabold text-white"
+            disabled={recording}
+            onClick={reading.selfConfirm}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#28654C] px-4 py-2.5 text-sm font-extrabold text-white"
           >
             <Sparkles className="h-4 w-4" /> 我读出来啦
           </button>
@@ -181,7 +113,7 @@ export function VocabSpeakQuiz({
       {hintText && (
         <p
           role="status"
-          className={`rounded-2xl px-4 py-2 text-center text-sm font-extrabold ${
+          className={`rounded-2xl px-4 py-2 text-center text-sm font-extrabold [overflow-wrap:anywhere] ${
             solved ? "bg-[#EBF7F0] text-[#225C3E]" : "bg-[#FFF5EE] text-[#9C441F]"
           }`}
         >
@@ -193,7 +125,7 @@ export function VocabSpeakQuiz({
         <button
           type="button"
           onClick={handleNext}
-          className="animate-pop inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-8 py-3 text-base font-extrabold text-white"
+          className="animate-pop inline-flex min-h-11 items-center gap-2 rounded-full bg-[#28654C] px-8 py-3 text-base font-extrabold text-white"
         >
           <Sparkles className="h-5 w-5" /> 下一张看图说 →
         </button>

@@ -10,7 +10,7 @@ function pickRandom<T>(items: readonly T[], rng: () => number): T {
   return items[idx];
 }
 
-function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+export function shuffle<T>(items: readonly T[], rng: () => number = Math.random): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -38,6 +38,7 @@ export function buildVocabQuizRound(
   pool: readonly VocabWallItem[],
   options?: {
     previousTargetId?: string;
+    foundIds?: readonly string[];
     firstTryStreak?: number;
     rng?: () => number;
   },
@@ -48,7 +49,8 @@ export function buildVocabQuizRound(
   const streak = options?.firstTryStreak ?? 0;
 
   const nonRepeatPool = pool.filter((w) => w.id !== prevId);
-  const candidateTargets = nonRepeatPool.length > 0 ? nonRepeatPool : pool;
+  const unseen = nonRepeatPool.filter(w => !options?.foundIds?.includes(w.id));
+  const candidateTargets = unseen.length ? unseen : nonRepeatPool.length ? nonRepeatPool : pool;
   const unmastered = candidateTargets.filter((w) => w.mastery_level < 1);
   const targetPool = unmastered.length > 0 && rng() < 0.75 ? unmastered : candidateTargets;
   const target = pickRandom(targetPool, rng);
@@ -63,15 +65,42 @@ export function buildVocabQuizRound(
     rng,
   );
   // Different words can use the same picture (e.g. cat and kit).
-  const icons = new Set([target.icon_key]);
+  const icons = new Set([vocabPictureKey(target)]);
   const distractors: VocabWallItem[] = [];
   for (const card of [...sameCatDistractors, ...otherDistractors]) {
-    if (icons.has(card.icon_key)) continue;
-    icons.add(card.icon_key);
+    if (icons.has(vocabPictureKey(card))) continue;
+    icons.add(vocabPictureKey(card));
     distractors.push(card);
     if (distractors.length === desiredChoices - 1) break;
   }
   if (!distractors.length) return null;
   const choices = shuffle([target, ...distractors], rng);
   return { target, choices };
+}
+
+// Some illustration anchors are only loosely related to the word (e.g. eye → star).
+// Use the more specific pictogram consistently, including on unlabelled quiz cards.
+const pictogramWords = new Set([
+  "eye", "arm", "foot", "rain", "cloud", "wind", "snow", "rainbow", "happy", "sad",
+  "sleepy", "excited", "shoe", "coat", "dress", "bed", "chair", "pen", "map", "log", "net", "sip",
+]);
+
+export function vocabPictureKey(item: VocabWallItem): string {
+  return item.badge_emoji && pictogramWords.has(item.id) ? item.badge_emoji : item.icon_key;
+}
+
+export function memoryWords(pool: readonly VocabWallItem[], count: number, rng = Math.random) {
+  const pictures = new Set<string>();
+  return shuffle(pool, rng).filter(item => {
+    const key = vocabPictureKey(item);
+    if (pictures.has(key)) return false;
+    pictures.add(key);
+    return true;
+  }).slice(0, count);
+}
+
+export function listeningGroup(pool: readonly VocabWallItem[], nextId: string | null) {
+  const start = Math.max(0, pool.findIndex(item => item.id === nextId));
+  const items = pool.slice(start, start + 5);
+  return { items, followingId: pool[start + items.length]?.id ?? null };
 }

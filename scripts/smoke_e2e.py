@@ -23,7 +23,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Page, Route, expect, sync_playwright
-from smoke_hub import check_hub_journeys, check_toddler_mode_switch
+from smoke_hub import check_hub_journeys, check_toddler_mode_switch, check_vocab_rewards
 
 
 def _find_free_port() -> int:
@@ -270,6 +270,7 @@ def _run_journeys(page: Page, base_url: str, tmp_download_dir: Path) -> None:
     expect(enter_btn).to_be_visible(timeout=10_000)
 
     check_toddler_mode_switch(page)
+    check_vocab_rewards(page)
     assert not server_errors, f"Server 5xx errors encountered: {server_errors}"
     assert not console_errors, f"Browser console/page errors encountered: {console_errors}"
 

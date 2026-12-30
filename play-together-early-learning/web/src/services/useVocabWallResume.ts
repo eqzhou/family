@@ -6,7 +6,7 @@ import {
   VOCAB_CATEGORIES,
   VOCAB_STAGES,
   type VocabStageFilter,
-} from "../visualizers/VocabBrowseGrid";
+} from "./vocabWallFilter";
 
 export function useVocabWallResume(
   childId: string,
@@ -27,17 +27,16 @@ export function useVocabWallResume(
   const [resumeHydrated, setResumeHydrated] = useState(hasInitialFilter);
   const userFilteredRef = useRef(hasInitialFilter);
 
-  const setActiveCat = (cat: string) => {
-    onBeforeFilterChange();
+  // A late resume response must not replace a deck the child has already started.
+  const keepSelection = () => {
     userFilteredRef.current = true;
     setResumeHydrated(true);
-    setActiveCatState(cat);
   };
 
-  const setActiveStage = (stage: VocabStageFilter) => {
-    onBeforeFilterChange();
-    userFilteredRef.current = true;
-    setResumeHydrated(true);
+  const setFilters = (cat: string, stage: VocabStageFilter) => {
+    if (cat !== activeCat || stage !== activeStage) onBeforeFilterChange();
+    keepSelection();
+    setActiveCatState(cat);
     setActiveStageState(stage);
   };
 
@@ -75,5 +74,5 @@ export function useVocabWallResume(
     });
   }, [childId, activeCat, activeStage, resumeHydrated]);
 
-  return { activeCat, activeStage, setActiveCat, setActiveStage };
+  return { activeCat, activeStage, setFilters, keepSelection };
 }

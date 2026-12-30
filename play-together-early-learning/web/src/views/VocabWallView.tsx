@@ -1,13 +1,13 @@
-import { ArrowLeft, BookOpen, Grid2X2, Headphones, Mic, Play, Square, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Grid2X2, Headphones, Mic, Play, Square, Star } from "lucide-react";
 import { type ReactElement, useState } from "react";
-import { apiClient } from "../services/apiClient";
 import { readCursorString } from "../services/resumeUi";
 import { useChildStars } from "../services/useChildStars";
 import { useVocabWallResume } from "../services/useVocabWallResume";
 import { useVocabWallState } from "../services/useVocabWallState";
 import { countDueVocabWords, filterVocabWords } from "../services/vocabWallFilter";
+import { listeningGroup } from "../services/vocabQuiz";
 import { playTapPop } from "../speech/soundEffects";
-import type { ChildProfile, ChildStarSummary, ResumeCursor, VocabWallItem } from "../types/api";
+import type { ChildProfile, ChildStarSummary, ResumeCursor } from "../types/api";
 import { CelebrationBurst } from "../visualizers/CelebrationBurst";
 import { InlineRetryCard } from "../visualizers/InlineRetryCard";
 import { VocabBrowseGrid, VocabFilterBar } from "../visualizers/VocabBrowseGrid";
@@ -15,6 +15,8 @@ import { VocabListenQuizPanel } from "../visualizers/VocabListenQuizPanel";
 import { VocabDetailModal } from "../visualizers/english/VocabDetailModal";
 import { VocabMemoryMatch } from "../visualizers/english/VocabMemoryMatch";
 import { VocabSpeakQuiz } from "../visualizers/english/VocabSpeakQuiz";
+import { VocabPicture } from "../visualizers/english/VocabPicture";
+import { TokenIllustration } from "../visualizers/SvgIcons";
 
 interface Props {
   child: ChildProfile;
@@ -24,274 +26,155 @@ interface Props {
   onStartEnglishQuiz?: () => void;
 }
 
-type WallMode = "browse" | "quiz";
-type QuizMode = "listen" | "speak" | "memory";
+const modes = [
+  { id: "browse", label: "点读", Icon: BookOpen },
+  { id: "listen", label: "听音找卡", Icon: Headphones },
+  { id: "speak", label: "跟读", Icon: Mic },
+  { id: "memory", label: "配对", Icon: Grid2X2 },
+] as const;
 
 export function VocabWallView({
-  child,
-  initialCursor,
-  starSummary,
-  onBack,
-  onStartEnglishQuiz,
+  child, initialCursor, starSummary, onBack, onStartEnglishQuiz,
 }: Props): ReactElement {
   const starState = useChildStars(child.id, starSummary);
-  const [wallMode, setWallMode] = useState<WallMode>(() =>
-    readCursorString(initialCursor, "tab") === "quiz" ? "quiz" : "browse",
+  const [mode, setMode] = useState<typeof modes[number]["id"]>(() =>
+    readCursorString(initialCursor, "tab") === "quiz" ? "listen" : "browse",
   );
-  const [quizMode, setQuizMode] = useState<QuizMode>("listen");
   const [detailItemId, setDetailItemId] = useState<string | null>(null);
   const [onlyUnmastered, setOnlyUnmastered] = useState(false);
   const [onlyDueReview, setOnlyDueReview] = useState(false);
   const [onlyCvc, setOnlyCvc] = useState(false);
 
   const wall = useVocabWallState(child.id, (word) =>
-    starState.recordClientStar("vocab_wall", `单词墙听音找卡·${word}`),
+    starState.recordClientStar("vocab_wall", `单词墙英语练习·${word}`),
   );
-  const { activeCat, activeStage, setActiveCat, setActiveStage } = useVocabWallResume(
-    child.id,
-    initialCursor,
-    wall.stopContinuousListen,
+  const { activeCat, activeStage, setFilters, keepSelection } = useVocabWallResume(
+    child.id, initialCursor, wall.resetListening,
   );
-
-  const dueCount = countDueVocabWords(wall.words);
-  const filtered = filterVocabWords(wall.words, {
-    activeCat,
-    activeStage,
-    onlyUnmastered,
-    onlyDueReview,
-    onlyCvc,
-  });
-  const practicedTotal = wall.words.filter((w) => w.practiced_count > 0).length;
-  const detailItem = detailItemId ? wall.words.find((w) => w.id === detailItemId) ?? null : null;
+  const filters = { activeCat, activeStage, onlyUnmastered, onlyDueReview, onlyCvc };
+  const filtered = filterVocabWords(wall.words, filters);
+  const dueCount = countDueVocabWords(filterVocabWords(wall.words, { ...filters, onlyDueReview: false }));
+  const practiced = filtered.filter(w => w.practiced_count > 0).length;
+  const detailItem = detailItemId && wall.words.find(w => w.id === detailItemId);
   const resetFilters = () => {
-    setWallMode("browse");
-    setActiveCat("all");
-    setActiveStage("ALL");
+    if (activeCat === "all" && activeStage === "ALL") wall.resetListening();
+    setFilters("all", "ALL");
     setOnlyUnmastered(false);
     setOnlyDueReview(false);
     setOnlyCvc(false);
   };
+  const nextCount = listeningGroup(filtered, wall.nextId).items.length;
+  const { playing, finished } = wall;
+  const quizProps = { pool: filtered, onResetFilters: resetFilters };
+  const quizKey = `${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`;
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-5xl flex-col gap-5 px-4 pb-10 pt-3 sm:px-8 sm:pt-5">
+    <div className="mx-auto flex min-h-screen [@media(max-height:680px)]:gap-2 max-w-5xl flex-col gap-3 px-3 pb-10 pt-3 sm:gap-4 sm:px-8 sm:pt-5">
       <CelebrationBurst burstKey={starState.burstKey} />
-
-      <header className="sticky top-2 z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[#2B241E]/12 bg-[#FAF5EB]/92 px-3.5 py-2.5 shadow-[0_6px_20px_-8px_rgba(74,52,30,0.14)] backdrop-blur-md">
-        <button
-          type="button"
-          onClick={() => {
-            wall.stopContinuousListen();
-            onBack();
-          }}
-          className="tactile-btn inline-flex items-center gap-1.5 rounded-xl border-[#2B241E]/22 bg-[#FFFDF8] px-3.5 py-1.5 text-sm font-extrabold text-[#2B241E] hover:bg-[#F3EAD8]"
-        >
-          <ArrowLeft className="h-4 w-4" /> 工坊
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={() => { wall.stopContinuousListen(); onBack(); }}
+          className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[#D9CFBC] bg-[#FFFDF8] px-3 text-sm font-bold">
+          <ArrowLeft className="size-4" /> 工坊
         </button>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-2xl border-2 border-[#2B241E] bg-[#FAF6EE] p-1 text-xs font-extrabold">
-            <button
-              type="button"
-              aria-pressed={wallMode === "browse"}
-              onClick={() => {
-                playTapPop();
-                setWallMode("browse");
-              }}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 transition ${
-                wallMode === "browse" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" /> 图卡点读
+        <div className="flex items-center gap-2">
+          {onStartEnglishQuiz && (
+            <button type="button" onClick={() => { wall.stopContinuousListen(); onStartEnglishQuiz(); }}
+              className="inline-flex min-h-11 items-center gap-1 rounded-xl px-1 text-sm font-bold text-[#226247]">
+              英语闯关 <ArrowRight className="size-4" />
             </button>
-            <button
-              type="button"
-              aria-pressed={wallMode === "quiz"}
-              onClick={() => {
-                playTapPop();
-                wall.stopContinuousListen();
-                setWallMode("quiz");
-              }}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1 transition ${
-                wallMode === "quiz" ? "bg-[#F6D58E] text-[#2B241E]" : "text-[#68594B]"
-              }`}
-            >
-              <Headphones className="h-3.5 w-3.5" /> 听音找卡
-            </button>
-          </div>
-
-          <div
-            key={`star-${starState.burstKey}`}
-            className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#D89216]/45 bg-[#FEF6E0] px-3.5 py-1.5 text-xs font-extrabold text-[#7D520A] sm:text-sm ${
-              starState.burstKey > 0 ? "animate-star-bump" : ""
-            }`}
-          >
-            <Star className="h-4 w-4 fill-[#D89216] text-[#D89216]" />
-            星罐 {starState.availableStars}
-            {starState.sessionStars > 0 ? `（本次 +${starState.sessionStars}）` : ""}
-          </div>
+          )}
+          <span aria-label={`星罐 ${starState.availableStars} 颗，本次获得 ${starState.sessionStars} 颗`} className="inline-flex min-h-11 flex-wrap items-center gap-1 rounded-full border border-[#E9C57B] bg-[#FFF3CD] px-3 text-sm font-extrabold text-[#74490A]">
+            <Star className="size-4 fill-[#F2B536] text-[#AB680D]" />
+            {starState.availableStars}{starState.sessionStars > 0 && <span className="text-xs">本次 +{starState.sessionStars}</span>}
+          </span>
         </div>
       </header>
 
-      {starState.cappedNote && (
-        <p role="status" className="rounded-2xl bg-[#FEF6E0] px-4 py-2 text-center text-xs font-extrabold text-[#7D520A]">
-          {starState.cappedNote}
-        </p>
-      )}
-
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border-2 border-[#2B241E] bg-[#FFFDF8] px-5 py-4">
-        <div>
-          <h1 className="text-xl font-extrabold text-[#2B241E] sm:text-2xl">
-            {child.display_name}的有声图画词典
-          </h1>
-          <p className="mt-0.5 text-xs font-semibold text-[#68594B] sm:text-sm">
-            {wall.loaded
-              ? `当前显示 ${filtered.length} / ${wall.words.length} 词 · 已练习 ${practicedTotal} 词`
-              : "听一听，找一找"}
-          </p>
+      <section className="rounded-[1.75rem] bg-gradient-to-br from-[#D4EBDD] to-[#FCEDCA] p-2 sm:p-3">
+        <div className="flex items-center gap-3 px-2 pb-2 [@media(max-height:680px)]:sr-only">
+          <TokenIllustration iconKey="duck" size={64} />
+          <div className="min-w-0 [overflow-wrap:anywhere]">
+            <h1 className="text-xl font-extrabold sm:text-2xl">有声单词墙</h1>
+            <p className="mt-0.5 text-sm font-semibold text-[#435B49]">{child.display_name}，选个喜欢的玩法吧</p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {wallMode === "browse" && filtered.length > 0 && (
-            <button
-              type="button"
-              aria-pressed={wall.autoPlaying}
+        <nav aria-label="单词玩法" className="grid grid-cols-4 gap-1 rounded-3xl bg-[#FFFDF8] p-1 sm:gap-2">
+          {modes.map(({ id, label, Icon }) => (
+            <button key={id} type="button" aria-pressed={mode === id}
               onClick={() => {
+                if (id === mode) return;
                 playTapPop();
-                void wall.toggleAutoListen(filtered);
-              }}
-              className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-4 py-2 text-xs font-extrabold transition sm:text-sm ${
-                wall.autoPlaying ? "bg-[#D96B43] text-white" : "bg-[#F6D58E] text-[#2B241E]"
-              }`}
-            >
-              {wall.autoPlaying ? <Square className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
-              {wall.autoPlaying ? "停止连播" : "连播本组磨耳朵"}
-            </button>
-          )}
-          {onStartEnglishQuiz && (
-            <button
-              type="button"
-              onClick={() => {
                 wall.stopContinuousListen();
-                onStartEnglishQuiz();
+                keepSelection();
+                setMode(id);
               }}
-              className="rounded-full border-2 border-[#2B241E] bg-[#388660] px-4 py-2 text-xs font-extrabold text-white shadow-2xs sm:text-sm"
-            >
-              去英语闯关 →
+              className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-[1.25rem] text-sm font-extrabold sm:min-h-14 sm:flex-row sm:gap-2 sm:text-base ${mode === id
+                ? "bg-[#28654C] text-white shadow-sm" : "text-[#584939] hover:bg-[#F8F2E6]"}`}>
+              <Icon className="size-5" /> {label}
             </button>
-          )}
-        </div>
+          ))}
+        </nav>
       </section>
 
-      <VocabFilterBar
-        activeCat={activeCat}
-        activeStage={activeStage}
-        onlyUnmastered={onlyUnmastered}
-        onlyDueReview={onlyDueReview}
-        onlyCvc={onlyCvc}
-        dueCount={dueCount}
-        onSelectCat={setActiveCat}
-        onSelectStage={setActiveStage}
-        onToggleUnmastered={(checked) => {
-          wall.stopContinuousListen();
-          setOnlyUnmastered(checked);
-        }}
-        onToggleDueReview={(checked) => {
-          wall.stopContinuousListen();
-          setOnlyDueReview(checked);
-        }}
-        onToggleCvc={(checked) => {
-          wall.stopContinuousListen();
-          setOnlyCvc(checked);
-        }}
+      {starState.cappedNote && <p role="status" className="text-center text-sm font-bold text-[#7D520A]">{starState.cappedNote}</p>}
+      <VocabFilterBar key={mode} {...filters} dueCount={dueCount}
+        onSelectCat={cat => setFilters(cat, activeStage)} onSelectStage={stage => setFilters(activeCat, stage)}
+        onToggleUnmastered={checked => { keepSelection(); wall.resetListening(); setOnlyUnmastered(checked); }}
+        onToggleDueReview={checked => { keepSelection(); wall.resetListening(); setOnlyDueReview(checked); }}
+        onToggleCvc={checked => { keepSelection(); wall.resetListening(); setOnlyCvc(checked); }}
+        onReset={resetFilters}
       />
-
-      {wall.listenNotice && (
-        <p role="status" className="text-center text-sm font-bold text-[#68594B]">
-          {wall.listenNotice}
-        </p>
-      )}
-      {wall.loadError ? (
-        <InlineRetryCard
-          message={wall.loadError}
-          onRetry={wall.retryLoad}
-          retryLabel="重新加载图画词典"
-        />
-      ) : !wall.loaded ? (
-        <p role="status" className="text-center font-bold">正在准备图卡…</p>
-      ) : wallMode === "quiz" ? (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-center justify-center gap-2">
-            {(
-              [
-                { id: "listen", label: "听词找卡", Icon: Headphones },
-                { id: "speak", label: "看图开口说", Icon: Mic },
-                { id: "memory", label: "听音翻牌配对", Icon: Grid2X2 },
-              ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={quizMode === id}
-                onClick={() => {
-                  playTapPop();
-                  setQuizMode(id);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-full border-2 border-[#2B241E] px-4 py-1.5 text-xs font-extrabold sm:text-sm ${
-                  quizMode === id
-                    ? "bg-[#388660] text-white"
-                    : "bg-[#FFFDF8] text-[#68594B] hover:bg-[#FFF9EB]"
-                }`}
-              >
-                <Icon className="h-4 w-4" /> {label}
-              </button>
-            ))}
-          </div>
-          {quizMode === "listen" ? (
-            <VocabListenQuizPanel
-              key={`listen:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
-              pool={filtered}
-              onSolvedWord={wall.handleQuizSolved}
-              onWrongPick={wall.handleQuizWrong}
-              onResetFilters={resetFilters}
-            />
-          ) : quizMode === "speak" ? (
-            <VocabSpeakQuiz
-              key={`speak:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
-              pool={filtered}
-              onSolvedWord={wall.handleQuizSolved}
-              onResetFilters={resetFilters}
-            />
-          ) : (
-            <VocabMemoryMatch
-              key={`memory:${activeCat}:${activeStage}:${onlyUnmastered}:${onlyDueReview}:${onlyCvc}`}
-              pool={filtered}
-              onCompleteRound={(matchedWords) => {
-                matchedWords.forEach((w) => {
-                  void apiClient.practiceVocabWord(child.id, w.id).catch(() => undefined);
-                });
-                starState.recordClientStar("vocab_wall", "单词墙听音翻牌配对通关");
-              }}
-              onResetFilters={resetFilters}
-            />
-          )}
-        </div>
-      ) : (
-        <VocabBrowseGrid
-          items={filtered}
-          speakingId={wall.speakingId}
-          onTapWord={(item) => void wall.handleTapWord(item)}
-          onOpenDetail={(item: VocabWallItem) => setDetailItemId(item.id)}
-        />
-      )}
-
+      {wall.listenNotice && <p role="status" className="text-center text-sm font-bold text-[#80511A]">{wall.listenNotice}</p>}
+      <div className="contents" onClickCapture={keepSelection}>
+        {wall.loadError ? (
+          <InlineRetryCard message={wall.loadError} onRetry={wall.retryLoad} retryLabel="重新加载图画词典" />
+        ) : !wall.loaded ? (
+          <p role="status" className="text-center font-bold">正在准备图卡…</p>
+        ) : mode === "listen" ? (
+          <VocabListenQuizPanel key={quizKey} {...quizProps} onSolvedWord={wall.handleQuizSolved} onWrongPick={wall.handleQuizWrong} onRest={onBack} />
+        ) : mode === "speak" ? (
+          <VocabSpeakQuiz key={quizKey} {...quizProps} onSolvedWord={wall.handleQuizSolved} />
+        ) : mode === "memory" ? (
+          <VocabMemoryMatch key={quizKey} {...quizProps}
+            onCompleteRound={matchedWords => void wall.completeMatch(matchedWords, () =>
+              starState.recordClientStar("vocab_wall", "单词墙听音翻牌配对通关"),
+            )}
+          />
+        ) : (
+          <>
+            {filtered.length > 0 && (
+              <div className="sticky top-[env(safe-area-inset-top,0px)] z-10 -mt-2 flex min-h-16 items-center justify-between gap-2 rounded-3xl border border-[#E8DCC7] bg-[#FFFDF8] px-3 py-2 shadow-sm">
+                {playing ? (
+                  <span className="flex min-w-0 items-center gap-2 font-extrabold text-[#225C3E]">
+                    <VocabPicture item={playing.item} size={44} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{playing.item.word}
+                      <span className="block text-xs font-bold">第 {playing.index + 1} / {playing.total} 张</span>
+                    </span>
+                  </span>
+                ) : (
+                  <span role="status" className="text-sm font-extrabold">
+                    {finished ? `听完 ${finished} 张啦，歇一歇` : "点图听发音"}
+                    <span className="block text-xs font-semibold text-[#68594B]">这组练过 {practiced} / {filtered.length} 张</span>
+                  </span>
+                )}
+                <button type="button" onClick={() => { playTapPop(); void wall.toggleAutoListen(filtered); }}
+                  className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 text-sm font-extrabold ${playing ? "bg-[#28654C] text-white" : "bg-[#F8D479] text-[#573B0B]"}`}>
+                  {playing ? <><Square className="size-4 fill-current" /> 停止连播</>
+                    : <><Play className="size-4 fill-current" />{wall.nextId ? "接着听" : finished ? "从头听" : "连播"} {nextCount} 张</>}
+                </button>
+              </div>
+            )}
+            <VocabBrowseGrid items={filtered} speakingId={wall.speakingId} onReset={resetFilters}
+              onTapWord={item => void wall.handleTapWord(item)}
+              onOpenDetail={item => { wall.stopContinuousListen(); setDetailItemId(item.id); }} />
+          </>
+        )}
+      </div>
       {detailItem && (
-        <VocabDetailModal
-          item={detailItem}
-          onClose={() => setDetailItemId(null)}
-          onPlayWord={(item) => void wall.handleTapWord(item)}
-          onPracticeSpeak={(item, matched) => {
-            if (matched) wall.handleQuizSolved(item, true, 1);
-            else void apiClient.practiceVocabWord(child.id, item.id).catch(() => undefined);
-          }}
+        <VocabDetailModal item={detailItem}
+          onClose={() => { wall.stopContinuousListen(); setDetailItemId(null); }}
+          onPlayWord={item => void wall.handleTapWord(item)}
+          onPracticeSpeak={(item, attempt) => wall.handleQuizSolved(item, attempt === 1, attempt)}
         />
       )}
     </div>

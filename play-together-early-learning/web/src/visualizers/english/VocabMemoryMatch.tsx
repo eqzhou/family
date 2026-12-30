@@ -1,9 +1,10 @@
-import { RotateCcw, Sparkles, Volume2 } from "lucide-react";
+import { ImageIcon, RotateCcw, Sparkles, Volume2 } from "lucide-react";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import { speakText, stopSpeaking } from "../../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../../speech/soundEffects";
 import type { VocabWallItem } from "../../types/api";
-import { TokenIllustration } from "../SvgIcons";
+import { VocabPicture } from "./VocabPicture";
+import { memoryWords, shuffle, vocabPictureKey } from "../../services/vocabQuiz";
 
 interface Props {
   pool: VocabWallItem[];
@@ -22,30 +23,13 @@ function buildMemoryDeck(pool: readonly VocabWallItem[], pairCount: number): {
   tiles: MemoryTile[];
   words: VocabWallItem[];
 } {
-  const uniqueByIcon: VocabWallItem[] = [];
-  const usedIcons = new Set<string>();
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
-  for (const w of shuffled) {
-    if (!usedIcons.has(w.icon_key)) {
-      usedIcons.add(w.icon_key);
-      uniqueByIcon.push(w);
-      if (uniqueByIcon.length >= pairCount) break;
-    }
-  }
-  if (uniqueByIcon.length < Math.min(pairCount, pool.length)) {
-    for (const w of shuffled) {
-      if (!uniqueByIcon.some((x) => x.id === w.id)) {
-        uniqueByIcon.push(w);
-        if (uniqueByIcon.length >= pairCount) break;
-      }
-    }
-  }
+  const uniqueByIcon = memoryWords(pool, pairCount);
   const tiles: MemoryTile[] = uniqueByIcon.flatMap((item) => [
     { key: `pic-${item.id}`, wordId: item.id, kind: "picture" as const, item },
     { key: `aud-${item.id}`, wordId: item.id, kind: "audio" as const, item },
   ]);
   return {
-    tiles: tiles.sort(() => Math.random() - 0.5),
+    tiles: shuffle(tiles),
     words: uniqueByIcon,
   };
 }
@@ -60,7 +44,7 @@ export function VocabMemoryMatch({
   const [flipped, setFlipped] = useState<string[]>([]);
   const [matchedIds, setMatchedIds] = useState<string[]>([]);
   const [locked, setLocked] = useState(false);
-  const [notice, setNotice] = useState("翻开一张图片卡和一张喇叭单词卡配成一对吧！");
+  const [notice, setNotice] = useState("翻一张图，再找配对的声音。");
   const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -70,18 +54,19 @@ export function VocabMemoryMatch({
     };
   }, []);
 
-  if (pool.length < 4) {
+  const pictures = new Set(pool.map(vocabPictureKey)).size;
+  if (pictures < 4) {
     return (
       <section className="paper-card flex flex-col items-center gap-4 rounded-3xl p-8 text-center">
         <p className="text-base font-extrabold text-[#2B241E]">
-          听音翻牌配对至少需要 4 张词卡，先切换回全部词库吧！
+          听音翻牌配对需要 4 张不同的图，换一组试试吧！
         </p>
         <button
           type="button"
           onClick={onResetFilters}
           className="rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-6 py-2.5 text-sm font-extrabold"
         >
-          查看全部词卡 →
+          用全部图卡玩
         </button>
       </section>
     );
@@ -89,41 +74,43 @@ export function VocabMemoryMatch({
 
   const startFresh = (nextPairs: 4 | 6) => {
     playTapPop();
+    stopSpeaking();
     if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
     setPairCount(nextPairs);
     setDeck(buildMemoryDeck(pool, Math.min(nextPairs, pool.length)));
     setFlipped([]);
     setMatchedIds([]);
     setLocked(false);
-    setNotice("翻开一张图片卡和一张喇叭单词卡配成一对吧！");
+    setNotice("翻一张图，再找配对的声音。");
   };
 
   const handleFlip = (tile: MemoryTile) => {
-    if (locked || matchedIds.includes(tile.wordId) || flipped.includes(tile.key)) return;
+    if (locked || matchedIds.includes(tile.wordId)) return;
     playTapPop();
     void speakText(tile.item.word, "en-US");
-    const nextFlipped = [...flipped, tile.key];
-    setFlipped(nextFlipped);
+    const first = deck.tiles.find(t => t.key === flipped[0]);
+    if (!first || first.kind === tile.kind) {
+      setFlipped([tile.key]);
+      setNotice(tile.kind === "picture" ? "找一张声音卡，听听看。" : "找一张图片卡，配成一对。");
+      return;
+    }
 
-    if (nextFlipped.length < 2) return;
-    const first = deck.tiles.find((t) => t.key === nextFlipped[0]);
-    if (!first) return;
-
-    if (first.wordId === tile.wordId && first.key !== tile.key) {
+    if (first.wordId === tile.wordId) {
       playSuccessChime();
       const nextMatched = [...matchedIds, tile.wordId];
       setMatchedIds(nextMatched);
       setFlipped([]);
       if (nextMatched.length >= deck.words.length) {
-        setNotice(`全部 ${deck.words.length} 对配对成功！耳朵记忆力满分！`);
+        setNotice(`${deck.words.length} 对都找到啦！`);
         onCompleteRound(deck.words);
       } else {
-        setNotice(`配对成功！“${tile.item.word}” (${nextMatched.length}/${deck.words.length})`);
+        setNotice(`${tile.item.word} 配对成功！${nextMatched.length}/${deck.words.length}`);
       }
     } else {
+      setFlipped([first.key, tile.key]);
       playGentleNudge();
       setLocked(true);
-      setNotice("差一点点～再记记位置重新翻开吧！");
+      setNotice("记住位置，再试一次吧。");
       resetTimerRef.current = window.setTimeout(() => {
         resetTimerRef.current = null;
         setFlipped([]);
@@ -135,15 +122,16 @@ export function VocabMemoryMatch({
   const allDone = matchedIds.length >= deck.words.length && deck.words.length > 0;
 
   return (
-    <section className="paper-card flex flex-col items-center gap-4 rounded-3xl p-5 sm:p-6">
+    <section className="paper-card flex flex-col items-center gap-3 rounded-3xl p-3 sm:p-6 [@media(max-height:680px)]:gap-1.5 [@media(max-height:680px)]:p-2">
       <div className="flex flex-wrap items-center justify-center gap-2">
         {([4, 6] as const).map((cnt) => (
           <button
             key={cnt}
             type="button"
-            disabled={pool.length < cnt}
-            onClick={() => startFresh(cnt)}
-            className={`rounded-full border-2 border-[#2B241E] px-4 py-1 text-xs font-extrabold disabled:opacity-40 ${
+            disabled={pictures < cnt}
+            aria-pressed={pairCount === cnt}
+            onClick={() => { if (cnt !== pairCount) startFresh(cnt); }}
+            className={`min-h-11 rounded-full border border-[#DFD4C3] px-3 py-1 text-xs font-extrabold disabled:opacity-40 ${
               pairCount === cnt ? "bg-[#F6D58E] text-[#2B241E]" : "bg-[#FFFDF8] text-[#68594B]"
             }`}
           >
@@ -153,7 +141,7 @@ export function VocabMemoryMatch({
         <button
           type="button"
           onClick={() => startFresh(pairCount)}
-          className="inline-flex items-center gap-1 rounded-full border border-[#2B241E]/25 bg-[#FAF6EE] px-3.5 py-1 text-xs font-extrabold text-[#2B241E]"
+          className="inline-flex min-h-11 items-center gap-1 rounded-full border border-[#2B241E]/25 bg-[#FAF6EE] px-3.5 py-1 text-xs font-extrabold text-[#2B241E]"
         >
           <RotateCcw className="h-3.5 w-3.5" /> 重新洗牌
         </button>
@@ -163,12 +151,8 @@ export function VocabMemoryMatch({
         {notice}
       </p>
 
-      <div
-        className={`grid w-full max-w-2xl gap-3 ${
-          deck.words.length >= 6 ? "grid-cols-3 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-4"
-        }`}
-      >
-        {deck.tiles.map((tile) => {
+      <div className="grid w-full max-w-2xl grid-cols-4 gap-2 [@media(max-height:680px)]:gap-1">
+        {deck.tiles.map((tile, index) => {
           const isMatched = matchedIds.includes(tile.wordId);
           const isOpen = isMatched || flipped.includes(tile.key);
           return (
@@ -176,34 +160,24 @@ export function VocabMemoryMatch({
               key={tile.key}
               type="button"
               disabled={isMatched}
+              aria-label={isOpen ? `${isMatched ? "已配对" : "已翻开"} ${tile.item.word}` : `第 ${index + 1} 张${tile.kind === "picture" ? "图片" : "声音"}卡`}
               onClick={() => handleFlip(tile)}
-              className={`relative flex h-28 flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center transition active:scale-95 ${
+              className={`relative flex min-w-0 min-h-20 sm:min-h-28 [@media(max-height:680px)]:min-h-14 [@media(max-height:680px)]:[&>span]:max-w-11 flex-col items-center justify-center gap-1 rounded-2xl border p-1 text-center [overflow-wrap:anywhere] transition active:scale-95 ${
                 isMatched
                   ? "border-[#388660] bg-[#EBF7F0] opacity-85"
                   : isOpen
                     ? "border-[#2B241E] bg-[#FFFDF8]"
-                    : "border-[#2B241E] bg-[#F6D58E]/75 hover:bg-[#F6D58E]"
+                    : tile.kind === "audio" ? "border-[#B1D0C2] bg-[#DEF0E7] hover:bg-[#CBE9D9]" : "border-[#E0C17A] bg-[#FBE6A9] hover:bg-[#F6D58E]"
               }`}
             >
               {!isOpen ? (
-                <span className="text-2xl font-extrabold text-[#7D520A]">?</span>
+                tile.kind === "picture" ? <ImageIcon className="size-6 text-[#805513]" /> : <Volume2 className="size-6 text-[#295E48]" />
               ) : tile.kind === "picture" ? (
-                <>
-                  <TokenIllustration
-                    iconKey={tile.item.icon_key}
-                    size={64}
-                    tintHex={tile.item.color_hex}
-                  />
-                  {tile.item.badge_emoji && (
-                    <span className="absolute right-1.5 top-1.5 text-sm" aria-hidden="true">
-                      {tile.item.badge_emoji}
-                    </span>
-                  )}
-                </>
+                <VocabPicture item={tile.item} size={64} />
               ) : (
-                <div className="flex flex-col items-center gap-1">
+                <div className="flex max-w-full flex-col items-center gap-1">
                   <Volume2 className="h-6 w-6 text-[#388660]" />
-                  <span className="text-base font-extrabold text-[#2B241E]">{tile.item.word}</span>
+                  <span className="text-xs sm:text-base font-extrabold text-[#2B241E]">{tile.item.word}</span>
                 </div>
               )}
             </button>

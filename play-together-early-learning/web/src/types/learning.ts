@@ -124,6 +124,7 @@ export interface MissionSession {
 }
 
 export interface MasteryRecord {
+  listen_count?: number;
   child_id: string;
   domain: "math" | "english" | "ai_literacy";
   skill_id: string;

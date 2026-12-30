@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildStudioCatalog } from "../src/data/studioCatalog.ts";
 import { STUDIO_CHOICES } from "../src/services/viewHistory.ts";
-import { buildVocabQuizRound, heardTargetWord, isValidParentPinInput } from "../src/services/vocabQuiz.ts";
+import { buildVocabQuizRound, heardTargetWord, isValidParentPinInput, listeningGroup, memoryWords, vocabPictureKey } from "../src/services/vocabQuiz.ts";
 
 const sampleWords = [
   {
@@ -124,4 +124,40 @@ test("voice reading requires the actual target, not silence, a different word or
   assert.equal(heardTargetWord("hat!", "cat"), false);
   assert.equal(heardTargetWord("catch", "cat"), false);
   assert.equal(heardTargetWord("A CAT!", "cat"), true);
+});
+
+test("listening stops at five, continues at the next word and never wraps in a group", () => {
+  const words = Array.from({ length: 13 }, (_, i) => ({ id: String(i) }));
+  const first = listeningGroup(words, null);
+  const second = listeningGroup(words, first.followingId);
+  const last = listeningGroup(words, second.followingId);
+  assert.deepEqual([first.items.length, second.items.length, last.items.length], [5, 5, 3]);
+  assert.deepEqual([...first.items, ...second.items, ...last.items], words);
+  assert.equal(last.followingId, null);
+  assert.equal(listeningGroup(words, "2").items[0].id, "2");
+  assert.deepEqual(listeningGroup(words.slice(9), "2").items, words.slice(9));
+  assert.deepEqual(listeningGroup([], null), { items: [], followingId: null });
+});
+
+test("the same visual identity is used for memory pairs and listening choices", () => {
+  const star = { ...sampleWords[0], id: "star", icon_key: "star" };
+  const eye = { ...star, id: "eye", badge_emoji: "👀" };
+  const kit = { ...sampleWords[3], id: "kit", badge_emoji: "🐈" };
+  const cards = [eye, star, kit, sampleWords[3]];
+  assert.equal(vocabPictureKey(eye), "👀");
+  assert.equal(vocabPictureKey({ ...eye, badge_emoji: "" }), "star");
+  const memory = memoryWords(cards, 4, () => 0.5);
+  assert.deepEqual(new Set(memory.map(vocabPictureKey)), new Set(["star", "👀", "cat"]));
+  assert.equal(memory.length, 3);
+  assert.equal(buildVocabQuizRound([eye, star]).choices.length, 2);
+});
+
+test("a listening set uses unseen targets first and still works with only two words", () => {
+  const foundIds = ["cat", "milk", "duck"];
+  const round = buildVocabQuizRound(sampleWords, { previousTargetId: "duck", foundIds });
+  assert.equal(round.target.id, "apple");
+  const small = buildVocabQuizRound(sampleWords.slice(0, 2), {
+    previousTargetId: "milk", foundIds: ["milk", "apple"],
+  });
+  assert.equal(small.target.id, "apple");
 });

@@ -4,21 +4,24 @@ import { buildVocabQuizRound, type VocabQuizRound } from "../services/vocabQuiz"
 import { speakSequence, speakText, stopSpeaking } from "../speech/speechBridge";
 import { playGentleNudge, playSuccessChime, playTapPop } from "../speech/soundEffects";
 import type { VocabWallItem } from "../types/api";
-import { TokenIllustration } from "./SvgIcons";
+import { VocabPicture } from "./english/VocabPicture";
 
 interface Props {
   pool: VocabWallItem[];
   onSolvedWord: (word: VocabWallItem, firstTry: boolean, attemptNumber: number) => void;
   onWrongPick?: (target: VocabWallItem, picked: VocabWallItem, attemptNumber: number) => void;
   onResetFilters: () => void;
+  onRest: () => void;
 }
 
 export function VocabListenQuizPanel({
   pool,
   onSolvedWord,
   onWrongPick,
-  onResetFilters,
+  onResetFilters, onRest,
 }: Props): ReactElement {
+  const [answers, setAnswers] = useState<VocabWallItem[]>([]);
+  const found = answers.length;
   const [streak, setStreak] = useState(0);
   const [round, setRound] = useState<VocabQuizRound | null>(() => buildVocabQuizRound(pool));
   const [solved, setSolved] = useState(false);
@@ -30,7 +33,7 @@ export function VocabListenQuizPanel({
     if (!solved) setHintText("");
     void speakSequence([{ text: `Find: ${target.word}!`, lang: "en-US" }]).then((ok) => {
       if (!ok && !solved && token === playTokenRef.current) {
-        setHintText(`点喇叭再听一次：${target.word}`);
+        setHintText(`再听一次，找找 ${target.word}`);
       }
     });
   };
@@ -54,12 +57,13 @@ export function VocabListenQuizPanel({
           onClick={onResetFilters}
           className="rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-6 py-2.5 text-sm font-extrabold text-[#2B241E]"
         >
-          查看全部分类词卡 →
+          用全部图卡玩
         </button>
       </section>
     );
   }
 
+  const finished = found >= 5;
   const handlePick = (item: VocabWallItem) => {
     if (solved || missedIds.includes(item.id)) return;
     playTokenRef.current += 1;
@@ -68,6 +72,7 @@ export function VocabListenQuizPanel({
       const firstTry = missedIds.length === 0;
       playSuccessChime();
       setSolved(true);
+      setAnswers(prev => [...prev, item]);
       const nextStreak = firstTry ? streak + 1 : 0;
       setStreak(nextStreak);
       setHintText(firstTry ? `找对啦！${item.word}（${item.phonics_sound}）` : `找到啦！${item.word}`);
@@ -88,9 +93,14 @@ export function VocabListenQuizPanel({
 
   const handleNextRound = () => {
     playTapPop();
+    if (finished) {
+      setAnswers([]);
+      setStreak(0);
+    }
     const next = buildVocabQuizRound(pool, {
       previousTargetId: round.target.id,
-      firstTryStreak: streak,
+      foundIds: finished ? [] : answers.map(answer => answer.id),
+      firstTryStreak: finished ? 0 : streak,
     });
     setRound(next);
     setSolved(false);
@@ -98,53 +108,56 @@ export function VocabListenQuizPanel({
     setHintText("");
   };
 
+  if (finished) {
+    return (
+      <section className="paper-card flex flex-col items-center gap-3 rounded-3xl p-3 text-center sm:p-6">
+        <h2 role="status" className="text-lg font-extrabold text-[#225C3E]">找到 5 张啦！</h2>
+        <div role="progressbar" aria-label="本组已找到" aria-valuenow={5} aria-valuemin={0} aria-valuemax={5}
+          className="h-1.5 w-32 rounded-full bg-[#347751]" />
+        <p className="text-sm font-semibold text-[#68594B]">点图再听听，或者让眼睛歇一歇。</p>
+        <div className="grid w-full max-w-lg grid-cols-5 gap-1">
+          {answers.map((item, i) => (
+            <button type="button" key={i} aria-label={`再听 ${item.word}`} onClick={() => void speakText(item.word, "en-US")}
+              className="flex min-h-12 min-w-0 flex-col items-center gap-1 rounded-2xl bg-[#FAF5EB] p-1 text-xs font-bold sm:text-sm">
+              <VocabPicture item={item} size={56} />
+              <span className="max-w-full [overflow-wrap:anywhere]">{item.word}</span>
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button type="button" onClick={onRest} className="min-h-12 rounded-full bg-[#28654C] px-5 font-bold text-white">
+            休息一下
+          </button>
+          <button type="button" onClick={pool.length < 2 ? onResetFilters : handleNextRound}
+            className="min-h-12 rounded-full bg-[#F3EAD8] px-5 font-bold text-[#68594B]">
+            {pool.length < 2 ? "看看其他图卡" : "再玩 5 张"}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
   return (
-    <section className="paper-card flex flex-col items-center gap-5 rounded-3xl p-5 sm:p-7">
-      <div className="flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => speakTarget(round.target)}
-          className="tactile-btn inline-flex items-center gap-2.5 rounded-full border-2 border-[#2B241E] bg-[#F6D58E] px-7 py-3.5 text-lg font-extrabold text-[#2B241E]"
-        >
-          <Volume2 className="h-6 w-6" /> 听发音，找图卡
+    <section className="paper-card flex flex-col items-center gap-3 rounded-3xl p-3 sm:gap-5 sm:p-7">
+      <div className="flex w-full max-w-2xl flex-wrap items-center justify-between gap-2">
+        <button type="button" onClick={() => speakTarget(round.target)}
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#F8D479] px-5 text-base font-extrabold text-[#573B0B]">
+          <Volume2 className="size-5" /> 再听一遍
         </button>
-        {streak >= 2 && (
-          <span className="rounded-full bg-[#DDF2E5] px-3 py-1 text-xs font-extrabold text-[#225C3E]">
-            连续 {streak} 次听准
-          </span>
-        )}
+        <span role="progressbar" aria-label="本组已找到" aria-valuemin={0} aria-valuemax={5} aria-valuenow={found}
+          className="flex items-center gap-1 text-sm font-bold text-[#28654C]">
+          {[1, 2, 3, 4, 5].map(n => <span key={n} className={`size-2.5 rounded-full ${n <= found ? "bg-[#347751]" : "bg-[#DFE7D9]"}`} />)}
+          <span className="ml-1">{found} / 5</span>
+        </span>
       </div>
 
-      <p role="status" className="min-h-6 text-center text-sm font-extrabold text-[#225C3E]">
-        {hintText || "听一听刚才读的是哪张水彩图卡？"}
+      <p role="status" className="min-h-6 [overflow-wrap:anywhere] text-center text-sm font-extrabold text-[#225C3E]">
+        {hintText || "刚才听到了什么？点一点图。"}
       </p>
 
-      {solved && (() => {
-        const liveTarget = pool.find((w) => w.id === round.target.id) ?? round.target;
-        const dots = Math.min(3, Math.max(0, liveTarget.streak ?? 0));
-        return liveTarget.mastery_level < 3 ? (
-          <div className="inline-flex items-center gap-2 rounded-full bg-[#FAF6EE] px-3.5 py-1 text-xs font-extrabold text-[#68594B]">
-            <span>连对进度</span>
-            <span className="flex items-center gap-1" aria-label={`连对进度 ${dots}/3`}>
-              {[1, 2, 3].map((dot) => (
-                <span
-                  key={dot}
-                  className={`h-2 w-2 rounded-full ${dot <= dots ? "bg-[#388660]" : "bg-[#2B241E]/18"}`}
-                />
-              ))}
-            </span>
-            <span>{dots}/3 升星</span>
-          </div>
-        ) : (
-          <span className="rounded-full bg-[#DDF2E5] px-3 py-1 text-xs font-extrabold text-[#225C3E]">
-            已满 3 星掌握
-          </span>
-        );
-      })()}
-
       <div
-        className={`grid w-full max-w-2xl gap-3.5 ${
-          round.choices.length === 4 ? "grid-cols-2 sm:grid-cols-4" : round.choices.length === 2 ? "grid-cols-2" : "grid-cols-3"
+        className={`grid w-full max-w-2xl gap-2 sm:gap-3.5 ${
+          round.choices.length === 4 ? "grid-cols-2 sm:grid-cols-4 [@media(max-height:680px)]:grid-cols-4" : round.choices.length === 2 ? "grid-cols-2" : "grid-cols-3"
         }`}
       >
         {round.choices.map((card, index) => {
@@ -157,22 +170,17 @@ export function VocabListenQuizPanel({
               aria-label={solved || isMissed ? card.word : `图画选项 ${index + 1}`}
               disabled={solved || isMissed}
               onClick={() => handlePick(card)}
-              className={`flex min-w-0 flex-col items-center justify-between gap-2.5 rounded-3xl border-2 p-1.5 sm:p-4 text-center [overflow-wrap:anywhere] [&>img]:max-w-full [&>img]:h-auto! transition active:scale-95 ${
+              className={`flex min-w-0 flex-col items-center justify-between gap-2 rounded-2xl border-2 p-1.5 sm:p-4 text-center [overflow-wrap:anywhere] transition active:scale-95 ${
                 isRight
                   ? "scale-105 border-[#388660] bg-[#EBF7F0] ring-4 ring-[#388660]/25"
                   : isMissed
                     ? "border-[#D6C9B5] bg-[#FAF6EE] opacity-45"
-                    : "border-[#2B241E] bg-[#FFFDF8] hover:-translate-y-1 hover:bg-[#FFF9EB]"
+                    : "border-[#DFD4C3] bg-[#FFFDF8] motion-safe:hover:-translate-y-1 hover:bg-[#FFF9EB]"
               }`}
             >
-              <TokenIllustration iconKey={card.icon_key} size={96} tintHex={card.color_hex} />
+              <VocabPicture item={card} size={96} />
               {(solved || isMissed) && (
-                <div>
-                  <div className="text-base font-extrabold text-[#2B241E]">{card.word}</div>
-                  <div className="text-[11px] font-semibold text-[#68594B]">
-                    {card.phonics_sound}
-                  </div>
-                </div>
+                <span className="max-w-full text-sm font-extrabold text-[#2B241E] sm:text-base">{card.word}</span>
               )}
             </button>
           );
@@ -180,12 +188,9 @@ export function VocabListenQuizPanel({
       </div>
 
       {solved && (
-        <button
-          type="button"
-          onClick={pool.length < 2 ? onResetFilters : handleNextRound}
-          className="animate-pop inline-flex items-center gap-2 rounded-full border-2 border-[#2B241E] bg-[#388660] px-8 py-3.5 text-base font-extrabold text-white shadow-sm"
-        >
-          <Sparkles className="h-5 w-5" /> {pool.length < 2 ? "看看其他图卡" : "下一张听音卡 →"}
+        <button type="button" onClick={pool.length < 2 ? onResetFilters : handleNextRound}
+          className="inline-flex min-h-12 items-center gap-2 rounded-full bg-[#28654C] px-5 font-bold text-white">
+          <Sparkles className="size-4" /> {pool.length < 2 ? "看看其他图卡" : "下一张"}
         </button>
       )}
     </section>
