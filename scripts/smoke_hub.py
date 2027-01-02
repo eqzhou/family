@@ -123,10 +123,25 @@ def check_vocab_rewards(page: Page) -> None:
     }""")
     page.get_by_role("button", name="颜色", exact=True).click()
     page.get_by_role("button", name="跟读", exact=True).click()
-    page.get_by_role("button", name="我读出来啦").click()
-    expect(page.get_by_role("button", name="下一张看图说")).to_be_visible()
+    original_size = page.viewport_size
+    page.set_viewport_size({"width": 320, "height": 568})
+    self_read = page.get_by_role("button", name="我读出来啦")
+    expect(self_read).to_be_in_viewport(ratio=1)
+    self_read.click()
+    page.get_by_role("button", name="下一张看图说").click()
+    for _ in range(4):
+        page.get_by_role("button", name="先跳过").click()
+    expect(page.get_by_text("跟读了 1 张，跳过了 4 张")).to_be_visible()
+    replay = page.get_by_role("button", name="再听 ")
+    assert len(set(replay.locator('[lang="en"]').all_text_contents())) == 5
+    page.get_by_role("button", name="再练跳过的 4 张").click()
+    progress = page.get_by_role("progressbar", name="本组图卡")
+    expect(progress).to_have_attribute("aria-valuemax", "4")
+    expect(progress).to_have_attribute("aria-valuenow", "1")
     assert page.evaluate("window.vocabWrites") == []
 
+    if original_size:
+        page.set_viewport_size(original_size)
     page.get_by_role("button", name="听音找卡").click()
     page.wait_for_function("!!window.findWord")
     target = page.evaluate("window.findWord")

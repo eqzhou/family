@@ -124,6 +124,11 @@ export async function captureAndTranscribe(
       recorder.stop();
     }
 
+    // Capture has ended. Release the device even if transcription is slow.
+    stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    if (signal?.aborted) return null;
+
     const blob = await stopped;
     if (!blob || blob.size === 0 || signal?.aborted) {
       return null;

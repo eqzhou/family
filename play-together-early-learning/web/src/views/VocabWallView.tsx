@@ -133,7 +133,7 @@ export function VocabWallView({
         ) : mode === "listen" ? (
           <VocabListenQuizPanel key={quizKey} {...quizProps} onSolvedWord={wall.handleQuizSolved} onWrongPick={wall.handleQuizWrong} onRest={onBack} />
         ) : mode === "speak" ? (
-          <VocabSpeakQuiz key={quizKey} {...quizProps} onSolvedWord={wall.handleQuizSolved} />
+          <VocabSpeakQuiz key={quizKey} {...quizProps} onSolvedWord={wall.handleQuizSolved} onRest={onBack} />
         ) : mode === "memory" ? (
           <VocabMemoryMatch key={quizKey} {...quizProps}
             onCompleteRound={matchedWords => void wall.completeMatch(matchedWords, () =>

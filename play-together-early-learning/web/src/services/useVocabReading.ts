@@ -12,13 +12,17 @@ export function useVocabReading(word: string, onMatch: (attempt: number) => void
   const attempts = useRef(0);
   const micAvailable = canUseMicrophone();
 
+  function cancelRecording() {
+    if (!active.current) return;
+    active.current.abort();
+    active.current = null;
+    setRecording(false);
+    setMessage("跟读已暂停，准备好再试吧。");
+  }
+
   useEffect(() => {
     const pause = () => {
-      if (!document.hidden || !active.current) return;
-      active.current.abort();
-      active.current = null;
-      setRecording(false);
-      setMessage("跟读已暂停，准备好再试吧。");
+      if (document.hidden) cancelRecording();
     };
     document.addEventListener("visibilitychange", pause);
     return () => {
@@ -29,16 +33,16 @@ export function useVocabReading(word: string, onMatch: (attempt: number) => void
     };
   }, []);
 
-  function reset() {
+  function reset(previousAttempts = 0) {
     stopSpeaking();
-    attempts.current = 0;
+    attempts.current = previousAttempts;
     setDone(false);
     setMessage("");
-    setAllowSelf(false);
+    setAllowSelf(previousAttempts >= 2);
   }
 
   function selfConfirm() {
-    if (done || active.current) return;
+    if (done || active.current || (micAvailable && !allowSelf)) return;
     setDone(true);
     setMessage(`跟读完成！再听一遍 ${word} 吧。`);
     void speakText(word, "en-US");
@@ -67,7 +71,8 @@ export function useVocabReading(word: string, onMatch: (attempt: number) => void
         void speakText(`Awesome! ${word}!`, "en-US");
       } else {
         playGentleNudge();
-        setMessage(`听到了 “${heard}”，再一起慢慢读 “${word}” 吧。`);
+        if (attempts.current >= 2) setAllowSelf(true);
+        setMessage(`一起慢慢读 “${word}” 吧。`);
         void speakText(word, "en-US", { speed: 0.75 });
       }
     } finally {
@@ -78,5 +83,8 @@ export function useVocabReading(word: string, onMatch: (attempt: number) => void
     }
   }
 
-  return { recording, done, message, micAvailable, allowSelf: !micAvailable || allowSelf, selfConfirm, record, reset };
+  return {
+    recording, done, message, micAvailable, allowSelf: !micAvailable || allowSelf,
+    selfConfirm, record, reset, cancelRecording, getAttempts: () => attempts.current,
+  };
 }

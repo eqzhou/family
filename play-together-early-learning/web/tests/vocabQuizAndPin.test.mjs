@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { buildStudioCatalog } from "../src/data/studioCatalog.ts";
 import { STUDIO_CHOICES } from "../src/services/viewHistory.ts";
-import { buildVocabQuizRound, heardTargetWord, isValidParentPinInput, listeningGroup, memoryWords, vocabPictureKey } from "../src/services/vocabQuiz.ts";
+import { buildVocabQuizRound, heardTargetWord, isValidParentPinInput, listeningGroup, memoryWords, readingGroup, vocabPictureKey } from "../src/services/vocabQuiz.ts";
 
 const sampleWords = [
   {
@@ -160,4 +160,25 @@ test("a listening set uses unseen targets first and still works with only two wo
     previousTargetId: "milk", foundIds: ["milk", "apple"],
   });
   assert.equal(small.target.id, "apple");
+});
+
+test("speaking serves a short final group before reshuffling and avoids repeating the last card", () => {
+  const pool = Array.from({ length: 8 }, (_, i) => ({ id: String(i) }));
+  const first = readingGroup(pool, [], () => 0.99);
+  const second = readingGroup(pool, first.seenIds, () => 0.99);
+  assert.deepEqual([first.cards.length, second.cards.length], [5, 3]);
+  assert.deepEqual(second.seenIds, pool.map(item => item.id));
+  const next = readingGroup([...pool].reverse(), second.seenIds, () => 0.99);
+  assert.notEqual(next.cards[0].id, second.cards.at(-1).id);
+  assert.equal(new Set(next.seenIds).size, 5);
+  assert.equal(next.seenIds.length, 5);
+});
+
+test("speaking handles a shrinking review list, one remaining card and an empty filter", () => {
+  const last = sampleWords.at(-1);
+  const seen = sampleWords.slice(0, 3).map(item => item.id);
+  const group = readingGroup([sampleWords[0], last], seen);
+  assert.deepEqual(group.cards, [last]);
+  assert.deepEqual(readingGroup([last], group.seenIds).cards, [last]);
+  assert.deepEqual(readingGroup([], seen), { cards: [], seenIds: [] });
 });

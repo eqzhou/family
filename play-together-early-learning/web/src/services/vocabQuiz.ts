@@ -104,3 +104,23 @@ export function listeningGroup(pool: readonly VocabWallItem[], nextId: string | 
   const items = pool.slice(start, start + 5);
   return { items, followingId: pool[start + items.length]?.id ?? null };
 }
+
+// Keep each round stable while practice saves change the live review filter.
+// Finish the remaining cards before starting another pass through the pool.
+export function readingGroup(
+  pool: readonly VocabWallItem[],
+  seenIds: readonly string[] = [],
+  rng = Math.random,
+) {
+  const seen = new Set(seenIds);
+  const unseen = pool.filter(item => !seen.has(item.id));
+  const deck = shuffle(unseen.length ? unseen : pool, rng);
+  if (deck.length > 1 && deck[0].id === seenIds.at(-1)) {
+    [deck[0], deck[1]] = [deck[1], deck[0]];
+  }
+  const cards = deck.slice(0, 5);
+  return {
+    cards,
+    seenIds: [...(unseen.length ? seenIds : []), ...cards.map(item => item.id)],
+  };
+}
